@@ -1,0 +1,450 @@
+[
+  {
+    "match": {
+      "match_id": 537966,
+      "utc_kickoff": "2026-01-01T17:30:00Z",
+      "status": "FINISHED",
+      "matchday": 19,
+      "home": "Crystal Palace FC",
+      "away": "Fulham FC",
+      "score": {
+        "home": 1,
+        "away": 1
+      }
+    },
+    "teams": {
+      "home_id": 354,
+      "away_id": 63
+    },
+    "context": {
+      "home_form": {
+        "n": 5,
+        "w": 2,
+        "d": 0,
+        "l": 3,
+        "gf": 4,
+        "ga": 9,
+        "seq": [
+          "W",
+          "W",
+          "L",
+          "L",
+          "L"
+        ]
+      },
+      "away_form": {
+        "n": 5,
+        "w": 3,
+        "d": 0,
+        "l": 2,
+        "gf": 10,
+        "ga": 9,
+        "seq": [
+          "L",
+          "L",
+          "W",
+          "W",
+          "W"
+        ]
+      },
+      "home_home_split": {
+        "games": 7,
+        "gf_pg": 1.0,
+        "ga_pg": 1.4285714285714286
+      },
+      "away_away_split": {
+        "games": 7,
+        "gf_pg": 1.2857142857142858,
+        "ga_pg": 1.5714285714285714
+      },
+      "home_attack_strength": 0.37356681259120283,
+      "home_defense_strength": 0.4803001876172608,
+      "away_attack_strength": 0.5069835313737753,
+      "away_defense_strength": 0.5069835313737753,
+      "league_home_gpg": 1.625,
+      "league_away_gpg": 1.2578125
+    },
+    "enriched": {
+      "h2h_metrics": {
+        "h2h_n": 10,
+        "h2h_avg_goals": 2.1,
+        "h2h_over25_rate": 0.4,
+        "h2h_btts_rate": 0.5
+      },
+      "h2h_adjustment": {
+        "applied": true,
+        "h2h_avg": 2.1,
+        "league_total": 2.8828125,
+        "rel": 0.75,
+        "factor": 0.95
+      }
+    },
+    "model": {
+      "lambda_home": 1.2816276284269363,
+      "lambda_away": 1.2732434006211182,
+      "probs": {
+        "p_home": 0.368665821704669,
+        "p_draw": 0.2666267809907283,
+        "p_away": 0.3647071663931998,
+        "p_over25": 0.4701827614711645,
+        "p_under25": 0.5298172385288356,
+        "p_btts_yes": 0.5201947112441418,
+        "p_btts_no": 0.47980528875585815
+      },
+      "best": {
+        "ml": {
+          "pick": "HOME",
+          "p_hat": 0.368665821704669
+        },
+        "ou25": {
+          "pick": "UNDER2.5",
+          "p_hat": 0.5298172385288356
+        },
+        "btts": {
+          "pick": "BTTS_YES",
+          "p_hat": 0.5201947112441418
+        }
+      },
+      "primary_candidate": {
+        "market": "OU",
+        "pick": "UNDER2.5",
+        "p_hat": 0.5298172385288356
+      }
+    }
+  },
+  {
+    "match": {
+      "match_id": 537971,
+      "utc_kickoff": "2026-01-01T17:30:00Z",
+      "status": "FINISHED",
+      "matchday": 19,
+      "home": "Liverpool FC",
+      "away": "Leeds United FC",
+      "score": {
+        "home": 0,
+        "away": 0
+      }
+    },
+    "teams": {
+      "home_id": 64,
+      "away_id": 341
+    },
+    "context": {
+      "home_form": {
+        "n": 5,
+        "w": 3,
+        "d": 2,
+        "l": 0,
+        "gf": 10,
+        "ga": 6,
+        "seq": [
+          "D",
+          "D",
+          "W",
+          "W",
+          "W"
+        ]
+      },
+      "away_form": {
+        "n": 5,
+        "w": 2,
+        "d": 3,
+        "l": 0,
+        "gf": 12,
+        "ga": 7,
+        "seq": [
+          "W",
+          "D",
+          "D",
+          "W",
+          "D"
+        ]
+      },
+      "home_home_split": {
+        "games": 7,
+        "gf_pg": 1.1428571428571428,
+        "ga_pg": 1.0
+      },
+      "away_away_split": {
+        "games": 7,
+        "gf_pg": 0.7142857142857143,
+        "ga_pg": 1.8571428571428572
+      },
+      "home_attack_strength": 0.4803001876172608,
+      "home_defense_strength": 0.5069835313737753,
+      "away_attack_strength": 0.5069835313737753,
+      "away_defense_strength": 0.6137169063998332,
+      "league_home_gpg": 1.625,
+      "league_away_gpg": 1.2578125
+    },
+    "enriched": {
+      "h2h_metrics": {
+        "h2h_n": 8,
+        "h2h_avg_goals": 4.25,
+        "h2h_over25_rate": 0.75,
+        "h2h_btts_rate": 0.625
+      },
+      "h2h_adjustment": {
+        "applied": true,
+        "h2h_avg": 4.25,
+        "league_total": 2.8828125,
+        "rel": 1.25,
+        "factor": 1.05
+      }
+    },
+    "model": {
+      "lambda_home": 1.585899653979239,
+      "lambda_away": 0.9940750996690239,
+      "probs": {
+        "p_home": 0.5113419293569873,
+        "p_draw": 0.2514330807817664,
+        "p_away": 0.23722403862014937,
+        "p_over25": 0.4765307072465089,
+        "p_under25": 0.5234692927534911,
+        "p_btts_yes": 0.5009462622787537,
+        "p_btts_no": 0.4990537377212463
+      },
+      "best": {
+        "ml": {
+          "pick": "HOME",
+          "p_hat": 0.5113419293569873
+        },
+        "ou25": {
+          "pick": "UNDER2.5",
+          "p_hat": 0.5234692927534911
+        },
+        "btts": {
+          "pick": "BTTS_YES",
+          "p_hat": 0.5009462622787537
+        }
+      },
+      "primary_candidate": {
+        "market": "OU",
+        "pick": "UNDER2.5",
+        "p_hat": 0.5234692927534911
+      }
+    }
+  },
+  {
+    "match": {
+      "match_id": 537965,
+      "utc_kickoff": "2026-01-01T20:00:00Z",
+      "status": "IN_PLAY",
+      "matchday": 19,
+      "home": "Sunderland AFC",
+      "away": "Manchester City FC",
+      "score": {
+        "home": 0,
+        "away": 0
+      }
+    },
+    "teams": {
+      "home_id": 71,
+      "away_id": 65
+    },
+    "context": {
+      "home_form": {
+        "n": 5,
+        "w": 1,
+        "d": 3,
+        "l": 1,
+        "gf": 3,
+        "ga": 5,
+        "seq": [
+          "D",
+          "L",
+          "W",
+          "D",
+          "D"
+        ]
+      },
+      "away_form": {
+        "n": 5,
+        "w": 5,
+        "d": 0,
+        "l": 0,
+        "gf": 16,
+        "ga": 5,
+        "seq": [
+          "W",
+          "W",
+          "W",
+          "W",
+          "W"
+        ]
+      },
+      "home_home_split": {
+        "games": 6,
+        "gf_pg": 1.6666666666666667,
+        "ga_pg": 1.0
+      },
+      "away_away_split": {
+        "games": 6,
+        "gf_pg": 2.0,
+        "ga_pg": 1.3333333333333333
+      },
+      "home_attack_strength": 0.37579042457091233,
+      "home_defense_strength": 0.4046973803071364,
+      "away_attack_strength": 0.8383017163504968,
+      "away_defense_strength": 0.3179765130984643,
+      "league_home_gpg": 1.625,
+      "league_away_gpg": 1.2578125
+    },
+    "enriched": {
+      "h2h_metrics": {
+        "h2h_n": 1,
+        "h2h_avg_goals": 3.0,
+        "h2h_over25_rate": 1.0,
+        "h2h_btts_rate": 0.0
+      },
+      "h2h_adjustment": {
+        "applied": false
+      }
+    },
+    "model": {
+      "lambda_home": 1.5301983173076923,
+      "lambda_away": 1.4180604922845497,
+      "probs": {
+        "p_home": 0.40233804889095476,
+        "p_draw": 0.2450041661776841,
+        "p_away": 0.3526567960932857,
+        "p_over25": 0.5651173718268196,
+        "p_under25": 0.43488262817318035,
+        "p_btts_yes": 0.5937541543182007,
+        "p_btts_no": 0.40624584568179933
+      },
+      "best": {
+        "ml": {
+          "pick": "HOME",
+          "p_hat": 0.40233804889095476
+        },
+        "ou25": {
+          "pick": "OVER2.5",
+          "p_hat": 0.5651173718268196
+        },
+        "btts": {
+          "pick": "BTTS_YES",
+          "p_hat": 0.5937541543182007
+        }
+      },
+      "primary_candidate": {
+        "market": "BTTS",
+        "pick": "BTTS_YES",
+        "p_hat": 0.5937541543182007
+      }
+    }
+  },
+  {
+    "match": {
+      "match_id": 537968,
+      "utc_kickoff": "2026-01-01T20:00:00Z",
+      "status": "IN_PLAY",
+      "matchday": 19,
+      "home": "Brentford FC",
+      "away": "Tottenham Hotspur FC",
+      "score": {
+        "home": 0,
+        "away": 0
+      }
+    },
+    "teams": {
+      "home_id": 402,
+      "away_id": 73
+    },
+    "context": {
+      "home_form": {
+        "n": 5,
+        "w": 2,
+        "d": 1,
+        "l": 2,
+        "gf": 7,
+        "ga": 6,
+        "seq": [
+          "L",
+          "L",
+          "D",
+          "W",
+          "W"
+        ]
+      },
+      "away_form": {
+        "n": 5,
+        "w": 2,
+        "d": 1,
+        "l": 2,
+        "gf": 6,
+        "ga": 7,
+        "seq": [
+          "D",
+          "W",
+          "L",
+          "L",
+          "W"
+        ]
+      },
+      "home_home_split": {
+        "games": 6,
+        "gf_pg": 2.3333333333333335,
+        "ga_pg": 1.1666666666666667
+      },
+      "away_away_split": {
+        "games": 6,
+        "gf_pg": 1.5,
+        "ga_pg": 1.6666666666666667
+      },
+      "home_attack_strength": 0.5492321589882565,
+      "home_defense_strength": 0.43360433604336046,
+      "away_attack_strength": 0.46251129177958444,
+      "away_defense_strength": 0.5492321589882565,
+      "league_home_gpg": 1.625,
+      "league_away_gpg": 1.2578125
+    },
+    "enriched": {
+      "h2h_metrics": {
+        "h2h_n": 9,
+        "h2h_avg_goals": 3.0,
+        "h2h_over25_rate": 0.5555555555555556,
+        "h2h_btts_rate": 0.5555555555555556
+      },
+      "h2h_adjustment": {
+        "applied": true,
+        "h2h_avg": 3.0,
+        "league_total": 2.8828125,
+        "rel": 1.0406504065040652,
+        "factor": 1.008130081300813
+      }
+    },
+    "model": {
+      "lambda_home": 1.9243228189493433,
+      "lambda_away": 1.322651727918434,
+      "probs": {
+        "p_home": 0.5150749020847217,
+        "p_draw": 0.2218211415679967,
+        "p_away": 0.26309797380075517,
+        "p_over25": 0.6298074475834445,
+        "p_under25": 0.37019255241655546,
+        "p_btts_yes": 0.626484842017628,
+        "p_btts_no": 0.373515157982372
+      },
+      "best": {
+        "ml": {
+          "pick": "HOME",
+          "p_hat": 0.5150749020847217
+        },
+        "ou25": {
+          "pick": "OVER2.5",
+          "p_hat": 0.6298074475834445
+        },
+        "btts": {
+          "pick": "BTTS_YES",
+          "p_hat": 0.626484842017628
+        }
+      },
+      "primary_candidate": {
+        "market": "OU",
+        "pick": "OVER2.5",
+        "p_hat": 0.6298074475834445
+      }
+    }
+  }
+]

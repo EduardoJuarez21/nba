@@ -1,78 +1,68 @@
 import os, json
-from datetime import date
+from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
 import requests
 from dotenv import load_dotenv
 
 load_dotenv()
-
 TOKEN = os.getenv("FOOTBALL_DATA_TOKEN")
-DAY = os.getenv("DAY")  # YYYY-MM-DD (opcional)
+ASOF = os.getenv("ASOF", "2026-01-01")  # fecha "corte" para forma
+LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "90"))
+N = int(os.getenv("FORM_N", "5"))
 
 if not TOKEN:
-    raise SystemExit("Falta FOOTBALL_DATA_TOKEN en tu .env")
+    raise SystemExit("Falta FOOTBALL_DATA_TOKEN en .env")
 
 BASE = "https://api.football-data.org/v4"
 HEADERS = {"X-Auth-Token": TOKEN}
 
-def show_error(r: requests.Response, label: str):
-    print(f"\n--- ERROR en {label} ---")
-    print("Status:", r.status_code)
-    print("URL:", r.url)
-    try:
-        print("Body (json):", json.dumps(r.json(), ensure_ascii=False, indent=2))
-    except Exception:
-        print("Body (text):", r.text[:2000])
-    print("--- FIN ERROR ---\n")
+asof_dt = datetime.fromisoformat(ASOF).replace(tzinfo=timezone.utc)
+date_from = (asof_dt - timedelta(days=LOOKBACK_DAYS)).date().isoformat()
+date_to = asof_dt.date().isoformat()
 
-def main():
-    # 1) Ping / competencia (verifica token y que PL existe)
-    r = requests.get(f"{BASE}/competitions/PL", headers=HEADERS, timeout=25)
-    if not r.ok:
-        show_error(r, "GET /competitions/PL")
-        return
-    comp = r.json()
-    print("OK token. Competición:", comp.get("name"), " | Área:", (comp.get("area") or {}).get("name"))
+r = requests.get(
+    f"{BASE}/competitions/PL/matches",
+    headers=HEADERS,
+    params={"dateFrom": date_from, "dateTo": date_to, "status": "FINISHED"},
+    timeout=25
+)
+r.raise_for_status()
+data = r.json()
 
-    # 2) Fecha objetivo
-    d = date.fromisoformat(DAY) if DAY else date.today()
-    print("Consultando fixtures para:", d.isoformat())
+# guardaremos últimos N juegos de cada equipo (home+away)
+games = defaultdict(lambda: deque(maxlen=N))
 
-    # 3) Matches por fecha (tu caso)
-    params = {"dateFrom": d.isoformat(), "dateTo": d.isoformat()}
-    r2 = requests.get(f"{BASE}/competitions/PL/matches", headers=HEADERS, params=params, timeout=25)
-    if not r2.ok:
-        show_error(r2, "GET /competitions/PL/matches con dateFrom/dateTo")
-
-        # 4) Fallback: intenta SIN filtros de fecha (para ver si el endpoint en general responde)
-        r3 = requests.get(f"{BASE}/competitions/PL/matches", headers=HEADERS, timeout=25)
-        if not r3.ok:
-            show_error(r3, "GET /competitions/PL/matches sin filtros")
-            return
-
-        data = r3.json()
-        print("Fallback OK: matches sin filtros ->", len(data.get("matches", [])))
+def add_game(team: str, gf: int, ga: int):
+    if gf > ga:
+        res = "W"
+    elif gf < ga:
+        res = "L"
     else:
-        data = r2.json()
-        print("Matches recibidos:", len(data.get("matches", [])))
+        res = "D"
+    games[team].append({"res": res, "gf": gf, "ga": ga})
 
-    # 5) Normaliza y guarda JSON
-    fixtures = []
-    for m in data.get("matches", []):
-        fixtures.append({
-            "match_id": m.get("id"),
-            "utc_kickoff": m.get("utcDate"),
-            "status": m.get("status"),
-            "matchday": m.get("matchday"),
-            "home": (m.get("homeTeam") or {}).get("name"),
-            "away": (m.get("awayTeam") or {}).get("name"),
-            "score": (m.get("score") or {}).get("fullTime"),
-        })
+matches = sorted(data.get("matches", []), key=lambda x: x.get("utcDate") or "")
+for m in matches:
+    home = (m.get("homeTeam") or {}).get("name")
+    away = (m.get("awayTeam") or {}).get("name")
+    ft = (m.get("score") or {}).get("fullTime") or {}
+    hg = ft.get("home")
+    ag = ft.get("away")
+    if home and away and isinstance(hg, int) and isinstance(ag, int):
+        add_game(home, hg, ag)
+        add_game(away, ag, hg)
 
-    os.makedirs("./out", exist_ok=True)
-    with open("./out/epl_fixtures.json", "w", encoding="utf-8") as f:
-        json.dump(fixtures, f, ensure_ascii=False, indent=2)
+form = {}
+for team, dq in games.items():
+    w = sum(1 for g in dq if g["res"] == "W")
+    d = sum(1 for g in dq if g["res"] == "D")
+    l = sum(1 for g in dq if g["res"] == "L")
+    gf = sum(g["gf"] for g in dq)
+    ga = sum(g["ga"] for g in dq)
+    form[team] = {"n": len(dq), "w": w, "d": d, "l": l, "gf": gf, "ga": ga, "seq": [g["res"] for g in dq]}
 
-    print(f"OK -> ./out/epl_fixtures.json ({len(fixtures)} items)")
+os.makedirs("./out", exist_ok=True)
+with open("./out/epl_team_form.json", "w", encoding="utf-8") as f:
+    json.dump(form, f, ensure_ascii=False, indent=2)
 
-if __name__ == "__main__":
-    main()
+print(f"OK form: {len(form)} equipos -> ./out/epl_team_form.json")
