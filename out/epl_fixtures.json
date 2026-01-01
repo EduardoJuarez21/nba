@@ -1,0 +1,50 @@
+[
+  {
+    "match_id": 537966,
+    "utc_kickoff": "2026-01-01T17:30:00Z",
+    "status": "FINISHED",
+    "matchday": 19,
+    "home": "Crystal Palace FC",
+    "away": "Fulham FC",
+    "score": {
+      "home": 1,
+      "away": 1
+    }
+  },
+  {
+    "match_id": 537971,
+    "utc_kickoff": "2026-01-01T17:30:00Z",
+    "status": "FINISHED",
+    "matchday": 19,
+    "home": "Liverpool FC",
+    "away": "Leeds United FC",
+    "score": {
+      "home": 0,
+      "away": 0
+    }
+  },
+  {
+    "match_id": 537965,
+    "utc_kickoff": "2026-01-01T20:00:00Z",
+    "status": "IN_PLAY",
+    "matchday": 19,
+    "home": "Sunderland AFC",
+    "away": "Manchester City FC",
+    "score": {
+      "home": 0,
+      "away": 0
+    }
+  },
+  {
+    "match_id": 537968,
+    "utc_kickoff": "2026-01-01T20:00:00Z",
+    "status": "IN_PLAY",
+    "matchday": 19,
+    "home": "Brentford FC",
+    "away": "Tottenham Hotspur FC",
+    "score": {
+      "home": 0,
+      "away": 0
+    }
+  }
+]
