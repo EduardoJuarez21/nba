@@ -14,10 +14,8 @@ from dotenv import load_dotenv
 # Config / ENV
 # =========================
 ENV_PATH = Path(os.getenv("ENV_PATH", ".env"))
-if not ENV_PATH.is_file():
-    raise SystemExit(f"No se encontro el archivo .env en: {ENV_PATH.resolve()}")
-
-load_dotenv(ENV_PATH, override=True)
+if ENV_PATH.is_file():
+    load_dotenv(ENV_PATH, override=True)
 
 API_KEY = os.getenv("ODDS_API_KEY")
 if not API_KEY:
