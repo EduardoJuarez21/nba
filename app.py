@@ -128,7 +128,13 @@ def _db_put_picks(league: str, day: str, tsv_text: str) -> None:
             return
         with conn.cursor() as cur:
             cur.execute(
-                \"\"\"\n                insert into picks_cache (league, day, tsv_text)\n                values (%s, %s, %s)\n                on conflict (league, day)\n                do update set tsv_text = excluded.tsv_text, created_at = now()\n                \"\"\",\n                (league, day, tsv_text),
+                """
+                insert into picks_cache (league, day, tsv_text)
+                values (%s, %s, %s)
+                on conflict (league, day)
+                do update set tsv_text = excluded.tsv_text, created_at = now()
+                """,
+                (league, day, tsv_text),
             )
             conn.commit()
 
