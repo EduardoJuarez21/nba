@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 # =========================
 ENV_PATH = Path(os.getenv("ENV_PATH", ".env"))
 if ENV_PATH.is_file():
-    load_dotenv(ENV_PATH, override=True)
+    load_dotenv(ENV_PATH, override=False)
 
 API_KEY = os.getenv("ODDS_API_KEY")
 if not API_KEY:
@@ -77,13 +77,13 @@ def to_utc_iso(dt_str: str) -> str:
 # =========================
 # Cache helper
 # =========================
-def _cache_key(url: str, params: Dict[str, Any]) -> str:
+def _cache_key(url: str, params: Dict[str, Any], salt: str = "") -> str:
     items = "&".join(f"{k}={params[k]}" for k in sorted(params.keys()))
-    raw = f"{url}?{items}"
+    raw = f"{url}?{items}|{salt}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
-def get_json_cached(url: str, params: Dict[str, Any]) -> Tuple[Any, Dict[str, Any]]:
-    key = _cache_key(url, params)
+def get_json_cached(url: str, params: Dict[str, Any], cache_salt: str = "") -> Tuple[Any, Dict[str, Any]]:
+    key = _cache_key(url, params, cache_salt)
     fp = CACHE_DIR / f"{key}.json"
 
     if not FORCE_REFRESH and fp.exists():
@@ -191,7 +191,7 @@ def main() -> None:
         "oddsFormat": ODDS_FORMAT,
     }
 
-    data, meta = get_json_cached(bulk_url, params)
+    data, meta = get_json_cached(bulk_url, params, cache_salt=f"DAY={DAY}")
 
     print("Bulk items:", len(data), "| cached:", meta.get("cached"),
           "| x-requests-last:", meta.get("x_requests_last"),

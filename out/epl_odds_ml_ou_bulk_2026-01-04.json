@@ -1,0 +1,296 @@
+[
+  {
+    "event_id": "765de6e3204e70fb923dec0163cf513a",
+    "kickoff_utc": "2026-01-04T12:30:00Z",
+    "home": "Leeds United",
+    "away": "Manchester United",
+    "home_norm": "leeds united",
+    "away_norm": "man united",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 2.8,
+          "book": "betfair_ex_eu"
+        },
+        "DRAW": {
+          "odds": 3.6,
+          "book": "betfair_ex_eu"
+        },
+        "AWAY": {
+          "odds": 2.69,
+          "book": "onexbet"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "2.5": {
+          "over": {
+            "odds": 1.9,
+            "book": "onexbet"
+          },
+          "under": {
+            "odds": 2.08,
+            "book": "matchbook"
+          }
+        }
+      }
+    }
+  },
+  {
+    "event_id": "b82564b1b4c38fbfa3d5a23213c33a0b",
+    "kickoff_utc": "2026-01-04T15:00:00Z",
+    "home": "Everton",
+    "away": "Brentford",
+    "home_norm": "everton",
+    "away_norm": "brentford",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 2.52,
+          "book": "betfair_ex_eu"
+        },
+        "DRAW": {
+          "odds": 3.33,
+          "book": "onexbet"
+        },
+        "AWAY": {
+          "odds": 3.3,
+          "book": "unibet_nl"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "2.5": {
+          "over": {
+            "odds": 2.32,
+            "book": "matchbook"
+          },
+          "under": {
+            "odds": 1.74,
+            "book": "matchbook"
+          }
+        },
+        "2.25": {
+          "over": {
+            "odds": 1.96,
+            "book": "pinnacle"
+          },
+          "under": {
+            "odds": 1.93,
+            "book": "pinnacle"
+          }
+        }
+      }
+    }
+  },
+  {
+    "event_id": "33e174d56928e320b3fdbac2510a1003",
+    "kickoff_utc": "2026-01-04T15:00:00Z",
+    "home": "Newcastle United",
+    "away": "Crystal Palace",
+    "home_norm": "newcastle united",
+    "away_norm": "crystal palace",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 1.75,
+          "book": "betfair_ex_eu"
+        },
+        "DRAW": {
+          "odds": 4.12,
+          "book": "betonlineag"
+        },
+        "AWAY": {
+          "odds": 5.3,
+          "book": "unibet_nl"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "2.5": {
+          "over": {
+            "odds": 1.86,
+            "book": "onexbet"
+          },
+          "under": {
+            "odds": 2.12,
+            "book": "matchbook"
+          }
+        },
+        "2.75": {
+          "over": {
+            "odds": 2.04,
+            "book": "pinnacle"
+          },
+          "under": {
+            "odds": 1.86,
+            "book": "pinnacle"
+          }
+        }
+      }
+    }
+  },
+  {
+    "event_id": "2cc637ccc2afe9fe4d335a36e9f3b284",
+    "kickoff_utc": "2026-01-04T15:00:00Z",
+    "home": "Fulham",
+    "away": "Liverpool",
+    "home_norm": "fulham",
+    "away_norm": "liverpool",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 4.2,
+          "book": "unibet_nl"
+        },
+        "DRAW": {
+          "odds": 3.88,
+          "book": "pinnacle"
+        },
+        "AWAY": {
+          "odds": 2.02,
+          "book": "betfair_ex_eu"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "2.5": {
+          "over": {
+            "odds": 1.87,
+            "book": "onexbet"
+          },
+          "under": {
+            "odds": 2.12,
+            "book": "matchbook"
+          }
+        }
+      }
+    }
+  },
+  {
+    "event_id": "88e36c01b6995b8ce39bde84a2f90fff",
+    "kickoff_utc": "2026-01-04T15:00:00Z",
+    "home": "Tottenham Hotspur",
+    "away": "Sunderland",
+    "home_norm": "tottenham",
+    "away_norm": "sunderland",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 1.86,
+          "book": "betfair_ex_eu"
+        },
+        "DRAW": {
+          "odds": 3.85,
+          "book": "betfair_ex_eu"
+        },
+        "AWAY": {
+          "odds": 4.8,
+          "book": "unibet_nl"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "2.5": {
+          "over": {
+            "odds": 2.06,
+            "book": "onexbet"
+          },
+          "under": {
+            "odds": 1.89,
+            "book": "onexbet"
+          }
+        },
+        "2.25": {
+          "over": {
+            "odds": 1.84,
+            "book": "pinnacle"
+          },
+          "under": {
+            "odds": 2.06,
+            "book": "pinnacle"
+          }
+        }
+      }
+    }
+  },
+  {
+    "event_id": "3df0c39ee041a9f6aa78fa66ed05b38f",
+    "kickoff_utc": "2026-01-04T17:30:00Z",
+    "home": "Manchester City",
+    "away": "Chelsea",
+    "home_norm": "man city",
+    "away_norm": "chelsea",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 1.69,
+          "book": "onexbet"
+        },
+        "DRAW": {
+          "odds": 4.7,
+          "book": "betfair_ex_eu"
+        },
+        "AWAY": {
+          "odds": 5.0,
+          "book": "betfair_ex_eu"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "3.5": {
+          "over": {
+            "odds": 2.32,
+            "book": "onexbet"
+          },
+          "under": {
+            "odds": 1.71,
+            "book": "onexbet"
+          }
+        },
+        "2.5": {
+          "over": {
+            "odds": 1.5,
+            "book": "williamhill"
+          },
+          "under": {
+            "odds": 2.45,
+            "book": "williamhill"
+          }
+        },
+        "3.25": {
+          "over": {
+            "odds": 2.06,
+            "book": "pinnacle"
+          },
+          "under": {
+            "odds": 1.84,
+            "book": "pinnacle"
+          }
+        },
+        "3.0": {
+          "over": {
+            "odds": 1.8,
+            "book": "coolbet"
+          },
+          "under": {
+            "odds": 2.09,
+            "book": "coolbet"
+          }
+        }
+      }
+    }
+  }
+]

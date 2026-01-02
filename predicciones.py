@@ -384,26 +384,39 @@ def main() -> None:
                         "p_push": p_push,
                     })
 
-        # decisión: 1 pick por partido
-        # 1) filtra betteables
-        bettable = []
-        for c in candidates:
-            if c["odds"] >= ODDS_MIN and c["p_hat"] >= P_MIN and c["ev"] >= EV_MIN:
-                bettable.append(c)
+        def pick_best(market: str, cand_list: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
+            bettable = []
+            for c in cand_list:
+                if c["odds"] is None:
+                    continue
+                if c["odds"] >= ODDS_MIN and c["p_hat"] >= P_MIN and c["ev"] >= EV_MIN:
+                    bettable.append(c)
 
-        if bettable:
-            best_pick = max(bettable, key=lambda x: x["p_hat"])
-            decision = "BET"
-        elif candidates:
-            # si hay odds pero no pasa filtros: NO_BET (aun así devolvemos el “mejor” por prob)
-            best_pick = max(candidates, key=lambda x: x["p_hat"])
-            decision = "NO_BET"
-        else:
-            # sin odds: fallback a tu mejor p_hat (ML u OU por p_hat) — lo marcamos LEAN
-            # (igual que tu lógica actual de primary por p̂, solo que aquí omitimos BTTS)
-            # ML best:
-            ml_best = max([("HOME", probs["p_home"]), ("DRAW", probs["p_draw"]), ("AWAY", probs["p_away"])], key=lambda x: x[1])
-            # OU best (solo usando OU_LINES del modelo, sin odds)
+            if bettable:
+                return max(bettable, key=lambda x: x["p_hat"]), "BET"
+            if cand_list:
+                return max(cand_list, key=lambda x: x["p_hat"]), "NO_BET"
+
+            if market == "ML":
+                ml_best = max(
+                    [("HOME", probs["p_home"]), ("DRAW", probs["p_draw"]), ("AWAY", probs["p_away"])],
+                    key=lambda x: x[1],
+                )
+                return (
+                    {
+                        "market": "ML",
+                        "pick": ml_best[0],
+                        "line": None,
+                        "p_hat": ml_best[1],
+                        "odds": None,
+                        "book": None,
+                        "p_implied": None,
+                        "edge": None,
+                        "ev": None,
+                    },
+                    "LEAN_NO_ODDS",
+                )
+
             best_ou = None
             for line in OU_LINES:
                 oup = ou_probs_for_line(lam_home, lam_away, line, MAX_GOALS)
@@ -421,37 +434,31 @@ def main() -> None:
                         "edge": None,
                         "ev": None,
                     }
-            # elige entre ML y OU por p_hat
-            if best_ou and best_ou["p_hat"] >= ml_best[1]:
-                best_pick = best_ou
-            else:
-                best_pick = {
-                    "market": "ML",
-                    "pick": ml_best[0],
-                    "line": None,
-                    "p_hat": ml_best[1],
-                    "odds": None,
-                    "book": None,
-                    "p_implied": None,
-                    "edge": None,
-                    "ev": None,
-                }
-            decision = "LEAN_NO_ODDS"
+            return best_ou, "LEAN_NO_ODDS"
+
+        ml_candidates = [c for c in candidates if c["market"] == "ML"]
+        ou_candidates = [c for c in candidates if c["market"] == "OU"]
+
+        best_ml_pick, ml_decision = pick_best("ML", ml_candidates)
+        best_ou_pick, ou_decision = pick_best("OU", ou_candidates)
 
         match_label = f"{home} vs {away}"
-        tsv_lines.append("\t".join([
-            kickoff_utc,
-            match_label,
-            best_pick["market"],
-            str(best_pick["pick"]),
-            "" if best_pick.get("line") is None else str(best_pick["line"]),
-            f'{best_pick["p_hat"]:.4f}' if best_pick.get("p_hat") is not None else "",
-            "" if best_pick.get("odds") is None else f'{best_pick["odds"]:.3f}',
-            "" if best_pick.get("book") is None else str(best_pick["book"]),
-            "" if best_pick.get("ev") is None else f'{best_pick["ev"]:.4f}',
-            decision,
-        ]))
-
+        for best_pick, decision in [
+            (best_ml_pick, ml_decision),
+            (best_ou_pick, ou_decision),
+        ]:
+            tsv_lines.append("\t".join([
+                kickoff_utc,
+                match_label,
+                best_pick["market"],
+                str(best_pick["pick"]),
+                "" if best_pick.get("line") is None else str(best_pick["line"]),
+                f'{best_pick["p_hat"]:.4f}' if best_pick.get("p_hat") is not None else "",
+                "" if best_pick.get("odds") is None else f'{best_pick["odds"]:.3f}',
+                "" if best_pick.get("book") is None else str(best_pick["book"]),
+                "" if best_pick.get("ev") is None else f'{best_pick["ev"]:.4f}',
+                decision,
+            ]))
         out.append({
             "match": m,
             "model": {
@@ -465,9 +472,13 @@ def main() -> None:
                 "event": odds_ev,
             },
             "candidates_value": candidates,
-            "primary_value_pick": {
-                "decision": decision,
-                "pick": best_pick,
+            "best_ml_pick": {
+                "decision": ml_decision,
+                "pick": best_ml_pick,
+            },
+            "best_ou_pick": {
+                "decision": ou_decision,
+                "pick": best_ou_pick,
             },
         })
 

@@ -11,16 +11,16 @@
     "best": {
       "ml": {
         "HOME": {
-          "odds": 1.84,
-          "book": "onexbet"
+          "odds": 1.85,
+          "book": "betfair_ex_eu"
         },
         "DRAW": {
           "odds": 3.95,
           "book": "betfair_ex_eu"
         },
         "AWAY": {
-          "odds": 4.82,
-          "book": "onexbet"
+          "odds": 4.9,
+          "book": "unibet_nl"
         }
       },
       "totals_key": "totals",
@@ -50,7 +50,7 @@
     "best": {
       "ml": {
         "HOME": {
-          "odds": 1.56,
+          "odds": 1.54,
           "book": "onexbet"
         },
         "DRAW": {
@@ -70,7 +70,7 @@
             "book": "onexbet"
           },
           "under": {
-            "odds": 2.24,
+            "odds": 2.22,
             "book": "matchbook"
           }
         },
@@ -109,16 +109,16 @@
     "best": {
       "ml": {
         "HOME": {
-          "odds": 2.64,
+          "odds": 2.62,
           "book": "betfair_ex_eu"
         },
         "DRAW": {
-          "odds": 3.45,
-          "book": "onexbet"
+          "odds": 3.46,
+          "book": "pinnacle"
         },
         "AWAY": {
           "odds": 3.0,
-          "book": "betfair_ex_eu"
+          "book": "unibet_se"
         }
       },
       "totals_key": "totals",
@@ -148,7 +148,7 @@
     "best": {
       "ml": {
         "HOME": {
-          "odds": 6.8,
+          "odds": 7.0,
           "book": "betfair_ex_eu"
         },
         "DRAW": {
@@ -156,8 +156,8 @@
           "book": "betfair_ex_eu"
         },
         "AWAY": {
-          "odds": 1.53,
-          "book": "gtbets"
+          "odds": 1.55,
+          "book": "unibet_nl"
         }
       },
       "totals_key": "totals",

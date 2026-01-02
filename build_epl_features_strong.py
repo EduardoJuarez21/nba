@@ -38,14 +38,19 @@ DAYS_AHEAD = int(os.getenv("DAYS_AHEAD", "0"))
 LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "90"))
 FORM_N = int(os.getenv("FORM_N", "5"))
 
-FIXTURES_PATH = os.getenv("FIXTURES_PATH", "./out/epl_fixtures.json")
+FIXTURES_PATH = os.getenv("FIXTURES_PATH", "")
+if not FIXTURES_PATH:
+    day_suffix = DAY
+    candidate = f"./fuente/fixtures/epl_fixtures_{day_suffix}.json"
+    fallback = "./out/epl_fixtures.json"
+    FIXTURES_PATH = candidate if os.path.exists(candidate) else fallback
 OUT_PATH = os.getenv("OUT_PATH_FEATURES", os.getenv("OUT_PATH", "./out/epl_ready_context_strong.json"))
 
 base_day = date.fromisoformat(DAY)
 fixtures_to = base_day + timedelta(days=DAYS_AHEAD)
 
 if not os.path.exists(FIXTURES_PATH):
-    raise SystemExit(f"No existe {FIXTURES_PATH}. Ejecuta gen_epl_fixtures.py primero.")
+    raise SystemExit(f"No existe {FIXTURES_PATH}. Ejecuta fetch_epl_fixtures.py primero.")
 
 fixtures = json.load(open(FIXTURES_PATH, "r", encoding="utf-8"))
 

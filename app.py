@@ -47,6 +47,12 @@ def _parse_day(payload: dict | None) -> str | None:
     return None
 
 
+def _normalize_day(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    return _parse_day({"day": raw})
+
+
 @app.get("/")
 def root():
     return {"ok": True, "service": "epl-api"}
@@ -89,6 +95,9 @@ def get_status_epl(job_id: str):
 
 @app.get("/picks")
 def get_picks():
+    if request.args.get("day"):
+        payload = {"day": request.args.get("day")}
+        return _queue_job(payload)
     path = os.getenv("OUT_TSV", "./out/epl_picks.tsv")
     if not os.path.exists(path):
         return jsonify({"status": "not_found", "path": path}), 404
@@ -98,7 +107,7 @@ def get_picks():
         return jsonify({"status": "empty", "path": path, "items": []})
     headers = lines[0].split("\t")
     items = []
-    keep = {"match", "pick", "line", "p_hat", "ev"}
+    keep = {"match", "pick_market", "pick", "line", "p_hat", "ev"}
     for line in lines[1:]:
         parts = line.split("\t")
         row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
@@ -106,11 +115,35 @@ def get_picks():
     return jsonify({"status": "ok", "items": items})
 
 
+@app.get("/picks/result")
+def get_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    path = os.path.join("out", f"epl_picks_{day}.tsv")
+    if not os.path.exists(path):
+        return jsonify({"status": "not_found", "path": path}), 404
+    with open(path, "r", encoding="utf-8") as f:
+        lines = [ln.rstrip("\n") for ln in f.readlines() if ln.strip()]
+    if not lines:
+        return jsonify({"status": "empty", "path": path, "items": []})
+    headers = lines[0].split("\t")
+    items = []
+    keep = {"match", "pick_market", "pick", "line", "p_hat", "ev"}
+    for line in lines[1:]:
+        parts = line.split("\t")
+        row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
+        items.append({k: row.get(k, "") for k in keep})
+    return jsonify({"status": "ok", "day": day, "items": items})
+
+
 
 
 @app.get("/predictions")
 def get_predictions():
-    path = os.getenv("OUT_PATH_PRED", "./out/epl_predictions_with_odds.json")
+    path = os.getenv("OUT_PATH_PRED", "./fuente/predictions/epl_predictions_with_odds.json")
     if not os.path.exists(path):
         return jsonify({"status": "not_found", "path": path}), 404
     with open(path, "r", encoding="utf-8") as f:

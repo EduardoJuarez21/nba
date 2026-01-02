@@ -1,0 +1,28 @@
+{
+  "filters": {
+    "limit": 15,
+    "permission": "TIER_ONE"
+  },
+  "resultSet": {
+    "count": 0
+  },
+  "aggregates": {
+    "numberOfMatches": 15,
+    "totalGoals": 37,
+    "homeTeam": {
+      "id": 73,
+      "name": "Tottenham Hotspur FC",
+      "wins": 0,
+      "draws": 4,
+      "losses": 0
+    },
+    "awayTeam": {
+      "id": 71,
+      "name": "Sunderland AFC",
+      "wins": 0,
+      "draws": 4,
+      "losses": 0
+    }
+  },
+  "matches": []
+}
