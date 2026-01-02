@@ -326,6 +326,20 @@ def db_ping():
     return jsonify({"status": "ok"})
 
 
+@app.post("/db/prueba")
+def db_prueba_insert():
+    payload = request.get_json(silent=True) or {}
+    test_val = payload.get("test", "hola")
+    with _db_conn() as conn:
+        if conn is None:
+            return jsonify({"status": "error", "error": "DATABASE_URL not set"}), 500
+        with conn.cursor() as cur:
+            cur.execute("insert into prueba (test) values (%s) returning id", (test_val,))
+            new_id = cur.fetchone()[0]
+            conn.commit()
+    return jsonify({"status": "ok", "id": new_id, "test": test_val})
+
+
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "5000"))
     app.run(host="0.0.0.0", port=port)
