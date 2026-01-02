@@ -39,7 +39,7 @@ LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "90"))
 FORM_N = int(os.getenv("FORM_N", "5"))
 
 FIXTURES_PATH = os.getenv("FIXTURES_PATH", "./out/epl_fixtures.json")
-OUT_PATH = os.getenv("OUT_PATH", "./out/epl_ready_context_strong.json")
+OUT_PATH = os.getenv("OUT_PATH_FEATURES", os.getenv("OUT_PATH", "./out/epl_ready_context_strong.json"))
 
 base_day = date.fromisoformat(DAY)
 fixtures_to = base_day + timedelta(days=DAYS_AHEAD)

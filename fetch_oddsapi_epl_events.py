@@ -1,70 +1,50 @@
+import hashlib
 import json
 import os
 import re
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List
 from pathlib import Path
-from dotenv import load_dotenv
-
+from typing import Any, Dict, List, Tuple
 
 import requests
+from dotenv import load_dotenv
 
 # =========================
 # Config / ENV
 # =========================
-
 ENV_PATH = Path(os.getenv("ENV_PATH", ".env"))
-
 if not ENV_PATH.is_file():
     raise SystemExit(f"No se encontro el archivo .env en: {ENV_PATH.resolve()}")
 
-load_dotenv(ENV_PATH)
+load_dotenv(ENV_PATH, override=True)
 
 API_KEY = os.getenv("ODDS_API_KEY")
-
-def mask(v: str, keep: int = 3) -> str:
-    v = (v or "").strip()
-    if len(v) <= keep * 2:
-        return "*" * len(v)
-    return v[:keep] + "*" * (len(v) - keep * 2) + v[-keep:]
-
-print("ODDS_API_KEY:", mask(API_KEY))
 if not API_KEY:
     raise SystemExit("Falta ODDS_API_KEY en .env")
-text = ENV_PATH.read_text(encoding="utf-8")
-keys = []
-for line in text.splitlines():
-    line = line.strip()
-    if not line or line.startswith("#") or "=" not in line:
-        continue
-    k = line.split("=", 1)[0].strip()
-    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", k):
-        keys.append(k)
-
-print("Variables en .env:")
-for k in keys:
-    print(" -", k)
-
-
 
 BASE = "https://api.the-odds-api.com/v4"
-SPORT = os.getenv("ODDS_SPORT", "soccer_epl")
-
+SPORT = os.getenv("ODDS_SPORT", "soccer_epl")  # EPL
 REGIONS = os.getenv("ODDS_REGIONS", "eu")
 ODDS_FORMAT = os.getenv("ODDS_FORMAT", "decimal")
 
-USE_ALTERNATE_TOTALS = os.getenv("USE_ALTERNATE_TOTALS", "true").lower() == "true"
-MARKETS = os.getenv(
-    "ODDS_MARKETS",
-    "h2h,btts,alternate_totals" if USE_ALTERNATE_TOTALS else "h2h,btts,totals",
-)
+# SOLO ML + O/U
+MARKETS = os.getenv("ODDS_MARKETS", "h2h,totals")
 
-SLEEP_SECONDS = float(os.getenv("ODDS_SLEEP_SECONDS", "0.25"))
-OUT_PATH = os.getenv("OUT_PATH", "./out/epl_odds_normalized.json")
+# Filtro por día (UTC) - obligatorio para tu caso
+DAY = os.getenv("DAY", "").strip()  # ejemplo: 2026-01-01
+if not DAY:
+    raise SystemExit("Falta DAY en .env (YYYY-MM-DD). Ej: DAY=2026-01-01")
 
-# Filtro por día (UTC)
-DAY = os.getenv("DAY", "").strip()  # ejemplo: 2026-01-01 (vacío = no filtra)
+OUT_PATH = Path(os.getenv("OUT_PATH_ODDS", os.getenv("OUT_PATH", "./out/epl_odds_ml_ou_bulk.json")))
+OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+# Cache
+CACHE_DIR = Path(os.getenv("CACHE_DIR", "./cache/oddsapi"))
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "1209600"))  # 14 días
+FORCE_REFRESH = os.getenv("FORCE_REFRESH", "false").lower() == "true"
 
 # =========================
 # Team normalize
@@ -85,43 +65,58 @@ ALIASES = {
 def norm_team(name: str) -> str:
     s = (name or "").lower().strip()
     s = s.replace("&", "and")
-    s = re.sub(r"[^\w\s]", " ", s)      # quita puntuación
-    s = re.sub(r"\s+", " ", s).strip()  # compacta espacios
+    s = re.sub(r"[^\w\s]", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
     parts = [p for p in s.split(" ") if p and p not in STOPWORDS]
     s = " ".join(parts)
     return ALIASES.get(s, s)
 
 def to_utc_iso(dt_str: str) -> str:
+    # Commence_time viene como ISO con Z. Normalizamos.
     dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).astimezone(timezone.utc)
     return dt.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 # =========================
-# HTTP helper
+# Cache helper
 # =========================
-def get_json(url: str, params: Dict[str, Any]) -> Any:
+def _cache_key(url: str, params: Dict[str, Any]) -> str:
+    items = "&".join(f"{k}={params[k]}" for k in sorted(params.keys()))
+    raw = f"{url}?{items}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+
+def get_json_cached(url: str, params: Dict[str, Any]) -> Tuple[Any, Dict[str, Any]]:
+    key = _cache_key(url, params)
+    fp = CACHE_DIR / f"{key}.json"
+
+    if not FORCE_REFRESH and fp.exists():
+        age = time.time() - fp.stat().st_mtime
+        if age <= CACHE_TTL_SECONDS:
+            data = json.loads(fp.read_text(encoding="utf-8"))
+            return data, {"cached": True, "cache_file": str(fp), "cache_age_seconds": int(age)}
+
     r = requests.get(url, params=params, timeout=30)
+    meta = {
+        "cached": False,
+        "cache_file": str(fp),
+        "status_code": r.status_code,
+        "x_requests_last": r.headers.get("x-requests-last"),
+        "x_requests_used": r.headers.get("x-requests-used"),
+        "x_requests_remaining": r.headers.get("x-requests-remaining"),
+    }
+
     if r.status_code >= 400:
-        print("STATUS:", r.status_code)
-        print("URL:", url)
-        print("BODY:", r.text[:800])
-        # headers útiles cuando hay rate limit
-        print("X-Requests-Remaining:", r.headers.get("x-requests-remaining"))
-        print("X-Requests-Used:", r.headers.get("x-requests-used"))
-        raise SystemExit("Error consultando Odds API")
-    return r.json()
+        meta["body_head"] = r.text[:800]
+        raise SystemExit(f"Error consultando Odds API: {meta}")
+
+    fp.write_text(r.text, encoding="utf-8")
+    return r.json(), meta
 
 # =========================
-# Parsers: best odds
+# Best odds parsers (desde bulk response)
 # =========================
-def best_price_h2h(
-    bookmakers: List[Dict[str, Any]],
-    home: str,
-    away: str,
-) -> Dict[str, Any]:
-    """Mejor cuota decimal para HOME/DRAW/AWAY en h2h (soccer 3-way)."""
+def best_price_h2h(bookmakers: List[Dict[str, Any]], home: str, away: str) -> Dict[str, Any]:
     home_n = norm_team(home)
     away_n = norm_team(away)
-
     best = {"HOME": None, "DRAW": None, "AWAY": None}
 
     for b in bookmakers or []:
@@ -150,45 +145,19 @@ def best_price_h2h(
 
     return best
 
-def best_price_btts(bookmakers: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Mejor cuota decimal para BTTS_YES / BTTS_NO."""
-    best = {"BTTS_YES": None, "BTTS_NO": None}
-
-    for b in bookmakers or []:
-        bkey = b.get("key")
-        for m in b.get("markets") or []:
-            if m.get("key") != "btts":
-                continue
-            for o in m.get("outcomes") or []:
-                name = norm_team(o.get("name", ""))
-                price = o.get("price")
-                if not isinstance(price, (int, float)):
-                    continue
-
-                if name in ("yes", "y", "true"):
-                    cur = best["BTTS_YES"]
-                    if cur is None or price > cur["odds"]:
-                        best["BTTS_YES"] = {"odds": float(price), "book": bkey}
-                elif name in ("no", "n", "false"):
-                    cur = best["BTTS_NO"]
-                    if cur is None or price > cur["odds"]:
-                        best["BTTS_NO"] = {"odds": float(price), "book": bkey}
-
-    return best
-
-def best_price_totals(bookmakers: List[Dict[str, Any]], key: str) -> Dict[str, Any]:
+def best_price_totals(bookmakers: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
-    totals/alternate_totals:
+    totals:
     outcomes: {name: "Over"/"Under", point: 2.5, price: X}
     Devuelve:
-      { "2.5": {"over": {...}, "under": {...}}, "2.75": {...}, ... }
+      { "2.5": {"over": {...}, "under": {...}}, ... }
     """
     lines: Dict[str, Dict[str, Any]] = {}
 
     for b in bookmakers or []:
         bkey = b.get("key")
         for m in b.get("markets") or []:
-            if m.get("key") != key:
+            if m.get("key") != "totals":
                 continue
 
             for o in m.get("outcomes") or []:
@@ -215,20 +184,25 @@ def best_price_totals(bookmakers: List[Dict[str, Any]], key: str) -> Dict[str, A
 # Main
 # =========================
 def main() -> None:
-    os.makedirs(os.path.dirname(OUT_PATH) or ".", exist_ok=True)
+    # BULK: un solo jalón con h2h + totals
+    bulk_url = f"{BASE}/sports/{SPORT}/odds"
+    params = {
+        "apiKey": API_KEY,
+        "regions": REGIONS,
+        "markets": MARKETS,      # "h2h,totals"
+        "oddsFormat": ODDS_FORMAT,
+    }
 
-    # 1) eventos
-    events_url = f"{BASE}/sports/{SPORT}/events"
-    events = get_json(events_url, {"apiKey": API_KEY})
-    print("Events total:", len(events))
+    data, meta = get_json_cached(bulk_url, params)
 
-    totals_key = "alternate_totals" if USE_ALTERNATE_TOTALS else "totals"
+    print("Bulk items:", len(data), "| cached:", meta.get("cached"),
+          "| x-requests-last:", meta.get("x_requests_last"),
+          "| remaining:", meta.get("x_requests_remaining"))
+
     out = []
-
-    processed = 0
     kept = 0
 
-    for ev in events:
+    for ev in data:
         event_id = ev.get("id")
         home = ev.get("home_team")
         away = ev.get("away_team")
@@ -238,58 +212,34 @@ def main() -> None:
 
         kickoff_utc = to_utc_iso(commence)
 
-        # 2) filtro por fecha (UTC)
-        if DAY and not kickoff_utc.startswith(DAY):
+        # filtro por fecha (UTC)
+        if not kickoff_utc.startswith(DAY):
             continue
 
         kept += 1
+        bookmakers = ev.get("bookmakers") or []
 
-        # 3) odds por evento
-        odds_url = f"{BASE}/sports/{SPORT}/events/{event_id}/odds"
-        odds = get_json(
-            odds_url,
-            {
-                "apiKey": API_KEY,
-                "regions": REGIONS,
-                "markets": MARKETS,
-                "oddsFormat": ODDS_FORMAT,
+        best_ml = best_price_h2h(bookmakers, home, away)
+        best_totals = best_price_totals(bookmakers)
+
+        out.append({
+            "event_id": event_id,
+            "kickoff_utc": kickoff_utc,
+            "home": home,
+            "away": away,
+            "home_norm": norm_team(home),
+            "away_norm": norm_team(away),
+            "regions": REGIONS,
+            "markets": MARKETS,
+            "best": {
+                "ml": best_ml,
+                "totals_key": "totals",
+                "totals_by_line": best_totals,
             },
-        )
+        })
 
-        bookmakers = odds.get("bookmakers") or []
-        best_h2h = best_price_h2h(bookmakers, home, away)
-        best_btts = best_price_btts(bookmakers)
-        best_totals = best_price_totals(bookmakers, totals_key)
-
-        out.append(
-            {
-                "event_id": event_id,
-                "kickoff_utc": kickoff_utc,
-                "home": home,
-                "away": away,
-                "home_norm": norm_team(home),
-                "away_norm": norm_team(away),
-                "regions": REGIONS,
-                "markets": MARKETS,
-                "best": {
-                    "ml": best_h2h,
-                    "btts": best_btts,
-                    "totals_key": totals_key,
-                    "totals_by_line": best_totals,
-                },
-            }
-        )
-
-        processed += 1
-        if processed % 10 == 0:
-            print(f"Processed odds {processed} events (kept day={kept})")
-
-        time.sleep(SLEEP_SECONDS)
-
-    with open(OUT_PATH, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, indent=2)
-
-    print(f"OK -> {OUT_PATH} items={len(out)} (DAY={DAY or 'ALL'})")
+    OUT_PATH.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"OK -> {OUT_PATH} items={len(out)} (kept={kept}, DAY={DAY})")
 
 if __name__ == "__main__":
     main()

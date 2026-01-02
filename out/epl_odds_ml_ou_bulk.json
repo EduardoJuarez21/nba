@@ -1,0 +1,198 @@
+[
+  {
+    "event_id": "a40e631c634842e80f05ef44c374c45d",
+    "kickoff_utc": "2026-01-03T12:30:00Z",
+    "home": "Aston Villa",
+    "away": "Nottingham Forest",
+    "home_norm": "aston villa",
+    "away_norm": "nottingham forest",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 1.84,
+          "book": "onexbet"
+        },
+        "DRAW": {
+          "odds": 3.95,
+          "book": "betfair_ex_eu"
+        },
+        "AWAY": {
+          "odds": 4.82,
+          "book": "onexbet"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "2.5": {
+          "over": {
+            "odds": 1.89,
+            "book": "onexbet"
+          },
+          "under": {
+            "odds": 2.06,
+            "book": "matchbook"
+          }
+        }
+      }
+    }
+  },
+  {
+    "event_id": "77e2a1a9c947b7a77dcd8bfd70e3c4af",
+    "kickoff_utc": "2026-01-03T15:00:00Z",
+    "home": "Brighton and Hove Albion",
+    "away": "Burnley",
+    "home_norm": "brighton",
+    "away_norm": "burnley",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 1.56,
+          "book": "onexbet"
+        },
+        "DRAW": {
+          "odds": 4.7,
+          "book": "betfair_ex_eu"
+        },
+        "AWAY": {
+          "odds": 7.4,
+          "book": "betfair_ex_eu"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "2.5": {
+          "over": {
+            "odds": 1.78,
+            "book": "onexbet"
+          },
+          "under": {
+            "odds": 2.24,
+            "book": "matchbook"
+          }
+        },
+        "2.75": {
+          "over": {
+            "odds": 1.92,
+            "book": "pinnacle"
+          },
+          "under": {
+            "odds": 1.97,
+            "book": "pinnacle"
+          }
+        },
+        "3.0": {
+          "over": {
+            "odds": 2.18,
+            "book": "coolbet"
+          },
+          "under": {
+            "odds": 1.73,
+            "book": "coolbet"
+          }
+        }
+      }
+    }
+  },
+  {
+    "event_id": "17636c8f4de22b85b819971461b91013",
+    "kickoff_utc": "2026-01-03T15:00:00Z",
+    "home": "Wolverhampton Wanderers",
+    "away": "West Ham United",
+    "home_norm": "wolves",
+    "away_norm": "west ham united",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 2.64,
+          "book": "betfair_ex_eu"
+        },
+        "DRAW": {
+          "odds": 3.45,
+          "book": "onexbet"
+        },
+        "AWAY": {
+          "odds": 3.0,
+          "book": "betfair_ex_eu"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "2.5": {
+          "over": {
+            "odds": 2.04,
+            "book": "matchbook"
+          },
+          "under": {
+            "odds": 1.95,
+            "book": "onexbet"
+          }
+        }
+      }
+    }
+  },
+  {
+    "event_id": "fafed94acfa689bc28911f792f4f2969",
+    "kickoff_utc": "2026-01-03T17:30:00Z",
+    "home": "Bournemouth",
+    "away": "Arsenal",
+    "home_norm": "bournemouth",
+    "away_norm": "arsenal",
+    "regions": "eu",
+    "markets": "h2h,totals",
+    "best": {
+      "ml": {
+        "HOME": {
+          "odds": 6.8,
+          "book": "betfair_ex_eu"
+        },
+        "DRAW": {
+          "odds": 5.1,
+          "book": "betfair_ex_eu"
+        },
+        "AWAY": {
+          "odds": 1.53,
+          "book": "gtbets"
+        }
+      },
+      "totals_key": "totals",
+      "totals_by_line": {
+        "2.5": {
+          "over": {
+            "odds": 1.72,
+            "book": "onexbet"
+          },
+          "under": {
+            "odds": 2.34,
+            "book": "matchbook"
+          }
+        },
+        "2.75": {
+          "over": {
+            "odds": 1.84,
+            "book": "pinnacle"
+          },
+          "under": {
+            "odds": 2.06,
+            "book": "pinnacle"
+          }
+        },
+        "3.0": {
+          "over": {
+            "odds": 2.12,
+            "book": "coolbet"
+          },
+          "under": {
+            "odds": 1.78,
+            "book": "coolbet"
+          }
+        }
+      }
+    }
+  }
+]

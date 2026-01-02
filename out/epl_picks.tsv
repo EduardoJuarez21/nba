@@ -1,0 +1,5 @@
+kickoff_utc	match	pick_market	pick	line	p_hat	odds	book	ev	decision
+2026-01-03T12:30:00Z	Aston Villa FC vs Nottingham Forest FC	ML	AWAY		0.3029	4.820	onexbet	0.4600	BET
+2026-01-03T15:00:00Z	Brighton & Hove Albion FC vs Burnley FC	ML	AWAY		0.3029	7.400	betfair_ex_eu	1.2416	BET
+2026-01-03T15:00:00Z	Wolverhampton Wanderers FC vs West Ham United FC	ML	HOME		0.4501	2.640	betfair_ex_eu	0.1883	BET
+2026-01-03T17:30:00Z	AFC Bournemouth vs Arsenal FC	ML	HOME		0.4501	6.800	betfair_ex_eu	2.0607	BET

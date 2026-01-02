@@ -1,0 +1,60 @@
+{
+  "area": {
+    "id": 2072,
+    "name": "England",
+    "code": "ENG",
+    "flag": "https://crests.football-data.org/770.svg"
+  },
+  "competition": {
+    "id": 2021,
+    "name": "Premier League",
+    "code": "PL",
+    "type": "LEAGUE",
+    "emblem": "https://crests.football-data.org/PL.png"
+  },
+  "season": {
+    "id": 2403,
+    "startDate": "2025-08-15",
+    "endDate": "2026-05-24",
+    "currentMatchday": 19,
+    "winner": null
+  },
+  "id": 537977,
+  "utcDate": "2026-01-03T15:00:00Z",
+  "status": "TIMED",
+  "venue": null,
+  "matchday": 20,
+  "stage": "REGULAR_SEASON",
+  "group": null,
+  "lastUpdated": "2025-12-31T01:32:00Z",
+  "homeTeam": {
+    "id": 397,
+    "name": "Brighton & Hove Albion FC",
+    "shortName": "Brighton Hove",
+    "tla": "BHA",
+    "crest": "https://crests.football-data.org/397.png"
+  },
+  "awayTeam": {
+    "id": 328,
+    "name": "Burnley FC",
+    "shortName": "Burnley",
+    "tla": "BUR",
+    "crest": "https://crests.football-data.org/328.png"
+  },
+  "score": {
+    "winner": null,
+    "duration": "REGULAR",
+    "fullTime": {
+      "home": null,
+      "away": null
+    },
+    "halfTime": {
+      "home": null,
+      "away": null
+    }
+  },
+  "odds": {
+    "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+  },
+  "referees": []
+}

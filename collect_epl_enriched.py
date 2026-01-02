@@ -18,7 +18,7 @@ BASE = "https://api.football-data.org/v4"
 HEADERS = {"X-Auth-Token": TOKEN}
 
 FIXTURES_PATH = os.getenv("FIXTURES_PATH", "./out/epl_fixtures.json")
-OUT_PATH = os.getenv("OUT_PATH", "./out/epl_enriched.json")
+OUT_PATH = os.getenv("OUT_PATH_ENRICHED", os.getenv("OUT_PATH", "./out/epl_enriched.json"))
 CACHE_DIR = os.getenv("CACHE_DIR", "./cache_fd")
 
 SLEEP_SECONDS = float(os.getenv("SLEEP_SECONDS", "6.2"))

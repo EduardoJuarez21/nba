@@ -1,31 +1,73 @@
 import json
 import math
 import os
+import re
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple, List
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # =========================
 # Paths
 # =========================
 CONTEXT_PATH = os.getenv("CONTEXT_PATH", "./out/epl_ready_context_strong.json")
 ENRICHED_PATH = os.getenv("ENRICHED_PATH", "./out/epl_enriched.json")
-OUT_PATH = os.getenv("OUT_PATH", "./out/epl_predictions_with_enriched.json")
+ODDS_PATH = os.getenv("ODDS_PATH", "./out/epl_oddsapi_best.json")
+
+OUT_PATH = os.getenv("OUT_PATH_PRED", os.getenv("OUT_PATH", "./out/epl_predictions_with_odds.json"))
+OUT_TSV = os.getenv("OUT_TSV", "./out/epl_picks.tsv")
 
 # =========================
-# Config
+# Config (modelo + betting rules)
 # =========================
-MAX_GOALS = int(os.getenv("MAX_GOALS", "10"))          # truncación Poisson (0..MAX_GOALS)
-SHRINK_K = float(os.getenv("SHRINK_K", "10"))          # shrink ratios por muestra
-H2H_WEIGHT = float(os.getenv("H2H_WEIGHT", "0.20"))    # ajuste suave con H2H (0 ignora)
-H2H_MIN_N = int(os.getenv("H2H_MIN_N", "6"))           # mínimo H2H válidos para ajustar
+MAX_GOALS = int(os.getenv("MAX_GOALS", "10"))
+SHRINK_K = float(os.getenv("SHRINK_K", "10"))
+H2H_WEIGHT = float(os.getenv("H2H_WEIGHT", "0.20"))
+H2H_MIN_N = int(os.getenv("H2H_MIN_N", "6"))
 
-# líneas OU a evaluar (incluye .25 y .75)
-OU_LINES_STR = os.getenv("OU_LINES", "2.0,2.25,2.5,2.75,3.0")
+# líneas OU evaluadas por el modelo (aunque para odds típicamente usarás 2.5 o lo disponible)
+OU_LINES_STR = os.getenv("OU_LINES", "2.0,2.5,3.0")
 OU_LINES = [float(x.strip()) for x in OU_LINES_STR.split(",") if x.strip()]
 
-# Filtrado por status (para picks prepartido típicamente TIMED/SCHEDULED)
 ALLOWED_STATUS_STR = os.getenv("ALLOWED_STATUS", "SCHEDULED,TIMED")
 ALLOWED_STATUS = {s.strip() for s in ALLOWED_STATUS_STR.split(",") if s.strip()}
 
+# reglas para decidir BET/NO BET
+P_MIN = float(os.getenv("P_MIN", "0.00"))
+ODDS_MIN = float(os.getenv("ODDS_MIN", "1.30"))
+EV_MIN = float(os.getenv("EV_MIN", "0.00"))
+
+# matching odds
+MATCH_TIME_TOL_MIN = int(os.getenv("MATCH_TIME_TOL_MIN", "180"))  # 3h tolerancia
+
+# =========================
+# Team normalize (igual estilo que tu fetch)
+# =========================
+STOPWORDS = {"fc", "afc", "cf", "sc", "ac", "the"}
+ALIASES = {
+    "manchester city": "man city",
+    "manchester utd": "man united",
+    "manchester united": "man united",
+    "tottenham hotspur": "tottenham",
+    "spurs": "tottenham",
+    "wolverhampton wanderers": "wolves",
+    "brighton and hove albion": "brighton",
+    "nottingham forest": "nottingham forest",
+}
+
+def norm_team(name: str) -> str:
+    s = (name or "").lower().strip()
+    s = s.replace("&", "and")
+    s = re.sub(r"[^\w\s]", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    parts = [p for p in s.split(" ") if p and p not in STOPWORDS]
+    s = " ".join(parts)
+    return ALIASES.get(s, s)
+
+def parse_iso_z(s: str) -> datetime:
+    return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(timezone.utc)
 
 # =========================
 # Math helpers
@@ -37,9 +79,6 @@ def safe_div(a: float, b: float) -> float:
     return a / b if b else 1.0
 
 def shrink_ratio(ratio: float, games: int, k: float = 10.0) -> float:
-    """
-    Shrink hacia 1.0: ratio' = 1 + w*(ratio-1), donde w = games/(games+k)
-    """
     if not games or games <= 0:
         return 1.0
     w = games / (games + k)
@@ -52,9 +91,6 @@ def probs_from_lambdas(lh: float, la: float, max_goals: int = 10) -> Dict[str, f
     p_home = p_draw = p_away = 0.0
     p_btts_yes = 0.0
 
-    # Total distribution (para OU multi-línea lo calculamos aparte con lam_total)
-    p_over25 = 0.0
-
     for i in range(max_goals + 1):
         for j in range(max_goals + 1):
             p = ph[i] * pa[j]
@@ -65,8 +101,6 @@ def probs_from_lambdas(lh: float, la: float, max_goals: int = 10) -> Dict[str, f
             else:
                 p_draw += p
 
-            if i + j >= 3:
-                p_over25 += p
             if i > 0 and j > 0:
                 p_btts_yes += p
 
@@ -74,53 +108,37 @@ def probs_from_lambdas(lh: float, la: float, max_goals: int = 10) -> Dict[str, f
         "p_home": p_home,
         "p_draw": p_draw,
         "p_away": p_away,
-        "p_over25": p_over25,
-        "p_under25": 1 - p_over25,
         "p_btts_yes": p_btts_yes,
         "p_btts_no": 1 - p_btts_yes,
     }
 
 def prob_total_leq(k: int, lam_total: float, max_goals: int) -> float:
-    """
-    P(TotalGoals <= k) con Poisson(lam_total) truncado a max_goals.
-    Nota: truncar a 10-12 suele ser ok para fútbol; puedes subir MAX_GOALS si quieres.
-    """
     s = 0.0
     for g in range(0, min(k, max_goals) + 1):
         s += poisson_pmf(g, lam_total)
     return s
 
 def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: int) -> Dict[str, float]:
-    """
-    Devuelve probabilidades Over/Under para línea .0/.5/.25/.75
-    Interpretación quarter-lines como half-stake:
-      Over 2.25 = 0.5*Over 2.0 + 0.5*Over 2.5
-      Under 2.25 = 0.5*Under 2.0 + 0.5*Under 2.5
-      Over 2.75 = 0.5*Over 2.5 + 0.5*Over 3.0
-      Under 2.75 = 0.5*Under 2.5 + 0.5*Under 3.0
-    """
     lam_total = lam_home + lam_away
     frac = round(line - int(line), 2)
     base = int(line)
 
     def over_x(x: float) -> float:
-        # Over x.0 => P(T >= x+1) (T==x es push)
-        # Over x.5 => P(T >= base+1)
         if x % 1 == 0.0:
-            return 1.0 - prob_total_leq(int(x), lam_total, max_goals)
+            return 1.0 - prob_total_leq(int(x), lam_total, max_goals)  # T >= x+1
         if x % 1 == 0.5:
-            return 1.0 - prob_total_leq(int(x), lam_total, max_goals)
+            return 1.0 - prob_total_leq(int(x), lam_total, max_goals)  # T >= base+1
         raise ValueError("Solo soporta x.0 o x.5 internamente")
 
     def under_x(x: float) -> float:
-        # Under x.0 => P(T <= x-1) (T==x es push)
-        # Under x.5 => P(T <= base)
         if x % 1 == 0.0:
             return prob_total_leq(int(x) - 1, lam_total, max_goals) if x >= 1 else 0.0
         if x % 1 == 0.5:
             return prob_total_leq(int(x), lam_total, max_goals)
         raise ValueError("Solo soporta x.0 o x.5 internamente")
 
+    # soporta .0 y .5 (si metes .25/.75 en OU_LINES, tu versión original lo maneja;
+    # aquí lo dejamos simple porque Odds API "totals" normalmente viene en .5/.0)
     if frac == 0.0:
         p_over = over_x(float(base))
         p_under = under_x(float(base))
@@ -132,215 +150,333 @@ def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: 
         p_under = under_x(base + 0.5)
         return {"line": line, "p_over": p_over, "p_under": p_under, "p_push": 0.0}
 
-    if frac == 0.25:
-        p_over = 0.5 * over_x(float(base)) + 0.5 * over_x(base + 0.5)
-        p_under = 0.5 * under_x(float(base)) + 0.5 * under_x(base + 0.5)
-        return {"line": line, "p_over": p_over, "p_under": p_under, "p_push": 0.0}
+    # si te llega una línea rara, la ignoramos
+    return {"line": line, "p_over": 0.0, "p_under": 0.0, "p_push": 0.0}
 
-    if frac == 0.75:
-        p_over = 0.5 * over_x(base + 0.5) + 0.5 * over_x(float(base + 1))
-        p_under = 0.5 * under_x(base + 0.5) + 0.5 * under_x(float(base + 1))
-        return {"line": line, "p_over": p_over, "p_under": p_under, "p_push": 0.0}
-
-    raise ValueError(f"Línea OU no soportada: {line}")
-
+def ev_decimal(p_win: float, odds: float, p_push: float = 0.0) -> float:
+    # EV en unidades de stake (decimal odds).
+    # win: + (odds-1)
+    # lose: -1
+    # push: 0
+    p_win = max(0.0, min(1.0, p_win))
+    p_push = max(0.0, min(1.0, p_push))
+    p_lose = max(0.0, 1.0 - p_win - p_push)
+    return p_win * (odds - 1.0) - p_lose
 
 # =========================
-# H2H helpers
+# Odds matching
 # =========================
-def h2h_metrics(h2h_obj: Dict[str, Any]) -> Dict[str, Optional[float]]:
-    matches = (h2h_obj or {}).get("matches") or []
-    n = 0
-    total_goals = 0
-    over25 = 0
-    btts = 0
+def load_json_if_exists(path: str) -> Any:
+    p = Path(path)
+    if not p.is_file():
+        return None
+    return json.loads(p.read_text(encoding="utf-8"))
 
-    for m in matches:
-        ft = ((m.get("score") or {}).get("fullTime") or {})
-        hg, ag = ft.get("home"), ft.get("away")
-        if not isinstance(hg, int) or not isinstance(ag, int):
+def build_odds_index(odds_items: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    # index por día UTC: "YYYY-MM-DD" -> [events...]
+    idx: Dict[str, List[Dict[str, Any]]] = {}
+    for ev in odds_items or []:
+        ko = ev.get("kickoff_utc")
+        if not ko:
             continue
-        n += 1
-        g = hg + ag
-        total_goals += g
-        if g >= 3:
-            over25 += 1
-        if hg > 0 and ag > 0:
-            btts += 1
+        day = ko[:10]
+        idx.setdefault(day, []).append(ev)
+    return idx
 
-    if n == 0:
-        return {"h2h_n": 0, "h2h_avg_goals": None, "h2h_over25_rate": None, "h2h_btts_rate": None}
+def find_odds_for_match(
+    odds_by_day: Dict[str, List[Dict[str, Any]]],
+    kickoff_utc: str,
+    home: str,
+    away: str,
+) -> Tuple[Optional[Dict[str, Any]], bool]:
+    # retorna (odds_event, swapped)
+    dt = parse_iso_z(kickoff_utc)
+    day = kickoff_utc[:10]
+    home_n = norm_team(home)
+    away_n = norm_team(away)
 
-    return {
-        "h2h_n": n,
-        "h2h_avg_goals": total_goals / n,
-        "h2h_over25_rate": over25 / n,
-        "h2h_btts_rate": btts / n,
-    }
+    best = None
+    best_diff = 10**18
+    swapped_best = False
+    tol = MATCH_TIME_TOL_MIN * 60
 
-def adjust_total_lambda_with_h2h(
-    lam_total: float,
-    league_total: float,
-    h2h_avg: Optional[float],
-    w: float,
-) -> Tuple[float, Dict[str, Any]]:
-    meta = {"applied": False}
-    if h2h_avg is None or league_total <= 0:
-        return lam_total, meta
+    for ev in odds_by_day.get(day, []):
+        ko = ev.get("kickoff_utc")
+        if not ko:
+            continue
+        dt2 = parse_iso_z(ko)
+        diff = abs((dt2 - dt).total_seconds())
+        if diff > tol:
+            continue
 
-    rel = max(0.75, min(1.25, h2h_avg / league_total))
-    factor = 1.0 + w * (rel - 1.0)
-    meta = {"applied": True, "h2h_avg": h2h_avg, "league_total": league_total, "rel": rel, "factor": factor}
-    return lam_total * factor, meta
+        eh = ev.get("home_norm") or norm_team(ev.get("home", ""))
+        ea = ev.get("away_norm") or norm_team(ev.get("away", ""))
 
+        if eh == home_n and ea == away_n:
+            if diff < best_diff:
+                best = ev
+                best_diff = diff
+                swapped_best = False
+        elif eh == away_n and ea == home_n:
+            if diff < best_diff:
+                best = ev
+                best_diff = diff
+                swapped_best = True
+
+    return best, swapped_best
 
 # =========================
-# IO
+# Main
 # =========================
-def load_json(path: str):
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
 def main() -> None:
-    context_items = load_json(CONTEXT_PATH)
-    enriched_items = load_json(ENRICHED_PATH)
+    ctx_data = load_json_if_exists(CONTEXT_PATH)
+    enr_data = load_json_if_exists(ENRICHED_PATH)
+    odds_data = load_json_if_exists(ODDS_PATH)
 
-    # indexa enriched por match_id
-    enriched_by_id: Dict[int, Dict[str, Any]] = {}
-    for e in enriched_items:
-        mid = (e.get("match") or {}).get("match_id")
-        if mid is not None:
-            enriched_by_id[int(mid)] = e
+    if not ctx_data:
+        raise SystemExit(f"No existe CONTEXT_PATH: {CONTEXT_PATH}")
+    if not enr_data:
+        raise SystemExit(f"No existe ENRICHED_PATH: {ENRICHED_PATH}")
 
-    out = []
-    for it in context_items:
-        m = it["match"]
-        ctx = it["context"]
-        mid = int(m["match_id"])
+    # enriched map por match_id
+    enriched_by_id: Dict[str, Any] = {}
+    for it in enr_data:
+        mid = str(it.get("match_id") or it.get("id") or "")
+        if mid:
+            enriched_by_id[mid] = it
 
-        enr = enriched_by_id.get(mid)
-        detail = enr.get("detail") if enr else None
-        h2h = enr.get("head2head") if enr else None
+    odds_by_day = build_odds_index(odds_data or [])
 
-        home_id = ((detail or {}).get("homeTeam") or {}).get("id")
-        away_id = ((detail or {}).get("awayTeam") or {}).get("id")
+    out: List[Dict[str, Any]] = []
+    tsv_lines: List[str] = []
+    tsv_lines.append("\t".join(["kickoff_utc", "match", "pick_market", "pick", "line", "p_hat", "odds", "book", "ev", "decision"]))
 
-        # base lambdas desde splits (context)
-        lh_gpg = float(ctx["league_home_gpg"])
-        la_gpg = float(ctx["league_away_gpg"])
-        league_total = lh_gpg + la_gpg
+    for m in ctx_data:
+        match = m.get("match") or m
+        status = match.get("status")
+        if status and status not in ALLOWED_STATUS:
+            continue
 
-        hh = ctx["home_home_split"]
-        aa = ctx["away_away_split"]
+        home = match.get("home") or ""
+        away = match.get("away") or ""
+        kickoff_utc = match.get("utc_kickoff") or match.get("utcDate") or ""
+        match_id = str(match.get("match_id") or match.get("id") or "")
 
-        home_attack_raw = safe_div(float(hh["gf_pg"]), lh_gpg)
-        home_def_raw    = safe_div(float(hh["ga_pg"]), la_gpg)
-        away_attack_raw = safe_div(float(aa["gf_pg"]), la_gpg)
-        away_def_raw    = safe_div(float(aa["ga_pg"]), lh_gpg)
+        if not home or not away or not kickoff_utc:
+            continue
 
-        home_attack = shrink_ratio(home_attack_raw, int(hh["games"]), SHRINK_K)
-        home_def    = shrink_ratio(home_def_raw,    int(hh["games"]), SHRINK_K)
-        away_attack = shrink_ratio(away_attack_raw, int(aa["games"]), SHRINK_K)
-        away_def    = shrink_ratio(away_def_raw,    int(aa["games"]), SHRINK_K)
+        ctx = m.get("context") or match.get("context") or {}
+        league_total = float(ctx.get("league_avg_total_goals", 2.7))
+
+        hh = ctx.get("home_home") or {}
+        aa = ctx.get("away_away") or {}
+
+        # base league GPG
+        lh_gpg = float(ctx.get("league_home_gpg", 1.35))
+        la_gpg = float(ctx.get("league_away_gpg", 1.15))
+
+        # ratios
+        home_attack_raw = safe_div(float(hh.get("gf", 0.0)) / max(1, float(hh.get("games", 1))), lh_gpg)
+        home_def_raw    = safe_div(float(hh.get("ga", 0.0)) / max(1, float(hh.get("games", 1))), la_gpg)
+        away_attack_raw = safe_div(float(aa.get("gf", 0.0)) / max(1, float(aa.get("games", 1))), la_gpg)
+        away_def_raw    = safe_div(float(aa.get("ga", 0.0)) / max(1, float(aa.get("games", 1))), lh_gpg)
+
+        home_attack = shrink_ratio(home_attack_raw, int(hh.get("games", 0)), SHRINK_K)
+        home_def    = shrink_ratio(home_def_raw,    int(hh.get("games", 0)), SHRINK_K)
+        away_attack = shrink_ratio(away_attack_raw, int(aa.get("games", 0)), SHRINK_K)
+        away_def    = shrink_ratio(away_def_raw,    int(aa.get("games", 0)), SHRINK_K)
 
         lam_home = lh_gpg * home_attack * away_def
         lam_away = la_gpg * away_attack * home_def
 
-        # H2H adjustment (suave)
-        h2h_m = h2h_metrics(h2h or {})
-        adj_meta = {"applied": False}
-        if h2h_m["h2h_n"] and h2h_m["h2h_n"] >= H2H_MIN_N and H2H_WEIGHT > 0:
-            lam_total = lam_home + lam_away
-            lam_total_adj, adj_meta = adjust_total_lambda_with_h2h(
-                lam_total=lam_total,
-                league_total=league_total,
-                h2h_avg=h2h_m["h2h_avg_goals"],
-                w=H2H_WEIGHT,
-            )
-            if lam_total > 0:
-                scale = lam_total_adj / lam_total
-                lam_home *= scale
-                lam_away *= scale
-
-        # ML & BTTS probabilities
         probs = probs_from_lambdas(lam_home, lam_away, MAX_GOALS)
 
-        # OU multi-línea (Over + Under) y mejor OU global
-        ou_lines: List[Dict[str, Any]] = []
-        best_ou_pick = None  # ("OVER2.75" / "UNDER2.0", p_hat)
+        # -------- odds merge --------
+        odds_ev, swapped = find_odds_for_match(odds_by_day, kickoff_utc, home, away)
 
-        for line in OU_LINES:
-            oup = ou_probs_for_line(lam_home, lam_away, line, MAX_GOALS)
-            p_over = oup["p_over"]
-            p_under = oup["p_under"]
+        # candidatos value (ML + OU)
+        candidates: List[Dict[str, Any]] = []
 
-            ou_lines.append({
-                "line": line,
-                "over": {"pick": f"OVER{line}", "p_hat": p_over},
-                "under": {"pick": f"UNDER{line}", "p_hat": p_under},
-                "p_push": oup.get("p_push", 0.0)
-            })
+        # ML candidates
+        if odds_ev and odds_ev.get("best", {}).get("ml"):
+            ml = odds_ev["best"]["ml"]
+            # si swapped, HOME/AWAY se invierten
+            home_key = "AWAY" if swapped else "HOME"
+            away_key = "HOME" if swapped else "AWAY"
 
-            # mejor side de esa línea
-            side_pick = (f"OVER{line}", p_over) if p_over >= p_under else (f"UNDER{line}", p_under)
+            for side, p_hat, odd_key in [
+                ("HOME", probs["p_home"], home_key),
+                ("DRAW", probs["p_draw"], "DRAW"),
+                ("AWAY", probs["p_away"], away_key),
+            ]:
+                q = ml.get(odd_key)
+                if not q:
+                    continue
+                odds = float(q["odds"])
+                book = q.get("book")
+                p_imp = 1.0 / odds if odds > 0 else 0.0
+                ev = ev_decimal(p_hat, odds, 0.0)
+                candidates.append({
+                    "market": "ML",
+                    "pick": side,
+                    "line": None,
+                    "p_hat": p_hat,
+                    "odds": odds,
+                    "book": book,
+                    "p_implied": p_imp,
+                    "edge": p_hat - p_imp,
+                    "ev": ev,
+                })
 
-            # mejor OU global entre todas las líneas
-            if (best_ou_pick is None) or (side_pick[1] > best_ou_pick[1]):
-                best_ou_pick = side_pick
+        # OU candidates (evalúa TODAS las líneas que existan en odds y elige el mejor)
+        if odds_ev and odds_ev.get("best", {}).get("totals_by_line"):
+            totals = odds_ev["best"]["totals_by_line"] or {}
+            for line_str, sides in totals.items():
+                try:
+                    line = float(line_str)
+                except Exception:
+                    continue
 
-        # best picks por mercado
-        ml_best = max(
-            [("HOME", probs["p_home"]), ("DRAW", probs["p_draw"]), ("AWAY", probs["p_away"])],
-            key=lambda x: x[1],
-        )
-        btts_best = max(
-            [("BTTS_YES", probs["p_btts_yes"]), ("BTTS_NO", probs["p_btts_no"])],
-            key=lambda x: x[1],
-        )
+                # normalmente totals viene en .0 o .5
+                if not (abs(line * 2 - round(line * 2)) < 1e-9):
+                    continue
 
-        ou_best = best_ou_pick if best_ou_pick else ("OVER2.5", probs["p_over25"])
+                oup = ou_probs_for_line(lam_home, lam_away, line, MAX_GOALS)
+                p_over = oup["p_over"]
+                p_under = oup["p_under"]
+                p_push = oup.get("p_push", 0.0)
 
-        # primary entre ML vs OU(best) vs BTTS
-        primary = max(
-            [
-                ("ML", ml_best[0], ml_best[1]),
-                ("OU", ou_best[0], ou_best[1]),
-                ("BTTS", btts_best[0], btts_best[1]),
-            ],
-            key=lambda x: x[2],
-        )
+                over_q = (sides or {}).get("over")
+                if over_q:
+                    odds = float(over_q["odds"])
+                    book = over_q.get("book")
+                    p_imp = 1.0 / odds if odds > 0 else 0.0
+                    ev = ev_decimal(p_over, odds, p_push)
+                    candidates.append({
+                        "market": "OU",
+                        "pick": "OVER",
+                        "line": line,
+                        "p_hat": p_over,
+                        "odds": odds,
+                        "book": book,
+                        "p_implied": p_imp,
+                        "edge": p_over - p_imp,
+                        "ev": ev,
+                        "p_push": p_push,
+                    })
+
+                under_q = (sides or {}).get("under")
+                if under_q:
+                    odds = float(under_q["odds"])
+                    book = under_q.get("book")
+                    p_imp = 1.0 / odds if odds > 0 else 0.0
+                    ev = ev_decimal(p_under, odds, p_push)
+                    candidates.append({
+                        "market": "OU",
+                        "pick": "UNDER",
+                        "line": line,
+                        "p_hat": p_under,
+                        "odds": odds,
+                        "book": book,
+                        "p_implied": p_imp,
+                        "edge": p_under - p_imp,
+                        "ev": ev,
+                        "p_push": p_push,
+                    })
+
+        # decisión: 1 pick por partido
+        # 1) filtra betteables
+        bettable = []
+        for c in candidates:
+            if c["odds"] >= ODDS_MIN and c["p_hat"] >= P_MIN and c["ev"] >= EV_MIN:
+                bettable.append(c)
+
+        if bettable:
+            best_pick = max(bettable, key=lambda x: x["ev"])
+            decision = "BET"
+        elif candidates:
+            # si hay odds pero no pasa filtros: NO_BET (aun así devolvemos el “mejor” por EV para debug)
+            best_pick = max(candidates, key=lambda x: x["ev"])
+            decision = "NO_BET"
+        else:
+            # sin odds: fallback a tu mejor p_hat (ML u OU por p_hat) — lo marcamos LEAN
+            # (igual que tu lógica actual de primary por p̂, solo que aquí omitimos BTTS)
+            # ML best:
+            ml_best = max([("HOME", probs["p_home"]), ("DRAW", probs["p_draw"]), ("AWAY", probs["p_away"])], key=lambda x: x[1])
+            # OU best (solo usando OU_LINES del modelo, sin odds)
+            best_ou = None
+            for line in OU_LINES:
+                oup = ou_probs_for_line(lam_home, lam_away, line, MAX_GOALS)
+                p_over = oup["p_over"]
+                p_under = oup["p_under"]
+                if best_ou is None or max(p_over, p_under) > best_ou["p_hat"]:
+                    best_ou = {
+                        "market": "OU",
+                        "pick": "OVER" if p_over >= p_under else "UNDER",
+                        "line": line,
+                        "p_hat": max(p_over, p_under),
+                        "odds": None,
+                        "book": None,
+                        "p_implied": None,
+                        "edge": None,
+                        "ev": None,
+                    }
+            # elige entre ML y OU por p_hat
+            if best_ou and best_ou["p_hat"] >= ml_best[1]:
+                best_pick = best_ou
+            else:
+                best_pick = {
+                    "market": "ML",
+                    "pick": ml_best[0],
+                    "line": None,
+                    "p_hat": ml_best[1],
+                    "odds": None,
+                    "book": None,
+                    "p_implied": None,
+                    "edge": None,
+                    "ev": None,
+                }
+            decision = "LEAN_NO_ODDS"
+
+        match_label = f"{home} vs {away}"
+        tsv_lines.append("\t".join([
+            kickoff_utc,
+            match_label,
+            best_pick["market"],
+            str(best_pick["pick"]),
+            "" if best_pick.get("line") is None else str(best_pick["line"]),
+            f'{best_pick["p_hat"]:.4f}' if best_pick.get("p_hat") is not None else "",
+            "" if best_pick.get("odds") is None else f'{best_pick["odds"]:.3f}',
+            "" if best_pick.get("book") is None else str(best_pick["book"]),
+            "" if best_pick.get("ev") is None else f'{best_pick["ev"]:.4f}',
+            decision,
+        ]))
 
         out.append({
             "match": m,
-            "teams": {"home_id": home_id, "away_id": away_id},
-            "context": ctx,
-            "enriched": {
-                "h2h_metrics": h2h_m,
-                "h2h_adjustment": adj_meta,
-            },
             "model": {
                 "lambda_home": lam_home,
                 "lambda_away": lam_away,
-                "probs": probs,  # incluye p_over25/p_under25 por compatibilidad
-                "best": {
-                    "ml": {"pick": ml_best[0], "p_hat": ml_best[1]},
-                    "ou": {
-                        "lines": ou_lines,  # over/under para cada línea
-                        "best": {"pick": ou_best[0], "p_hat": ou_best[1]}
-                    },
-                    "btts": {"pick": btts_best[0], "p_hat": btts_best[1]},
-                },
-                "primary_candidate": {"market": primary[0], "pick": primary[1], "p_hat": primary[2]},
-            }
+                "probs": probs,
+            },
+            "odds_match": {
+                "found": bool(odds_ev),
+                "swapped": swapped,
+                "event": odds_ev,
+            },
+            "candidates_value": candidates,
+            "primary_value_pick": {
+                "decision": decision,
+                "pick": best_pick,
+            },
         })
 
-    os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
-    with open(OUT_PATH, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, indent=2)
+    os.makedirs(os.path.dirname(OUT_PATH) or ".", exist_ok=True)
+    Path(OUT_PATH).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    Path(OUT_TSV).write_text("\n".join(tsv_lines), encoding="utf-8")
 
     print(f"OK -> {OUT_PATH} (items={len(out)})")
-
+    print(f"OK -> {OUT_TSV}")
 
 if __name__ == "__main__":
     main()
