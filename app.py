@@ -1,6 +1,7 @@
 import os
 import threading
 import uuid
+from datetime import timezone
 from contextlib import contextmanager
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -226,12 +227,50 @@ def _parse_tsv(tsv_text: str):
         return jsonify({"status": "empty", "items": []}), 200
     headers = lines[0].split("\t")
     items = []
-    keep = {"match", "pick_market", "pick", "line", "p_hat", "ev"}
+    keep = {"kickoff_utc", "match", "pick_market", "pick", "line", "p_hat", "ev"}
     for line in lines[1:]:
         parts = line.split("\t")
         row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
         items.append({k: row.get(k, "") for k in keep})
     return jsonify({"status": "ok", "items": items}), 200
+
+
+def _db_get_results(league: str, day: str) -> dict:
+    with _db_conn() as conn:
+        if conn is None:
+            return {}
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                select kickoff_utc, market, pick, line, result
+                from picks_rows
+                where league = %s and day = %s
+                """,
+                (league, day),
+            )
+            rows = cur.fetchall()
+    out = {}
+    for kickoff_utc, market, pick, line, result in rows:
+        if hasattr(kickoff_utc, "astimezone"):
+            ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        else:
+            ko = str(kickoff_utc)
+        key = (ko, market, pick, "" if line is None else str(line))
+        out[key] = result
+    return out
+
+
+def _attach_results(items: list, results: dict) -> list:
+    for it in items:
+        key = (
+            it.get("kickoff_utc", ""),
+            it.get("pick_market", ""),
+            it.get("pick", ""),
+            "" if it.get("line") is None else str(it.get("line")),
+        )
+        if key in results:
+            it["result"] = results[key]
+    return items
 
 
 def _read_picks(path: str, league: str | None = None, day: str | None = None):
@@ -345,6 +384,7 @@ def get_picks_for_day():
         return jsonify({"status": "empty", "league": league, "day": day, "items": []}), 200
     resp, code = _parse_tsv(tsv_text)
     data = resp.get_json()
+    data["items"] = _attach_results(data.get("items", []), _db_get_results(league, day))
     data["day"] = day
     data["league"] = league
     return jsonify(data), code
@@ -370,6 +410,7 @@ def get_epl_picks_for_day():
         return jsonify({"status": "empty", "league": "epl", "day": day, "items": []}), 200
     resp, code = _parse_tsv(tsv_text)
     data = resp.get_json()
+    data["items"] = _attach_results(data.get("items", []), _db_get_results("epl", day))
     data["day"] = day
     data["league"] = "epl"
     return jsonify(data), code
@@ -395,6 +436,7 @@ def get_laliga_picks_for_day():
         return jsonify({"status": "empty", "league": "laliga", "day": day, "items": []}), 200
     resp, code = _parse_tsv(tsv_text)
     data = resp.get_json()
+    data["items"] = _attach_results(data.get("items", []), _db_get_results("laliga", day))
     data["day"] = day
     data["league"] = "laliga"
     return jsonify(data), code
@@ -420,6 +462,7 @@ def get_ligamx_picks_for_day():
         return jsonify({"status": "empty", "league": "ligamx", "day": day, "items": []}), 200
     resp, code = _parse_tsv(tsv_text)
     data = resp.get_json()
+    data["items"] = _attach_results(data.get("items", []), _db_get_results("ligamx", day))
     data["day"] = day
     data["league"] = "ligamx"
     return jsonify(data), code
@@ -445,6 +488,7 @@ def get_seriea_picks_for_day():
         return jsonify({"status": "empty", "league": "seriea", "day": day, "items": []}), 200
     resp, code = _parse_tsv(tsv_text)
     data = resp.get_json()
+    data["items"] = _attach_results(data.get("items", []), _db_get_results("seriea", day))
     data["day"] = day
     data["league"] = "seriea"
     return jsonify(data), code
@@ -468,6 +512,50 @@ def get_predictions():
         return jsonify({"status": "not_found", "path": path}), 404
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
+
+
+@app.post("/picks/result/update")
+def update_pick_result():
+    payload = request.get_json(silent=True) or {}
+    league = (payload.get("league") or "epl").lower()
+    day_raw = payload.get("day")
+    day = _normalize_day(day_raw) or day_raw
+    kickoff_utc = payload.get("kickoff_utc")
+    market = payload.get("market")
+    pick = payload.get("pick")
+    line = payload.get("line")
+    result = payload.get("result")
+
+    if not (day and kickoff_utc and market and pick and result):
+        return jsonify({"status": "error", "error": "Faltan campos requeridos"}), 400
+
+    if result not in ("V", "E", "D"):
+        return jsonify({"status": "error", "error": "Resultado invalido. Usa V/E/D."}), 400
+
+    with _db_conn() as conn:
+        if conn is None:
+            return jsonify({"status": "error", "error": "DATABASE_URL not set"}), 500
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                update picks_rows
+                set result = %s
+                where league = %s
+                  and day = %s
+                  and kickoff_utc = %s
+                  and market = %s
+                  and pick = %s
+                  and line is not distinct from %s
+                returning id
+                """,
+                (result, league, day, kickoff_utc, market, pick, line),
+            )
+            row = cur.fetchone()
+            conn.commit()
+
+    if not row:
+        return jsonify({"status": "not_found"}), 404
+    return jsonify({"status": "ok", "id": row[0], "result": result})
 
 
 @app.get("/db/ping")
