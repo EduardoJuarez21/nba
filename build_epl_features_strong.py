@@ -35,8 +35,12 @@ if not TOKEN:
 
 DAYS_AHEAD = int(os.getenv("DAYS_AHEAD", "0"))
 DAY = os.getenv("DAY", date.today().isoformat())
-LEAGUE = os.getenv("LEAGUE", "epl")
-COMP_CODE = os.getenv("COMPETITION_CODE", "PL")
+LEAGUE = os.getenv("LEAGUE")
+if not LEAGUE:
+    raise SystemExit("Falta LEAGUE en .env")
+COMP_CODE = os.getenv("COMPETITION_CODE")
+if not COMP_CODE:
+    raise SystemExit("Falta COMPETITION_CODE en .env")
 LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "90"))
 FORM_N = int(os.getenv("FORM_N", "5"))
 
