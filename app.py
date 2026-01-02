@@ -59,7 +59,7 @@ def get_picks():
         return jsonify({"status": "empty", "path": path, "items": []})
     headers = lines[0].split("\t")
     items = []
-    keep = {"match", "pick", "p_hat", "ev"}
+    keep = {"match", "pick", "line", "p_hat", "ev"}
     for line in lines[1:]:
         parts = line.split("\t")
         row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
