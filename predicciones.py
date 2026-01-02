@@ -483,6 +483,7 @@ def main() -> None:
         })
 
     os.makedirs(os.path.dirname(OUT_PATH) or ".", exist_ok=True)
+    os.makedirs(os.path.dirname(OUT_TSV) or ".", exist_ok=True)
     Path(OUT_PATH).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     Path(OUT_TSV).write_text("\n".join(tsv_lines), encoding="utf-8")
 
