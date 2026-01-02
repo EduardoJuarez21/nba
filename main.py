@@ -5,18 +5,35 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+LEAGUE_DEFAULTS = {
+    "epl": {"competition_code": "PL", "odds_sport": "soccer_epl"},
+    "laliga": {"competition_code": "PD", "odds_sport": "soccer_spain_la_liga"},
+    "ligamx": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
+}
 
-def _set_versioned_paths(day: str) -> None:
+
+def _apply_league(league: str) -> None:
+    league = league.lower().strip()
+    defaults = LEAGUE_DEFAULTS.get(league, {})
+    env_prefix = league.upper()
+    comp = os.getenv(f"{env_prefix}_COMPETITION_CODE", defaults.get("competition_code", "PL"))
+    odds = os.getenv(f"{env_prefix}_ODDS_SPORT", defaults.get("odds_sport", "soccer_epl"))
+    os.environ["LEAGUE"] = league
+    os.environ["COMPETITION_CODE"] = comp
+    os.environ["ODDS_SPORT"] = odds
+
+
+def _set_versioned_paths(day: str, league: str) -> None:
     safe_day = day.replace("/", "-")
     def out(subdir: str, name: str, ext: str) -> str:
-        return str(Path("fuente") / subdir / f"{name}_{safe_day}.{ext}")
+        return str(Path("fuente") / league / subdir / f"{name}_{safe_day}.{ext}")
 
-    os.environ["FIXTURES_PATH"] = out("fixtures", "epl_fixtures", "json")
-    os.environ["OUT_PATH_ENRICHED"] = out("enriched", "epl_enriched", "json")
-    os.environ["OUT_PATH_FEATURES"] = out("features", "epl_ready_context_strong", "json")
-    os.environ["OUT_PATH_ODDS"] = out("odds", "epl_odds_ml_ou_bulk", "json")
-    os.environ["OUT_PATH_PRED"] = out("predictions", "epl_predictions_with_odds", "json")
-    os.environ["OUT_TSV"] = str(Path("out") / f"epl_picks_{safe_day}.tsv")
+    os.environ["FIXTURES_PATH"] = out("fixtures", "fixtures", "json")
+    os.environ["OUT_PATH_ENRICHED"] = out("enriched", "enriched", "json")
+    os.environ["OUT_PATH_FEATURES"] = out("features", "ready_context_strong", "json")
+    os.environ["OUT_PATH_ODDS"] = out("odds", "odds_ml_ou_bulk", "json")
+    os.environ["OUT_PATH_PRED"] = out("predictions", "predictions_with_odds", "json")
+    os.environ["OUT_TSV"] = str(Path("out") / league / f"picks_{safe_day}.tsv")
     os.environ["ODDS_PATH"] = os.environ["OUT_PATH_ODDS"]
     os.environ["CONTEXT_PATH"] = os.environ["OUT_PATH_FEATURES"]
     os.environ["ENRICHED_PATH"] = os.environ["OUT_PATH_ENRICHED"]
@@ -35,9 +52,12 @@ def main() -> None:
     if env_path.is_file():
         load_dotenv(env_path, override=False)
 
+    league = os.getenv("LEAGUE", "epl").lower()
+    _apply_league(league)
+
     day = os.getenv("DAY")
     if day:
-        _set_versioned_paths(day)
+        _set_versioned_paths(day, league)
 
     skip_if_exists = os.getenv("SKIP_IF_EXISTS", "false").lower() == "true"
     python = sys.executable or "python"

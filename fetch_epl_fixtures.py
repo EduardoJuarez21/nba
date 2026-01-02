@@ -15,18 +15,20 @@ def main() -> None:
 
     day = os.getenv("DAY", date.today().isoformat())
     days_ahead = int(os.getenv("DAYS_AHEAD", "0"))
-    default_path = f"./fuente/fixtures/epl_fixtures_{day}.json"
+    league = os.getenv("LEAGUE", "epl")
+    default_path = f"./fuente/{league}/fixtures/fixtures_{day}.json"
     fixtures_path = os.getenv("FIXTURES_PATH", default_path)
 
     base_day = date.fromisoformat(day)
     date_from = base_day.isoformat()
     date_to = (base_day + timedelta(days=days_ahead)).isoformat()
 
+    comp = os.getenv("COMPETITION_CODE", "PL")
     base = "https://api.football-data.org/v4"
     headers = {"X-Auth-Token": token}
 
     r = requests.get(
-        f"{base}/competitions/PL/matches",
+        f"{base}/competitions/{comp}/matches",
         headers=headers,
         params={"dateFrom": date_from, "dateTo": date_to},
         timeout=25,

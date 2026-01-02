@@ -2,6 +2,7 @@ import os
 import threading
 import uuid
 from flask import Flask, jsonify, request
+from flask_cors import CORS
 from dotenv import load_dotenv
 
 import main
@@ -9,23 +10,31 @@ import main
 load_dotenv()
 
 app = Flask(__name__)
+CORS(app)
 
 _jobs = {}
 _lock = threading.Lock()
 
+LEAGUE_DEFAULTS = {
+    "epl": {"competition_code": "PL", "odds_sport": "soccer_epl"},
+    "laliga": {"competition_code": "PD", "odds_sport": "soccer_spain_la_liga"},
+    "ligamx": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
+}
 
-def _run_job(job_id: str, day_value: str | None) -> None:
+
+def _run_job(job_id: str, day_value: str | None, league: str) -> None:
     with _lock:
-        _jobs[job_id] = {"status": "running", "day": day_value or os.getenv("DAY")}
+        _jobs[job_id] = {"status": "running", "day": day_value or os.getenv("DAY"), "league": league}
     try:
+        _apply_league_env(league)
         if day_value:
             os.environ["DAY"] = day_value
         main.main()
         with _lock:
-            _jobs[job_id] = {"status": "ok", "day": day_value or os.getenv("DAY")}
+            _jobs[job_id] = {"status": "ok", "day": day_value or os.getenv("DAY"), "league": league}
     except Exception as exc:
         with _lock:
-            _jobs[job_id] = {"status": "error", "error": str(exc), "day": day_value or os.getenv("DAY")}
+            _jobs[job_id] = {"status": "error", "error": str(exc), "day": day_value or os.getenv("DAY"), "league": league}
 
 
 def _parse_day(payload: dict | None) -> str | None:
@@ -53,52 +62,22 @@ def _normalize_day(raw: str | None) -> str | None:
     return _parse_day({"day": raw})
 
 
-@app.get("/")
-def root():
-    return {"ok": True, "service": "epl-api"}
+def _apply_league_env(league: str) -> None:
+    league = league.lower().strip()
+    defaults = LEAGUE_DEFAULTS.get(league, {})
+    env_prefix = league.upper()
+    comp = os.getenv(f"{env_prefix}_COMPETITION_CODE", defaults.get("competition_code", "PL"))
+    odds = os.getenv(f"{env_prefix}_ODDS_SPORT", defaults.get("odds_sport", "soccer_epl"))
+    os.environ["LEAGUE"] = league
+    os.environ["COMPETITION_CODE"] = comp
+    os.environ["ODDS_SPORT"] = odds
 
 
-def _queue_job(payload: dict | None):
-    day_value = _parse_day(payload)
-    if payload and isinstance(payload, dict) and payload.get("day") and not day_value:
-        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
-    job_id = uuid.uuid4().hex
-    t = threading.Thread(target=_run_job, args=(job_id, day_value), daemon=True)
-    t.start()
-    return jsonify({"status": "queued", "job_id": job_id, "day": day_value or os.getenv("DAY")}), 202
+def _picks_path(league: str, day: str) -> str:
+    return os.path.join("out", league, f"picks_{day}.tsv")
 
 
-@app.post("/epl")
-def run_epl():
-    return _queue_job(request.get_json(silent=True))
-
-
-@app.get("/epl/picks")
-def run_epl_picks():
-    payload = {"day": request.args.get("day")} if request.args.get("day") else None
-    return _queue_job(payload)
-
-
-@app.get("/status/<job_id>")
-def get_status(job_id: str):
-    with _lock:
-        info = _jobs.get(job_id)
-    if not info:
-        return jsonify({"status": "not_found", "job_id": job_id}), 404
-    return jsonify({"job_id": job_id, **info})
-
-
-@app.get("/epl/status/<job_id>")
-def get_status_epl(job_id: str):
-    return get_status(job_id)
-
-
-@app.get("/picks")
-def get_picks():
-    if request.args.get("day"):
-        payload = {"day": request.args.get("day")}
-        return _queue_job(payload)
-    path = os.getenv("OUT_TSV", "./out/epl_picks.tsv")
+def _read_picks(path: str):
     if not os.path.exists(path):
         return jsonify({"status": "not_found", "path": path}), 404
     with open(path, "r", encoding="utf-8") as f:
@@ -115,6 +94,77 @@ def get_picks():
     return jsonify({"status": "ok", "items": items})
 
 
+@app.get("/")
+def root():
+    return {"ok": True, "service": "epl-api"}
+
+
+def _queue_job(league: str, payload: dict | None):
+    day_value = _parse_day(payload)
+    if payload and isinstance(payload, dict) and payload.get("day") and not day_value:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    job_id = uuid.uuid4().hex
+    t = threading.Thread(target=_run_job, args=(job_id, day_value, league), daemon=True)
+    t.start()
+    return jsonify({"status": "queued", "job_id": job_id, "day": day_value or os.getenv("DAY"), "league": league}), 202
+
+
+@app.post("/epl")
+def run_epl():
+    return _queue_job("epl", request.get_json(silent=True))
+
+
+@app.get("/epl/picks")
+def run_epl_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return _queue_job("epl", payload)
+
+
+@app.get("/laliga/picks")
+def run_laliga_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return _queue_job("laliga", payload)
+
+
+@app.get("/ligamx/picks")
+def run_ligamx_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return _queue_job("ligamx", payload)
+
+
+@app.get("/status/<job_id>")
+def get_status(job_id: str):
+    with _lock:
+        info = _jobs.get(job_id)
+    if not info:
+        return jsonify({"status": "not_found", "job_id": job_id}), 404
+    return jsonify({"job_id": job_id, **info})
+
+
+@app.get("/epl/status/<job_id>")
+def get_status_epl(job_id: str):
+    return get_status(job_id)
+
+
+@app.get("/laliga/status/<job_id>")
+def get_status_laliga(job_id: str):
+    return get_status(job_id)
+
+
+@app.get("/ligamx/status/<job_id>")
+def get_status_ligamx(job_id: str):
+    return get_status(job_id)
+
+
+@app.get("/picks")
+def get_picks():
+    if request.args.get("day"):
+        payload = {"day": request.args.get("day")}
+        return _queue_job("epl", payload)
+    path = os.getenv("OUT_TSV", "./out/epl_picks.tsv")
+    return _read_picks(path)
+
+
 @app.get("/picks/result")
 def get_picks_for_day():
     day = _normalize_day(request.args.get("day"))
@@ -122,28 +172,74 @@ def get_picks_for_day():
         return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
     if not day:
         return get_picks()
-    path = os.path.join("out", f"epl_picks_{day}.tsv")
-    if not os.path.exists(path):
-        return jsonify({"status": "not_found", "path": path}), 404
-    with open(path, "r", encoding="utf-8") as f:
-        lines = [ln.rstrip("\n") for ln in f.readlines() if ln.strip()]
-    if not lines:
-        return jsonify({"status": "empty", "path": path, "items": []})
-    headers = lines[0].split("\t")
-    items = []
-    keep = {"match", "pick_market", "pick", "line", "p_hat", "ev"}
-    for line in lines[1:]:
-        parts = line.split("\t")
-        row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
-        items.append({k: row.get(k, "") for k in keep})
-    return jsonify({"status": "ok", "day": day, "items": items})
+    league = request.args.get("league", "epl").lower()
+    path = _picks_path(league, day)
+    resp = _read_picks(path)
+    if resp.status_code != 200:
+        return resp
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = league
+    return jsonify(data)
+
+
+@app.get("/epl/picks/result")
+def get_epl_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    path = _picks_path("epl", day)
+    resp = _read_picks(path)
+    if resp.status_code != 200:
+        return resp
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "epl"
+    return jsonify(data)
+
+
+@app.get("/laliga/picks/result")
+def get_laliga_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    path = _picks_path("laliga", day)
+    resp = _read_picks(path)
+    if resp.status_code != 200:
+        return resp
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "laliga"
+    return jsonify(data)
+
+
+@app.get("/ligamx/picks/result")
+def get_ligamx_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    path = _picks_path("ligamx", day)
+    resp = _read_picks(path)
+    if resp.status_code != 200:
+        return resp
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "ligamx"
+    return jsonify(data)
 
 
 
 
 @app.get("/predictions")
 def get_predictions():
-    path = os.getenv("OUT_PATH_PRED", "./fuente/predictions/epl_predictions_with_odds.json")
+    league = request.args.get("league", os.getenv("LEAGUE", "epl")).lower()
+    path = os.getenv("OUT_PATH_PRED", f"./fuente/{league}/predictions/predictions_with_odds.json")
     if not os.path.exists(path):
         return jsonify({"status": "not_found", "path": path}), 404
     with open(path, "r", encoding="utf-8") as f:

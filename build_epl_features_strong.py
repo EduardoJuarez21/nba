@@ -33,18 +33,23 @@ TOKEN = os.getenv("FOOTBALL_DATA_TOKEN")
 if not TOKEN:
     raise SystemExit("Falta FOOTBALL_DATA_TOKEN en .env")
 
-DAY = os.getenv("DAY", date.today().isoformat())
 DAYS_AHEAD = int(os.getenv("DAYS_AHEAD", "0"))
+DAY = os.getenv("DAY", date.today().isoformat())
+LEAGUE = os.getenv("LEAGUE", "epl")
+COMP_CODE = os.getenv("COMPETITION_CODE", "PL")
 LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "90"))
 FORM_N = int(os.getenv("FORM_N", "5"))
 
 FIXTURES_PATH = os.getenv("FIXTURES_PATH", "")
 if not FIXTURES_PATH:
     day_suffix = DAY
-    candidate = f"./fuente/fixtures/epl_fixtures_{day_suffix}.json"
+    candidate = f"./fuente/{LEAGUE}/fixtures/fixtures_{day_suffix}.json"
     fallback = "./out/epl_fixtures.json"
     FIXTURES_PATH = candidate if os.path.exists(candidate) else fallback
-OUT_PATH = os.getenv("OUT_PATH_FEATURES", os.getenv("OUT_PATH", "./out/epl_ready_context_strong.json"))
+OUT_PATH = os.getenv(
+    "OUT_PATH_FEATURES",
+    os.getenv("OUT_PATH", f"./fuente/{LEAGUE}/features/ready_context_strong.json"),
+)
 
 base_day = date.fromisoformat(DAY)
 fixtures_to = base_day + timedelta(days=DAYS_AHEAD)
@@ -61,7 +66,7 @@ history_from = (base_day - timedelta(days=LOOKBACK_DAYS)).isoformat()
 history_to = fixtures_to.isoformat()
 
 r = requests.get(
-    f"{BASE}/competitions/PL/matches",
+    f"{BASE}/competitions/{COMP_CODE}/matches",
     headers=HEADERS,
     params={"dateFrom": history_from, "dateTo": history_to, "status": "FINISHED"},
     timeout=25,
