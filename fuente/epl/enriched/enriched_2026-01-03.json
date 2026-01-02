@@ -1,0 +1,2706 @@
+[
+  {
+    "match": {
+      "match_id": 537976,
+      "utc_kickoff": "2026-01-03T12:30:00Z",
+      "status": "TIMED",
+      "matchday": 20,
+      "home": "Aston Villa FC",
+      "away": "Nottingham Forest FC",
+      "score": {
+        "home": null,
+        "away": null
+      }
+    },
+    "detail": {
+      "area": {
+        "id": 2072,
+        "name": "England",
+        "code": "ENG",
+        "flag": "https://crests.football-data.org/770.svg"
+      },
+      "competition": {
+        "id": 2021,
+        "name": "Premier League",
+        "code": "PL",
+        "type": "LEAGUE",
+        "emblem": "https://crests.football-data.org/PL.png"
+      },
+      "season": {
+        "id": 2403,
+        "startDate": "2025-08-15",
+        "endDate": "2026-05-24",
+        "currentMatchday": 19,
+        "winner": null
+      },
+      "id": 537976,
+      "utcDate": "2026-01-03T12:30:00Z",
+      "status": "TIMED",
+      "venue": null,
+      "matchday": 20,
+      "stage": "REGULAR_SEASON",
+      "group": null,
+      "lastUpdated": "2025-12-28T01:32:00Z",
+      "homeTeam": {
+        "id": 58,
+        "name": "Aston Villa FC",
+        "shortName": "Aston Villa",
+        "tla": "AVL",
+        "crest": "https://crests.football-data.org/58.png"
+      },
+      "awayTeam": {
+        "id": 351,
+        "name": "Nottingham Forest FC",
+        "shortName": "Nottingham",
+        "tla": "NOT",
+        "crest": "https://crests.football-data.org/351.png"
+      },
+      "score": {
+        "winner": null,
+        "duration": "REGULAR",
+        "fullTime": {
+          "home": null,
+          "away": null
+        },
+        "halfTime": {
+          "home": null,
+          "away": null
+        }
+      },
+      "odds": {
+        "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+      },
+      "referees": []
+    },
+    "head2head": {
+      "filters": {
+        "limit": 15,
+        "permission": "TIER_ONE"
+      },
+      "resultSet": {
+        "count": 6,
+        "competitions": "PL",
+        "first": "2022-10-10",
+        "last": "2025-04-05"
+      },
+      "aggregates": {
+        "numberOfMatches": 15,
+        "totalGoals": 45,
+        "homeTeam": {
+          "id": 58,
+          "name": "Aston Villa FC",
+          "wins": 0,
+          "draws": 4,
+          "losses": 0
+        },
+        "awayTeam": {
+          "id": 351,
+          "name": "Nottingham Forest FC",
+          "wins": 0,
+          "draws": 4,
+          "losses": 0
+        }
+      },
+      "matches": [
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 2287,
+            "startDate": "2024-08-16",
+            "endDate": "2025-05-25",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 497710,
+          "utcDate": "2025-04-05T16:30:00Z",
+          "status": "FINISHED",
+          "matchday": 31,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2025-06-08T20:20:25Z",
+          "homeTeam": {
+            "id": 58,
+            "name": "Aston Villa FC",
+            "shortName": "Aston Villa",
+            "tla": "AVL",
+            "crest": "https://crests.football-data.org/58.png"
+          },
+          "awayTeam": {
+            "id": 351,
+            "name": "Nottingham Forest FC",
+            "shortName": "Nottingham",
+            "tla": "NOT",
+            "crest": "https://crests.football-data.org/351.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 2,
+              "away": 1
+            },
+            "halfTime": {
+              "home": 2,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11430,
+              "name": "Simon Hooper",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 2287,
+            "startDate": "2024-08-16",
+            "endDate": "2025-05-25",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 497567,
+          "utcDate": "2024-12-14T17:30:00Z",
+          "status": "FINISHED",
+          "matchday": 16,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2025-06-08T20:20:25Z",
+          "homeTeam": {
+            "id": 351,
+            "name": "Nottingham Forest FC",
+            "shortName": "Nottingham",
+            "tla": "NOT",
+            "crest": "https://crests.football-data.org/351.png"
+          },
+          "awayTeam": {
+            "id": 58,
+            "name": "Aston Villa FC",
+            "shortName": "Aston Villa",
+            "tla": "AVL",
+            "crest": "https://crests.football-data.org/58.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 2,
+              "away": 1
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 213813,
+              "name": "Sam Barrott",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1564,
+            "startDate": "2023-08-11",
+            "endDate": "2024-05-19",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 436195,
+          "utcDate": "2024-02-24T15:00:00Z",
+          "status": "FINISHED",
+          "matchday": 26,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2024-02-25T00:21:18Z",
+          "homeTeam": {
+            "id": 58,
+            "name": "Aston Villa FC",
+            "shortName": "Aston Villa",
+            "tla": "AVL",
+            "crest": "https://crests.football-data.org/58.png"
+          },
+          "awayTeam": {
+            "id": 351,
+            "name": "Nottingham Forest FC",
+            "shortName": "Nottingham",
+            "tla": "NOT",
+            "crest": "https://crests.football-data.org/351.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 4,
+              "away": 2
+            },
+            "halfTime": {
+              "home": 3,
+              "away": 1
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 213813,
+              "name": "Sam Barrott",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1564,
+            "startDate": "2023-08-11",
+            "endDate": "2024-05-19",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 436050,
+          "utcDate": "2023-11-05T14:00:00Z",
+          "status": "FINISHED",
+          "matchday": 11,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2023-11-05T20:20:51Z",
+          "homeTeam": {
+            "id": 351,
+            "name": "Nottingham Forest FC",
+            "shortName": "Nottingham",
+            "tla": "NOT",
+            "crest": "https://crests.football-data.org/351.png"
+          },
+          "awayTeam": {
+            "id": 58,
+            "name": "Aston Villa FC",
+            "shortName": "Aston Villa",
+            "tla": "AVL",
+            "crest": "https://crests.football-data.org/58.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 2,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 23568,
+              "name": "Jarred Gillett",
+              "type": "REFEREE",
+              "nationality": "Australia"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1490,
+            "startDate": "2022-08-05",
+            "endDate": "2023-05-28",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 416094,
+          "utcDate": "2023-04-08T14:00:00Z",
+          "status": "FINISHED",
+          "matchday": 30,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2023-04-30T11:48:48Z",
+          "homeTeam": {
+            "id": 58,
+            "name": "Aston Villa FC",
+            "shortName": "Aston Villa",
+            "tla": "AVL",
+            "crest": "https://crests.football-data.org/58.png"
+          },
+          "awayTeam": {
+            "id": 351,
+            "name": "Nottingham Forest FC",
+            "shortName": "Nottingham",
+            "tla": "NOT",
+            "crest": "https://crests.football-data.org/351.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 2,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11580,
+              "name": "Anthony Taylor",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1490,
+            "startDate": "2022-08-05",
+            "endDate": "2023-05-28",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 416286,
+          "utcDate": "2022-10-10T19:00:00Z",
+          "status": "FINISHED",
+          "matchday": 10,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2023-04-30T11:48:52Z",
+          "homeTeam": {
+            "id": 351,
+            "name": "Nottingham Forest FC",
+            "shortName": "Nottingham",
+            "tla": "NOT",
+            "crest": "https://crests.football-data.org/351.png"
+          },
+          "awayTeam": {
+            "id": 58,
+            "name": "Aston Villa FC",
+            "shortName": "Aston Villa",
+            "tla": "AVL",
+            "crest": "https://crests.football-data.org/58.png"
+          },
+          "score": {
+            "winner": "DRAW",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 1
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 1
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11580,
+              "name": "Anthony Taylor",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "match": {
+      "match_id": 537977,
+      "utc_kickoff": "2026-01-03T15:00:00Z",
+      "status": "TIMED",
+      "matchday": 20,
+      "home": "Brighton & Hove Albion FC",
+      "away": "Burnley FC",
+      "score": {
+        "home": null,
+        "away": null
+      }
+    },
+    "detail": {
+      "area": {
+        "id": 2072,
+        "name": "England",
+        "code": "ENG",
+        "flag": "https://crests.football-data.org/770.svg"
+      },
+      "competition": {
+        "id": 2021,
+        "name": "Premier League",
+        "code": "PL",
+        "type": "LEAGUE",
+        "emblem": "https://crests.football-data.org/PL.png"
+      },
+      "season": {
+        "id": 2403,
+        "startDate": "2025-08-15",
+        "endDate": "2026-05-24",
+        "currentMatchday": 19,
+        "winner": null
+      },
+      "id": 537977,
+      "utcDate": "2026-01-03T15:00:00Z",
+      "status": "TIMED",
+      "venue": null,
+      "matchday": 20,
+      "stage": "REGULAR_SEASON",
+      "group": null,
+      "lastUpdated": "2025-12-31T01:32:00Z",
+      "homeTeam": {
+        "id": 397,
+        "name": "Brighton & Hove Albion FC",
+        "shortName": "Brighton Hove",
+        "tla": "BHA",
+        "crest": "https://crests.football-data.org/397.png"
+      },
+      "awayTeam": {
+        "id": 328,
+        "name": "Burnley FC",
+        "shortName": "Burnley",
+        "tla": "BUR",
+        "crest": "https://crests.football-data.org/328.png"
+      },
+      "score": {
+        "winner": null,
+        "duration": "REGULAR",
+        "fullTime": {
+          "home": null,
+          "away": null
+        },
+        "halfTime": {
+          "home": null,
+          "away": null
+        }
+      },
+      "odds": {
+        "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+      },
+      "referees": []
+    },
+    "head2head": {
+      "filters": {
+        "limit": 15,
+        "permission": "TIER_ONE"
+      },
+      "resultSet": {
+        "count": 7,
+        "competitions": "PL",
+        "first": "2020-07-26",
+        "last": "2024-04-13"
+      },
+      "aggregates": {
+        "numberOfMatches": 15,
+        "totalGoals": 34,
+        "homeTeam": {
+          "id": 397,
+          "name": "Brighton & Hove Albion FC",
+          "wins": 0,
+          "draws": 8,
+          "losses": 0
+        },
+        "awayTeam": {
+          "id": 328,
+          "name": "Burnley FC",
+          "wins": 0,
+          "draws": 8,
+          "losses": 0
+        }
+      },
+      "matches": [
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1564,
+            "startDate": "2023-08-11",
+            "endDate": "2024-05-19",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 436266,
+          "utcDate": "2024-04-13T14:00:00Z",
+          "status": "FINISHED",
+          "matchday": 33,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2024-04-14T00:21:25Z",
+          "homeTeam": {
+            "id": 328,
+            "name": "Burnley FC",
+            "shortName": "Burnley",
+            "tla": "BUR",
+            "crest": "https://crests.football-data.org/328.png"
+          },
+          "awayTeam": {
+            "id": 397,
+            "name": "Brighton & Hove Albion FC",
+            "shortName": "Brighton Hove",
+            "tla": "BHA",
+            "crest": "https://crests.football-data.org/397.png"
+          },
+          "score": {
+            "winner": "DRAW",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 1
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11430,
+              "name": "Simon Hooper",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1564,
+            "startDate": "2023-08-11",
+            "endDate": "2024-05-19",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 436094,
+          "utcDate": "2023-12-09T15:00:00Z",
+          "status": "FINISHED",
+          "matchday": 16,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2023-12-10T00:21:19Z",
+          "homeTeam": {
+            "id": 397,
+            "name": "Brighton & Hove Albion FC",
+            "shortName": "Brighton Hove",
+            "tla": "BHA",
+            "crest": "https://crests.football-data.org/397.png"
+          },
+          "awayTeam": {
+            "id": 328,
+            "name": "Burnley FC",
+            "shortName": "Burnley",
+            "tla": "BUR",
+            "crest": "https://crests.football-data.org/328.png"
+          },
+          "score": {
+            "winner": "DRAW",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 1
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 1
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11430,
+              "name": "Simon Hooper",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 733,
+            "startDate": "2021-08-13",
+            "endDate": "2022-05-22",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 327110,
+          "utcDate": "2022-02-19T15:00:00Z",
+          "status": "FINISHED",
+          "matchday": 26,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2022-06-16T08:20:23Z",
+          "homeTeam": {
+            "id": 397,
+            "name": "Brighton & Hove Albion FC",
+            "shortName": "Brighton Hove",
+            "tla": "BHA",
+            "crest": "https://crests.football-data.org/397.png"
+          },
+          "awayTeam": {
+            "id": 328,
+            "name": "Burnley FC",
+            "shortName": "Burnley",
+            "tla": "BUR",
+            "crest": "https://crests.football-data.org/328.png"
+          },
+          "score": {
+            "winner": "AWAY_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 0,
+              "away": 3
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 2
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11487,
+              "name": "Kevin Friend",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 733,
+            "startDate": "2021-08-13",
+            "endDate": "2022-05-22",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 327361,
+          "utcDate": "2021-08-14T14:00:00Z",
+          "status": "FINISHED",
+          "matchday": 1,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2022-06-16T08:20:23Z",
+          "homeTeam": {
+            "id": 328,
+            "name": "Burnley FC",
+            "shortName": "Burnley",
+            "tla": "BUR",
+            "crest": "https://crests.football-data.org/328.png"
+          },
+          "awayTeam": {
+            "id": 397,
+            "name": "Brighton & Hove Albion FC",
+            "shortName": "Brighton Hove",
+            "tla": "BHA",
+            "crest": "https://crests.football-data.org/397.png"
+          },
+          "score": {
+            "winner": "AWAY_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 2
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11556,
+              "name": "David Coote",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 619,
+            "startDate": "2020-09-12",
+            "endDate": "2021-05-23",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 303985,
+          "utcDate": "2021-02-06T15:00:00Z",
+          "status": "FINISHED",
+          "matchday": 23,
+          "stage": "REGULAR_SEASON",
+          "group": "Regular Season",
+          "lastUpdated": "2021-06-15T08:20:25Z",
+          "homeTeam": {
+            "id": 328,
+            "name": "Burnley FC",
+            "shortName": "Burnley",
+            "tla": "BUR",
+            "crest": "https://crests.football-data.org/328.png"
+          },
+          "awayTeam": {
+            "id": 397,
+            "name": "Brighton & Hove Albion FC",
+            "shortName": "Brighton Hove",
+            "tla": "BHA",
+            "crest": "https://crests.football-data.org/397.png"
+          },
+          "score": {
+            "winner": "DRAW",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 1
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 1
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11580,
+              "name": "Anthony Taylor",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11580,
+              "name": "Anthony Taylor",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 619,
+            "startDate": "2020-09-12",
+            "endDate": "2021-05-23",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 303836,
+          "utcDate": "2020-11-06T17:30:00Z",
+          "status": "FINISHED",
+          "matchday": 8,
+          "stage": "REGULAR_SEASON",
+          "group": "Regular Season",
+          "lastUpdated": "2020-11-06T21:29:48Z",
+          "homeTeam": {
+            "id": 397,
+            "name": "Brighton & Hove Albion FC",
+            "shortName": "Brighton Hove",
+            "tla": "BHA",
+            "crest": "https://crests.football-data.org/397.png"
+          },
+          "awayTeam": {
+            "id": 328,
+            "name": "Burnley FC",
+            "shortName": "Burnley",
+            "tla": "BUR",
+            "crest": "https://crests.football-data.org/328.png"
+          },
+          "score": {
+            "winner": "DRAW",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 0,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11575,
+              "name": "Mike Dean",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11495,
+              "name": "Ian Hussin",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11431,
+              "name": "Daniel Robathan",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11327,
+              "name": "John Brooks",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11605,
+              "name": "Michael Oliver",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 468,
+            "startDate": "2019-08-09",
+            "endDate": "2020-07-26",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 64,
+              "name": "Liverpool FC",
+              "shortName": "Liverpool",
+              "tla": "LIV",
+              "crest": "https://crests.football-data.org/64.png",
+              "address": "Anfield Road Liverpool L4 0TH",
+              "website": "http://www.liverpoolfc.tv",
+              "founded": 1892,
+              "clubColors": "Red / White",
+              "venue": "Anfield",
+              "lastUpdated": "2022-02-10T19:30:22Z"
+            }
+          },
+          "id": 264717,
+          "utcDate": "2020-07-26T15:00:00Z",
+          "status": "FINISHED",
+          "matchday": 38,
+          "stage": "REGULAR_SEASON",
+          "group": "Regular Season",
+          "lastUpdated": "2020-07-26T21:39:55Z",
+          "homeTeam": {
+            "id": 328,
+            "name": "Burnley FC",
+            "shortName": "Burnley",
+            "tla": "BUR",
+            "crest": "https://crests.football-data.org/328.png"
+          },
+          "awayTeam": {
+            "id": 397,
+            "name": "Brighton & Hove Albion FC",
+            "shortName": "Brighton Hove",
+            "tla": "BHA",
+            "crest": "https://crests.football-data.org/397.png"
+          },
+          "score": {
+            "winner": "AWAY_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 2
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 1
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11567,
+              "name": "Jonathan Moss",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11480,
+              "name": "Eddie Smart",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 14710,
+              "name": "Richard Wild",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11472,
+              "name": "Jeremy Simpson",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11317,
+              "name": "Darren Bond",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "match": {
+      "match_id": 537984,
+      "utc_kickoff": "2026-01-03T15:00:00Z",
+      "status": "TIMED",
+      "matchday": 20,
+      "home": "Wolverhampton Wanderers FC",
+      "away": "West Ham United FC",
+      "score": {
+        "home": null,
+        "away": null
+      }
+    },
+    "detail": {
+      "area": {
+        "id": 2072,
+        "name": "England",
+        "code": "ENG",
+        "flag": "https://crests.football-data.org/770.svg"
+      },
+      "competition": {
+        "id": 2021,
+        "name": "Premier League",
+        "code": "PL",
+        "type": "LEAGUE",
+        "emblem": "https://crests.football-data.org/PL.png"
+      },
+      "season": {
+        "id": 2403,
+        "startDate": "2025-08-15",
+        "endDate": "2026-05-24",
+        "currentMatchday": 19,
+        "winner": null
+      },
+      "id": 537984,
+      "utcDate": "2026-01-03T15:00:00Z",
+      "status": "TIMED",
+      "venue": null,
+      "matchday": 20,
+      "stage": "REGULAR_SEASON",
+      "group": null,
+      "lastUpdated": "2026-01-02T00:20:54Z",
+      "homeTeam": {
+        "id": 76,
+        "name": "Wolverhampton Wanderers FC",
+        "shortName": "Wolverhampton",
+        "tla": "WOL",
+        "crest": "https://crests.football-data.org/76.png"
+      },
+      "awayTeam": {
+        "id": 563,
+        "name": "West Ham United FC",
+        "shortName": "West Ham",
+        "tla": "WHU",
+        "crest": "https://crests.football-data.org/563.png"
+      },
+      "score": {
+        "winner": null,
+        "duration": "REGULAR",
+        "fullTime": {
+          "home": null,
+          "away": null
+        },
+        "halfTime": {
+          "home": null,
+          "away": null
+        }
+      },
+      "odds": {
+        "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+      },
+      "referees": []
+    },
+    "head2head": {
+      "filters": {
+        "limit": 15,
+        "permission": "TIER_ONE"
+      },
+      "resultSet": {
+        "count": 11,
+        "competitions": "PL",
+        "first": "2020-06-20",
+        "last": "2025-04-01"
+      },
+      "aggregates": {
+        "numberOfMatches": 15,
+        "totalGoals": 40,
+        "homeTeam": {
+          "id": 76,
+          "name": "Wolverhampton Wanderers FC",
+          "wins": 0,
+          "draws": 0,
+          "losses": 0
+        },
+        "awayTeam": {
+          "id": 563,
+          "name": "West Ham United FC",
+          "wins": 0,
+          "draws": 0,
+          "losses": 0
+        }
+      },
+      "matches": [
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 2287,
+            "startDate": "2024-08-16",
+            "endDate": "2025-05-25",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 497704,
+          "utcDate": "2025-04-01T18:45:00Z",
+          "status": "FINISHED",
+          "matchday": 30,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2025-06-08T20:20:25Z",
+          "homeTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "awayTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11378,
+              "name": "Tony Harrington",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 2287,
+            "startDate": "2024-08-16",
+            "endDate": "2025-05-25",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 497559,
+          "utcDate": "2024-12-09T20:00:00Z",
+          "status": "FINISHED",
+          "matchday": 15,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2025-06-08T20:20:25Z",
+          "homeTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "awayTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 2,
+              "away": 1
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11327,
+              "name": "John Brooks",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1564,
+            "startDate": "2023-08-11",
+            "endDate": "2024-05-19",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 436262,
+          "utcDate": "2024-04-06T14:00:00Z",
+          "status": "FINISHED",
+          "matchday": 32,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2024-06-02T20:20:54Z",
+          "homeTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "awayTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "score": {
+            "winner": "AWAY_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 2
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11378,
+              "name": "Tony Harrington",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1564,
+            "startDate": "2023-08-11",
+            "endDate": "2024-05-19",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 436112,
+          "utcDate": "2023-12-17T14:00:00Z",
+          "status": "FINISHED",
+          "matchday": 17,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2024-06-02T20:20:54Z",
+          "homeTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "awayTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 3,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 2,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11443,
+              "name": "Chris Kavanagh",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1490,
+            "startDate": "2022-08-05",
+            "endDate": "2023-05-28",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 416185,
+          "utcDate": "2023-01-14T15:00:00Z",
+          "status": "FINISHED",
+          "matchday": 20,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2023-04-30T11:48:50Z",
+          "homeTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "awayTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11430,
+              "name": "Simon Hooper",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1490,
+            "startDate": "2022-08-05",
+            "endDate": "2023-05-28",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 416295,
+          "utcDate": "2022-10-01T16:30:00Z",
+          "status": "FINISHED",
+          "matchday": 9,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2023-04-30T11:48:53Z",
+          "homeTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "awayTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 2,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11520,
+              "name": "Paul Tierney",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 733,
+            "startDate": "2021-08-13",
+            "endDate": "2022-05-22",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 327093,
+          "utcDate": "2022-02-27T14:00:00Z",
+          "status": "FINISHED",
+          "matchday": 27,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2022-06-16T08:20:23Z",
+          "homeTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "awayTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11580,
+              "name": "Anthony Taylor",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 733,
+            "startDate": "2021-08-13",
+            "endDate": "2022-05-22",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 327243,
+          "utcDate": "2021-11-20T15:00:00Z",
+          "status": "FINISHED",
+          "matchday": 12,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2022-06-16T08:20:23Z",
+          "homeTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "awayTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11575,
+              "name": "Mike Dean",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 619,
+            "startDate": "2020-09-12",
+            "endDate": "2021-05-23",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 304047,
+          "utcDate": "2021-04-05T19:15:00Z",
+          "status": "FINISHED",
+          "matchday": 30,
+          "stage": "REGULAR_SEASON",
+          "group": "Regular Season",
+          "lastUpdated": "2021-06-15T08:20:25Z",
+          "homeTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "awayTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "score": {
+            "winner": "AWAY_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 2,
+              "away": 3
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 3
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11605,
+              "name": "Michael Oliver",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11605,
+              "name": "Michael Oliver",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 619,
+            "startDate": "2020-09-12",
+            "endDate": "2021-05-23",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 303784,
+          "utcDate": "2020-09-27T18:00:00Z",
+          "status": "FINISHED",
+          "matchday": 3,
+          "stage": "REGULAR_SEASON",
+          "group": "Regular Season",
+          "lastUpdated": "2020-09-27T23:59:09Z",
+          "homeTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "awayTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 4,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11551,
+              "name": "Martin Atkinson",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11615,
+              "name": "Adam Nunn",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11438,
+              "name": "Dan Cook",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11446,
+              "name": "Robert Jones",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11503,
+              "name": "Graham Scott",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 468,
+            "startDate": "2019-08-09",
+            "endDate": "2020-07-26",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 64,
+              "name": "Liverpool FC",
+              "shortName": "Liverpool",
+              "tla": "LIV",
+              "crest": "https://crests.football-data.org/64.png",
+              "address": "Anfield Road Liverpool L4 0TH",
+              "website": "http://www.liverpoolfc.tv",
+              "founded": 1892,
+              "clubColors": "Red / White",
+              "venue": "Anfield",
+              "lastUpdated": "2022-02-10T19:30:22Z"
+            }
+          },
+          "id": 264637,
+          "utcDate": "2020-06-20T16:30:00Z",
+          "status": "FINISHED",
+          "matchday": 30,
+          "stage": "REGULAR_SEASON",
+          "group": "Regular Season",
+          "lastUpdated": "2020-07-25T08:34:35Z",
+          "homeTeam": {
+            "id": 563,
+            "name": "West Ham United FC",
+            "shortName": "West Ham",
+            "tla": "WHU",
+            "crest": "https://crests.football-data.org/563.png"
+          },
+          "awayTeam": {
+            "id": 76,
+            "name": "Wolverhampton Wanderers FC",
+            "shortName": "Wolverhampton",
+            "tla": "WOL",
+            "crest": "https://crests.football-data.org/76.png"
+          },
+          "score": {
+            "winner": "AWAY_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 0,
+              "away": 2
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11580,
+              "name": "Anthony Taylor",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11615,
+              "name": "Adam Nunn",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11530,
+              "name": "Lee Betts",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11486,
+              "name": "Dean Whitestone",
+              "type": "REFEREE",
+              "nationality": "England"
+            },
+            {
+              "id": 11556,
+              "name": "David Coote",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "match": {
+      "match_id": 537975,
+      "utc_kickoff": "2026-01-03T17:30:00Z",
+      "status": "TIMED",
+      "matchday": 20,
+      "home": "AFC Bournemouth",
+      "away": "Arsenal FC",
+      "score": {
+        "home": null,
+        "away": null
+      }
+    },
+    "detail": {
+      "area": {
+        "id": 2072,
+        "name": "England",
+        "code": "ENG",
+        "flag": "https://crests.football-data.org/770.svg"
+      },
+      "competition": {
+        "id": 2021,
+        "name": "Premier League",
+        "code": "PL",
+        "type": "LEAGUE",
+        "emblem": "https://crests.football-data.org/PL.png"
+      },
+      "season": {
+        "id": 2403,
+        "startDate": "2025-08-15",
+        "endDate": "2026-05-24",
+        "currentMatchday": 19,
+        "winner": null
+      },
+      "id": 537975,
+      "utcDate": "2026-01-03T17:30:00Z",
+      "status": "TIMED",
+      "venue": null,
+      "matchday": 20,
+      "stage": "REGULAR_SEASON",
+      "group": null,
+      "lastUpdated": "2025-12-28T01:32:01Z",
+      "homeTeam": {
+        "id": 1044,
+        "name": "AFC Bournemouth",
+        "shortName": "Bournemouth",
+        "tla": "BOU",
+        "crest": "https://crests.football-data.org/bournemouth.png"
+      },
+      "awayTeam": {
+        "id": 57,
+        "name": "Arsenal FC",
+        "shortName": "Arsenal",
+        "tla": "ARS",
+        "crest": "https://crests.football-data.org/57.png"
+      },
+      "score": {
+        "winner": null,
+        "duration": "REGULAR",
+        "fullTime": {
+          "home": null,
+          "away": null
+        },
+        "halfTime": {
+          "home": null,
+          "away": null
+        }
+      },
+      "odds": {
+        "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+      },
+      "referees": []
+    },
+    "head2head": {
+      "filters": {
+        "limit": 15,
+        "permission": "TIER_ONE"
+      },
+      "resultSet": {
+        "count": 6,
+        "competitions": "PL",
+        "first": "2022-08-20",
+        "last": "2025-05-03"
+      },
+      "aggregates": {
+        "numberOfMatches": 15,
+        "totalGoals": 56,
+        "homeTeam": {
+          "id": 1044,
+          "name": "AFC Bournemouth",
+          "wins": 0,
+          "draws": 2,
+          "losses": 0
+        },
+        "awayTeam": {
+          "id": 57,
+          "name": "Arsenal FC",
+          "wins": 0,
+          "draws": 2,
+          "losses": 0
+        }
+      },
+      "matches": [
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 2287,
+            "startDate": "2024-08-16",
+            "endDate": "2025-05-25",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 497750,
+          "utcDate": "2025-05-03T16:30:00Z",
+          "status": "FINISHED",
+          "matchday": 35,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2025-06-08T20:20:25Z",
+          "homeTeam": {
+            "id": 57,
+            "name": "Arsenal FC",
+            "shortName": "Arsenal",
+            "tla": "ARS",
+            "crest": "https://crests.football-data.org/57.png"
+          },
+          "awayTeam": {
+            "id": 1044,
+            "name": "AFC Bournemouth",
+            "shortName": "Bournemouth",
+            "tla": "BOU",
+            "crest": "https://crests.football-data.org/bournemouth.png"
+          },
+          "score": {
+            "winner": "AWAY_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 1,
+              "away": 2
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 23568,
+              "name": "Jarred Gillett",
+              "type": "REFEREE",
+              "nationality": "Australia"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 2287,
+            "startDate": "2024-08-16",
+            "endDate": "2025-05-25",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 497480,
+          "utcDate": "2024-10-19T16:30:00Z",
+          "status": "FINISHED",
+          "matchday": 8,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2025-06-08T20:20:25Z",
+          "homeTeam": {
+            "id": 1044,
+            "name": "AFC Bournemouth",
+            "shortName": "Bournemouth",
+            "tla": "BOU",
+            "crest": "https://crests.football-data.org/bournemouth.png"
+          },
+          "awayTeam": {
+            "id": 57,
+            "name": "Arsenal FC",
+            "shortName": "Arsenal",
+            "tla": "ARS",
+            "crest": "https://crests.football-data.org/57.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 2,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11446,
+              "name": "Robert Jones",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1564,
+            "startDate": "2023-08-11",
+            "endDate": "2024-05-19",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 436293,
+          "utcDate": "2024-05-04T11:30:00Z",
+          "status": "FINISHED",
+          "matchday": 36,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2024-05-05T00:21:28Z",
+          "homeTeam": {
+            "id": 57,
+            "name": "Arsenal FC",
+            "shortName": "Arsenal",
+            "tla": "ARS",
+            "crest": "https://crests.football-data.org/57.png"
+          },
+          "awayTeam": {
+            "id": 1044,
+            "name": "AFC Bournemouth",
+            "shortName": "Bournemouth",
+            "tla": "BOU",
+            "crest": "https://crests.football-data.org/bournemouth.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 3,
+              "away": 0
+            },
+            "halfTime": {
+              "home": 1,
+              "away": 0
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11556,
+              "name": "David Coote",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1564,
+            "startDate": "2023-08-11",
+            "endDate": "2024-05-19",
+            "currentMatchday": 38,
+            "winner": null
+          },
+          "id": 436003,
+          "utcDate": "2023-09-30T14:00:00Z",
+          "status": "FINISHED",
+          "matchday": 7,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2023-10-09T15:20:25Z",
+          "homeTeam": {
+            "id": 1044,
+            "name": "AFC Bournemouth",
+            "shortName": "Bournemouth",
+            "tla": "BOU",
+            "crest": "https://crests.football-data.org/bournemouth.png"
+          },
+          "awayTeam": {
+            "id": 57,
+            "name": "Arsenal FC",
+            "shortName": "Arsenal",
+            "tla": "ARS",
+            "crest": "https://crests.football-data.org/57.png"
+          },
+          "score": {
+            "winner": "AWAY_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 0,
+              "away": 4
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 2
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11405,
+              "name": "Michael Salisbury",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1490,
+            "startDate": "2022-08-05",
+            "endDate": "2023-05-28",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 416134,
+          "utcDate": "2023-03-04T15:00:00Z",
+          "status": "FINISHED",
+          "matchday": 26,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2023-04-30T11:48:49Z",
+          "homeTeam": {
+            "id": 57,
+            "name": "Arsenal FC",
+            "shortName": "Arsenal",
+            "tla": "ARS",
+            "crest": "https://crests.football-data.org/57.png"
+          },
+          "awayTeam": {
+            "id": 1044,
+            "name": "AFC Bournemouth",
+            "shortName": "Bournemouth",
+            "tla": "BOU",
+            "crest": "https://crests.football-data.org/bournemouth.png"
+          },
+          "score": {
+            "winner": "HOME_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 3,
+              "away": 2
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 1
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11443,
+              "name": "Chris Kavanagh",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        },
+        {
+          "area": {
+            "id": 2072,
+            "name": "England",
+            "code": "ENG",
+            "flag": "https://crests.football-data.org/770.svg"
+          },
+          "competition": {
+            "id": 2021,
+            "name": "Premier League",
+            "code": "PL",
+            "type": "LEAGUE",
+            "emblem": "https://crests.football-data.org/PL.png"
+          },
+          "season": {
+            "id": 1490,
+            "startDate": "2022-08-05",
+            "endDate": "2023-05-28",
+            "currentMatchday": 38,
+            "winner": {
+              "id": 65,
+              "name": "Manchester City FC",
+              "shortName": "Man City",
+              "tla": "MCI",
+              "crest": "https://crests.football-data.org/65.png",
+              "address": "SportCity Manchester M11 3FF",
+              "website": "https://www.mancity.com",
+              "founded": 1880,
+              "clubColors": "Sky Blue / White",
+              "venue": "Etihad Stadium",
+              "lastUpdated": "2022-02-10T19:48:37Z"
+            }
+          },
+          "id": 416364,
+          "utcDate": "2022-08-20T16:30:00Z",
+          "status": "FINISHED",
+          "matchday": 3,
+          "stage": "REGULAR_SEASON",
+          "group": null,
+          "lastUpdated": "2023-04-30T11:48:54Z",
+          "homeTeam": {
+            "id": 1044,
+            "name": "AFC Bournemouth",
+            "shortName": "Bournemouth",
+            "tla": "BOU",
+            "crest": "https://crests.football-data.org/bournemouth.png"
+          },
+          "awayTeam": {
+            "id": 57,
+            "name": "Arsenal FC",
+            "shortName": "Arsenal",
+            "tla": "ARS",
+            "crest": "https://crests.football-data.org/57.png"
+          },
+          "score": {
+            "winner": "AWAY_TEAM",
+            "duration": "REGULAR",
+            "fullTime": {
+              "home": 0,
+              "away": 3
+            },
+            "halfTime": {
+              "home": 0,
+              "away": 2
+            }
+          },
+          "odds": {
+            "msg": "Activate Odds-Package in User-Panel to retrieve odds."
+          },
+          "referees": [
+            {
+              "id": 11585,
+              "name": "Craig Pawson",
+              "type": "REFEREE",
+              "nationality": "England"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

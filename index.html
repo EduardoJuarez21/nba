@@ -401,7 +401,7 @@
   </div>
 
   <script>
-    const API_BASE = window.location.origin || "https://proyectos-n5k7.onrender.com";
+    const API_BASE = "https://proyectos-n5k7.onrender.com";
 
     const el = (id) => document.getElementById(id);
 
@@ -647,7 +647,7 @@
 
       try {
         setStatus("calling /picks/result…", "warn");
-        const url = `${API_BASE}/${league}/picks/result?day=${encodeURIComponent(dayDDMM)}`;
+        const url = `${API_BASE}/${league}/picks/result?day=${encodeURIComponent(dayDDMM)}&source=db`;
         const res = await fetch(url);
         const data = await safeJson(res);
         showRaw(data);

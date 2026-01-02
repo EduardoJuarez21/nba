@@ -1,0 +1,250 @@
+[
+  {
+    "match": {
+      "match_id": 537976,
+      "utc_kickoff": "2026-01-03T12:30:00Z",
+      "status": "TIMED",
+      "matchday": 20,
+      "home": "Aston Villa FC",
+      "away": "Nottingham Forest FC",
+      "score": {
+        "home": null,
+        "away": null
+      }
+    },
+    "context": {
+      "home_form": {
+        "n": 5,
+        "w": 4,
+        "d": 0,
+        "l": 1,
+        "gf": 10,
+        "ga": 9,
+        "seq": [
+          "W",
+          "W",
+          "W",
+          "W",
+          "L"
+        ]
+      },
+      "away_form": {
+        "n": 5,
+        "w": 1,
+        "d": 0,
+        "l": 4,
+        "gf": 4,
+        "ga": 8,
+        "seq": [
+          "L",
+          "W",
+          "L",
+          "L",
+          "L"
+        ]
+      },
+      "home_home_split": {
+        "games": 6,
+        "gf_pg": 2.0,
+        "ga_pg": 0.5
+      },
+      "away_away_split": {
+        "games": 6,
+        "gf_pg": 0.6666666666666666,
+        "ga_pg": 1.3333333333333333
+      },
+      "home_attack_strength": 0.7042253521126761,
+      "home_defense_strength": 0.46045503791982667,
+      "away_attack_strength": 0.35211267605633806,
+      "away_defense_strength": 0.5417118093174432,
+      "league_home_gpg": 1.584,
+      "league_away_gpg": 1.256
+    }
+  },
+  {
+    "match": {
+      "match_id": 537977,
+      "utc_kickoff": "2026-01-03T15:00:00Z",
+      "status": "TIMED",
+      "matchday": 20,
+      "home": "Brighton & Hove Albion FC",
+      "away": "Burnley FC",
+      "score": {
+        "home": null,
+        "away": null
+      }
+    },
+    "context": {
+      "home_form": {
+        "n": 5,
+        "w": 0,
+        "d": 3,
+        "l": 2,
+        "gf": 4,
+        "ga": 7,
+        "seq": [
+          "D",
+          "L",
+          "D",
+          "L",
+          "D"
+        ]
+      },
+      "away_form": {
+        "n": 5,
+        "w": 0,
+        "d": 2,
+        "l": 3,
+        "gf": 5,
+        "ga": 9,
+        "seq": [
+          "L",
+          "L",
+          "D",
+          "D",
+          "L"
+        ]
+      },
+      "home_home_split": {
+        "games": 6,
+        "gf_pg": 1.8333333333333333,
+        "ga_pg": 1.1666666666666667
+      },
+      "away_away_split": {
+        "games": 6,
+        "gf_pg": 1.5,
+        "ga_pg": 2.1666666666666665
+      },
+      "home_attack_strength": 0.514626218851571,
+      "home_defense_strength": 0.48754062838569884,
+      "away_attack_strength": 0.37919826652221017,
+      "away_defense_strength": 0.6500541711809318,
+      "league_home_gpg": 1.584,
+      "league_away_gpg": 1.256
+    }
+  },
+  {
+    "match": {
+      "match_id": 537984,
+      "utc_kickoff": "2026-01-03T15:00:00Z",
+      "status": "TIMED",
+      "matchday": 20,
+      "home": "Wolverhampton Wanderers FC",
+      "away": "West Ham United FC",
+      "score": {
+        "home": null,
+        "away": null
+      }
+    },
+    "context": {
+      "home_form": {
+        "n": 5,
+        "w": 0,
+        "d": 1,
+        "l": 4,
+        "gf": 4,
+        "ga": 11,
+        "seq": [
+          "L",
+          "L",
+          "L",
+          "L",
+          "D"
+        ]
+      },
+      "away_form": {
+        "n": 5,
+        "w": 0,
+        "d": 2,
+        "l": 3,
+        "gf": 5,
+        "ga": 10,
+        "seq": [
+          "D",
+          "L",
+          "L",
+          "L",
+          "D"
+        ]
+      },
+      "home_home_split": {
+        "games": 6,
+        "gf_pg": 0.6666666666666666,
+        "ga_pg": 2.1666666666666665
+      },
+      "away_away_split": {
+        "games": 5,
+        "gf_pg": 1.0,
+        "ga_pg": 1.8
+      },
+      "home_attack_strength": 0.18959913326110509,
+      "home_defense_strength": 0.7313109425785483,
+      "away_attack_strength": 0.44014084507042256,
+      "away_defense_strength": 0.6455399061032864,
+      "league_home_gpg": 1.584,
+      "league_away_gpg": 1.256
+    }
+  },
+  {
+    "match": {
+      "match_id": 537975,
+      "utc_kickoff": "2026-01-03T17:30:00Z",
+      "status": "TIMED",
+      "matchday": 20,
+      "home": "AFC Bournemouth",
+      "away": "Arsenal FC",
+      "score": {
+        "home": null,
+        "away": null
+      }
+    },
+    "context": {
+      "home_form": {
+        "n": 5,
+        "w": 0,
+        "d": 4,
+        "l": 1,
+        "gf": 8,
+        "ga": 11,
+        "seq": [
+          "D",
+          "D",
+          "D",
+          "L",
+          "D"
+        ]
+      },
+      "away_form": {
+        "n": 5,
+        "w": 4,
+        "d": 0,
+        "l": 1,
+        "gf": 10,
+        "ga": 5,
+        "seq": [
+          "L",
+          "W",
+          "W",
+          "W",
+          "W"
+        ]
+      },
+      "home_home_split": {
+        "games": 5,
+        "gf_pg": 1.0,
+        "ga_pg": 0.8
+      },
+      "away_away_split": {
+        "games": 6,
+        "gf_pg": 1.3333333333333333,
+        "ga_pg": 0.8333333333333334
+      },
+      "home_attack_strength": 0.5281690140845071,
+      "home_defense_strength": 0.7922535211267606,
+      "away_attack_strength": 0.6748826291079812,
+      "away_defense_strength": 0.26408450704225356,
+      "league_home_gpg": 1.584,
+      "league_away_gpg": 1.256
+    }
+  }
+]

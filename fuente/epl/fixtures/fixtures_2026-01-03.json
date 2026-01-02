@@ -1,0 +1,50 @@
+[
+  {
+    "match_id": 537976,
+    "utc_kickoff": "2026-01-03T12:30:00Z",
+    "status": "TIMED",
+    "matchday": 20,
+    "home": "Aston Villa FC",
+    "away": "Nottingham Forest FC",
+    "score": {
+      "home": null,
+      "away": null
+    }
+  },
+  {
+    "match_id": 537977,
+    "utc_kickoff": "2026-01-03T15:00:00Z",
+    "status": "TIMED",
+    "matchday": 20,
+    "home": "Brighton & Hove Albion FC",
+    "away": "Burnley FC",
+    "score": {
+      "home": null,
+      "away": null
+    }
+  },
+  {
+    "match_id": 537984,
+    "utc_kickoff": "2026-01-03T15:00:00Z",
+    "status": "TIMED",
+    "matchday": 20,
+    "home": "Wolverhampton Wanderers FC",
+    "away": "West Ham United FC",
+    "score": {
+      "home": null,
+      "away": null
+    }
+  },
+  {
+    "match_id": 537975,
+    "utc_kickoff": "2026-01-03T17:30:00Z",
+    "status": "TIMED",
+    "matchday": 20,
+    "home": "AFC Bournemouth",
+    "away": "Arsenal FC",
+    "score": {
+      "home": null,
+      "away": null
+    }
+  }
+]
