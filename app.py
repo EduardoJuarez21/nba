@@ -8,6 +8,9 @@ load_dotenv()
 
 app = Flask(__name__)
 
+@app.get("/")
+def root():
+    return {"ok": True, "service": "epl-api"}
 
 @app.post("/epl")
 def run_epl():
