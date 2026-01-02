@@ -273,6 +273,43 @@ def _attach_results(items: list, results: dict) -> list:
     return items
 
 
+def _db_get_picks_rows(league: str, day: str) -> list:
+    with _db_conn() as conn:
+        if conn is None:
+            return []
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                select kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result
+                from picks_rows
+                where league = %s and day = %s
+                order by kickoff_utc asc, market asc
+                """,
+                (league, day),
+            )
+            rows = cur.fetchall()
+    items = []
+    for kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result in rows:
+        if hasattr(kickoff_utc, "astimezone"):
+            ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        else:
+            ko = str(kickoff_utc)
+        items.append(
+            {
+                "kickoff_utc": ko,
+                "match": f"{home} vs {away}",
+                "pick_market": market,
+                "pick": pick,
+                "line": "" if line is None else str(line),
+                "odds": "" if odds is None else str(odds),
+                "p_hat": "" if p_hat is None else str(p_hat),
+                "ev": "" if ev is None else str(ev),
+                "result": result or "",
+            }
+        )
+    return items
+
+
 def _read_picks(path: str, league: str | None = None, day: str | None = None):
     if not os.path.exists(path):
         if league and day:
@@ -379,15 +416,8 @@ def get_picks_for_day():
     if not day:
         return get_picks()
     league = request.args.get("league", "epl").lower()
-    tsv_text = _db_get_picks(league, day)
-    if not tsv_text:
-        return jsonify({"status": "empty", "league": league, "day": day, "items": []}), 200
-    resp, code = _parse_tsv(tsv_text)
-    data = resp.get_json()
-    data["items"] = _attach_results(data.get("items", []), _db_get_results(league, day))
-    data["day"] = day
-    data["league"] = league
-    return jsonify(data), code
+    items = _db_get_picks_rows(league, day)
+    return jsonify({"status": "ok" if items else "empty", "league": league, "day": day, "items": items}), 200
     path = _picks_path(league, day)
     resp, code = _read_picks(path, league=league, day=day)
     if code != 200:
@@ -405,15 +435,8 @@ def get_epl_picks_for_day():
         return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
     if not day:
         return get_picks()
-    tsv_text = _db_get_picks("epl", day)
-    if not tsv_text:
-        return jsonify({"status": "empty", "league": "epl", "day": day, "items": []}), 200
-    resp, code = _parse_tsv(tsv_text)
-    data = resp.get_json()
-    data["items"] = _attach_results(data.get("items", []), _db_get_results("epl", day))
-    data["day"] = day
-    data["league"] = "epl"
-    return jsonify(data), code
+    items = _db_get_picks_rows("epl", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "epl", "day": day, "items": items}), 200
     path = _picks_path("epl", day)
     resp, code = _read_picks(path, league="epl", day=day)
     if code != 200:
@@ -431,15 +454,8 @@ def get_laliga_picks_for_day():
         return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
     if not day:
         return get_picks()
-    tsv_text = _db_get_picks("laliga", day)
-    if not tsv_text:
-        return jsonify({"status": "empty", "league": "laliga", "day": day, "items": []}), 200
-    resp, code = _parse_tsv(tsv_text)
-    data = resp.get_json()
-    data["items"] = _attach_results(data.get("items", []), _db_get_results("laliga", day))
-    data["day"] = day
-    data["league"] = "laliga"
-    return jsonify(data), code
+    items = _db_get_picks_rows("laliga", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "laliga", "day": day, "items": items}), 200
     path = _picks_path("laliga", day)
     resp, code = _read_picks(path, league="laliga", day=day)
     if code != 200:
@@ -457,15 +473,8 @@ def get_ligamx_picks_for_day():
         return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
     if not day:
         return get_picks()
-    tsv_text = _db_get_picks("ligamx", day)
-    if not tsv_text:
-        return jsonify({"status": "empty", "league": "ligamx", "day": day, "items": []}), 200
-    resp, code = _parse_tsv(tsv_text)
-    data = resp.get_json()
-    data["items"] = _attach_results(data.get("items", []), _db_get_results("ligamx", day))
-    data["day"] = day
-    data["league"] = "ligamx"
-    return jsonify(data), code
+    items = _db_get_picks_rows("ligamx", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "ligamx", "day": day, "items": items}), 200
     path = _picks_path("ligamx", day)
     resp, code = _read_picks(path, league="ligamx", day=day)
     if code != 200:
@@ -483,15 +492,8 @@ def get_seriea_picks_for_day():
         return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
     if not day:
         return get_picks()
-    tsv_text = _db_get_picks("seriea", day)
-    if not tsv_text:
-        return jsonify({"status": "empty", "league": "seriea", "day": day, "items": []}), 200
-    resp, code = _parse_tsv(tsv_text)
-    data = resp.get_json()
-    data["items"] = _attach_results(data.get("items", []), _db_get_results("seriea", day))
-    data["day"] = day
-    data["league"] = "seriea"
-    return jsonify(data), code
+    items = _db_get_picks_rows("seriea", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "seriea", "day": day, "items": items}), 200
     path = _picks_path("seriea", day)
     resp, code = _read_picks(path, league="seriea", day=day)
     if code != 200:
