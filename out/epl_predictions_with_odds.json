@@ -178,15 +178,16 @@
     "primary_value_pick": {
       "decision": "BET",
       "pick": {
-        "market": "ML",
-        "pick": "AWAY",
-        "line": null,
-        "p_hat": 0.3029144687355145,
-        "odds": 4.82,
+        "market": "OU",
+        "pick": "OVER",
+        "line": 2.5,
+        "p_hat": 0.5400264169946779,
+        "odds": 1.89,
         "book": "onexbet",
-        "p_implied": 0.20746887966804978,
-        "edge": 0.0954455890674647,
-        "ev": 0.46004773930517984
+        "p_implied": 0.5291005291005292,
+        "edge": 0.010925887894148723,
+        "ev": 0.020649928119941208,
+        "p_push": 0.0
       }
     }
   },
@@ -413,15 +414,16 @@
     "primary_value_pick": {
       "decision": "BET",
       "pick": {
-        "market": "ML",
-        "pick": "AWAY",
-        "line": null,
-        "p_hat": 0.3029144687355145,
-        "odds": 7.4,
-        "book": "betfair_ex_eu",
-        "p_implied": 0.13513513513513511,
-        "edge": 0.16777933360037936,
-        "ev": 1.2415670686428073
+        "market": "OU",
+        "pick": "UNDER",
+        "line": 2.5,
+        "p_hat": 0.4599735830053221,
+        "odds": 2.24,
+        "book": "matchbook",
+        "p_implied": 0.4464285714285714,
+        "edge": 0.013545011576750698,
+        "ev": 0.030340825931921556,
+        "p_push": 0.0
       }
     }
   },
@@ -604,15 +606,16 @@
     "primary_value_pick": {
       "decision": "BET",
       "pick": {
-        "market": "ML",
-        "pick": "HOME",
-        "line": null,
-        "p_hat": 0.45010368188615996,
-        "odds": 2.64,
-        "book": "betfair_ex_eu",
-        "p_implied": 0.3787878787878788,
-        "edge": 0.07131580309828117,
-        "ev": 0.1882737201794623
+        "market": "OU",
+        "pick": "OVER",
+        "line": 2.5,
+        "p_hat": 0.5400264169946779,
+        "odds": 2.04,
+        "book": "matchbook",
+        "p_implied": 0.49019607843137253,
+        "edge": 0.049830338563305376,
+        "ev": 0.10165389066914299,
+        "p_push": 0.0
       }
     }
   },
@@ -839,15 +842,16 @@
     "primary_value_pick": {
       "decision": "BET",
       "pick": {
-        "market": "ML",
-        "pick": "HOME",
-        "line": null,
-        "p_hat": 0.45010368188615996,
-        "odds": 6.8,
-        "book": "betfair_ex_eu",
-        "p_implied": 0.14705882352941177,
-        "edge": 0.3030448583567482,
-        "ev": 2.0607050368258877
+        "market": "OU",
+        "pick": "UNDER",
+        "line": 2.5,
+        "p_hat": 0.4599735830053221,
+        "odds": 2.34,
+        "book": "matchbook",
+        "p_implied": 0.4273504273504274,
+        "edge": 0.03262315565489471,
+        "ev": 0.07633818423245364,
+        "p_push": 0.0
       }
     }
   }

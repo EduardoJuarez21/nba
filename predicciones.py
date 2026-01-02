@@ -392,11 +392,11 @@ def main() -> None:
                 bettable.append(c)
 
         if bettable:
-            best_pick = max(bettable, key=lambda x: x["ev"])
+            best_pick = max(bettable, key=lambda x: x["p_hat"])
             decision = "BET"
         elif candidates:
-            # si hay odds pero no pasa filtros: NO_BET (aun así devolvemos el “mejor” por EV para debug)
-            best_pick = max(candidates, key=lambda x: x["ev"])
+            # si hay odds pero no pasa filtros: NO_BET (aun así devolvemos el “mejor” por prob)
+            best_pick = max(candidates, key=lambda x: x["p_hat"])
             decision = "NO_BET"
         else:
             # sin odds: fallback a tu mejor p_hat (ML u OU por p_hat) — lo marcamos LEAN
