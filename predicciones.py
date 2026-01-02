@@ -234,7 +234,15 @@ def main() -> None:
     odds_data = load_json_if_exists(ODDS_PATH)
 
     if not ctx_data:
-        raise SystemExit(f"No existe CONTEXT_PATH: {CONTEXT_PATH}")
+        os.makedirs(os.path.dirname(OUT_PATH) or ".", exist_ok=True)
+        os.makedirs(os.path.dirname(OUT_TSV) or ".", exist_ok=True)
+        Path(OUT_PATH).write_text(json.dumps([], ensure_ascii=False, indent=2), encoding="utf-8")
+        tsv_lines: List[str] = []
+        tsv_lines.append("\t".join(["kickoff_utc", "match", "pick_market", "pick", "line", "p_hat", "odds", "book", "ev", "decision"]))
+        Path(OUT_TSV).write_text("\n".join(tsv_lines), encoding="utf-8")
+        print(f"OK -> {OUT_PATH} (items=0)")
+        print(f"OK -> {OUT_TSV}")
+        return
     if not enr_data:
         raise SystemExit(f"No existe ENRICHED_PATH: {ENRICHED_PATH}")
 

@@ -53,7 +53,11 @@ def get_json(url: str, use_cache: bool = True) -> dict:
 def main() -> None:
     fixtures = json.load(open(FIXTURES_PATH, "r", encoding="utf-8"))
     if not fixtures:
-        raise SystemExit("No hay fixtures en epl_fixtures.json")
+        os.makedirs(os.path.dirname(OUT_PATH) or ".", exist_ok=True)
+        with open(OUT_PATH, "w", encoding="utf-8") as f:
+            json.dump([], f, ensure_ascii=False, indent=2)
+        print(f"OK -> {OUT_PATH} (items=0)")
+        return
 
     enriched = []
 

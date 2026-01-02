@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -47,7 +48,20 @@ def run_step(label: str, args: list[str], output_path: str | None, skip_if_exist
     subprocess.run(args, check=True)
 
 
-def main() -> None:
+def _fixtures_empty(path: str | None) -> bool:
+    if not path:
+        return True
+    p = Path(path)
+    if not p.is_file():
+        return True
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return True
+    return not data
+
+
+def main() -> str:
     env_path = Path(os.getenv("ENV_PATH", ".env"))
     if env_path.is_file():
         load_dotenv(env_path, override=False)
@@ -71,8 +85,13 @@ def main() -> None:
 
     for label, cmd, out_path, skip in steps:
         run_step(label, cmd, out_path, skip)
+        if label == "fixtures":
+            if _fixtures_empty(os.getenv("FIXTURES_PATH")):
+                print("[done] no fixtures for the selected day")
+                return "no_fixtures"
 
     print("[done] pipeline finished")
+    return "ok"
 
 
 if __name__ == "__main__":

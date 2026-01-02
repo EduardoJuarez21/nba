@@ -29,9 +29,17 @@ def _run_job(job_id: str, day_value: str | None, league: str) -> None:
         _apply_league_env(league)
         if day_value:
             os.environ["DAY"] = day_value
-        main.main()
+        result = main.main()
         with _lock:
-            _jobs[job_id] = {"status": "ok", "day": day_value or os.getenv("DAY"), "league": league}
+            if result == "no_fixtures":
+                _jobs[job_id] = {
+                    "status": "no_fixtures",
+                    "message": "No hay partidos disponibles",
+                    "day": day_value or os.getenv("DAY"),
+                    "league": league,
+                }
+            else:
+                _jobs[job_id] = {"status": "ok", "day": day_value or os.getenv("DAY"), "league": league}
     except Exception as exc:
         with _lock:
             _jobs[job_id] = {"status": "error", "error": str(exc), "day": day_value or os.getenv("DAY"), "league": league}
