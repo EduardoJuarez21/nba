@@ -48,6 +48,24 @@ def get_status(job_id: str):
     return jsonify({"job_id": job_id, **info})
 
 
+@app.get("/picks")
+def get_picks():
+    path = os.getenv("OUT_TSV", "./out/epl_picks.tsv")
+    if not os.path.exists(path):
+        return jsonify({"status": "not_found", "path": path}), 404
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+@app.get("/predictions")
+def get_predictions():
+    path = os.getenv("OUT_PATH_PRED", "./out/epl_predictions_with_odds.json")
+    if not os.path.exists(path):
+        return jsonify({"status": "not_found", "path": path}), 404
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "5000"))
     app.run(host="0.0.0.0", port=port)
