@@ -309,6 +309,38 @@
       gap: 10px;
     }
 
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--stroke);
+      background: rgba(0, 0, 0, .6);
+      color: var(--text);
+      font-size: 12px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity .2s ease, transform .2s ease;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .toast.ok {
+      border-color: rgba(47, 226, 143, .6);
+      background: rgba(47, 226, 143, .12);
+    }
+
+    .toast.bad {
+      border-color: rgba(255, 91, 110, .6);
+      background: rgba(255, 91, 110, .12);
+    }
+
     .link {
       color: var(--accent);
       text-decoration: none;
@@ -368,8 +400,6 @@
       </div>
 
       <div class="content">
-        <pre class="raw" id="raw">(sin respuesta)</pre>
-
         <div class="tableWrap hidden" id="tableWrap">
           <table>
             <thead>
@@ -380,11 +410,15 @@
                 <th class="num">Line</th>
                 <th class="num">p̂</th>
                 <th class="num">EV</th>
+                <th>Resultado</th>
+                <th>Acción</th>
               </tr>
             </thead>
             <tbody id="tbody"></tbody>
           </table>
         </div>
+
+        <pre class="raw" id="raw">(sin respuesta)</pre>
       </div>
 
       <div class="footer">
@@ -399,6 +433,8 @@
       </div>
     </div>
   </div>
+
+  <div class="toast" id="toast"></div>
 
   <script>
     const API_BASE = "https://proyectos-n5k7.onrender.com";
@@ -429,6 +465,7 @@
     const rawEl = el("raw");
     const tbody = el("tbody");
     const tableWrap = el("tableWrap");
+    const toastEl = el("toast");
 
     apiBaseEl.textContent = API_BASE;
     apiLink.href = API_BASE;
@@ -442,6 +479,13 @@
     function setStatus(text, level = "warn") {
       jobStatusEl.textContent = text;
       setDot(level);
+    }
+
+    function showToast(text, level = "ok") {
+      toastEl.textContent = text;
+      toastEl.classList.remove("ok", "bad", "show");
+      toastEl.classList.add(level, "show");
+      setTimeout(() => toastEl.classList.remove("show"), 1800);
     }
 
     function toDDMM(yyyy_mm_dd) {
@@ -536,6 +580,56 @@
         tdEv.textContent = Number.isFinite(Number(it.ev)) ? Number(it.ev).toFixed(4) : "";
         tr.appendChild(tdEv);
 
+        const tdRes = document.createElement("td");
+        const sel = document.createElement("select");
+        sel.innerHTML = `
+          <option value="">--</option>
+          <option value="V">V</option>
+          <option value="E">E</option>
+          <option value="D">D</option>
+        `;
+        if (it.result) sel.value = it.result;
+        tdRes.appendChild(sel);
+        tr.appendChild(tdRes);
+
+        const tdAct = document.createElement("td");
+        const btnSave = document.createElement("button");
+        btnSave.textContent = "Guardar";
+        btnSave.addEventListener("click", async () => {
+          const resultVal = sel.value;
+          const payload = {
+            league: getLeaguePath(),
+            day: dateEl.value,
+            kickoff_utc: it.kickoff_utc,
+            market: it.pick_market,
+            pick: it.pick,
+            line: it.line === "" ? null : it.line,
+            result: resultVal
+          };
+          try {
+            const res = await fetch(`${API_BASE}/picks/result/update`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+            const data = await safeJson(res);
+            showRaw(data);
+            if (!res.ok) {
+              setStatus(`HTTP ${res.status}`, "bad");
+              showToast("Error al actualizar", "bad");
+              return;
+            }
+            setStatus("updated", "ok");
+            showToast("Resultado actualizado", "ok");
+          } catch (err) {
+            setStatus("fetch error", "bad");
+            rawEl.textContent = String(err);
+            showToast("Error de conexión", "bad");
+          }
+        });
+        tdAct.appendChild(btnSave);
+        tr.appendChild(tdAct);
+
         tbody.appendChild(tr);
       }
       tableWrap.classList.remove("hidden");
@@ -543,7 +637,7 @@
 
     // Copiar TSV
     function toTSV(items, withHeaders = false) {
-      const headers = ["day", "league", "match", "pick_market", "pick", "line", "p_hat", "ev"];
+      const headers = ["day", "league", "match", "pick_market", "pick", "line", "p_hat", "ev", "result"];
       const league = getLeaguePath();
       const dayISO = lastResult?.day ?? "";
 
@@ -555,7 +649,8 @@
         it.pick ?? "",
         it.line ?? "",
         it.p_hat ?? "",
-        it.ev ?? ""
+        it.ev ?? "",
+        it.result ?? ""
       ].map(v => String(v).replace(/\t/g, " ").replace(/\r?\n/g, " ")).join("\t")));
 
       return (withHeaders ? headers.join("\t") + "\n" : "") + rows.join("\n");

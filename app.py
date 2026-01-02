@@ -526,11 +526,11 @@ def update_pick_result():
     line = payload.get("line")
     result = payload.get("result")
 
-    if not (day and kickoff_utc and market and pick and result):
+    if not (day and kickoff_utc and market and pick):
         return jsonify({"status": "error", "error": "Faltan campos requeridos"}), 400
 
-    if result not in ("V", "E", "D"):
-        return jsonify({"status": "error", "error": "Resultado invalido. Usa V/E/D."}), 400
+    if result not in (None, "", "V", "E", "D"):
+        return jsonify({"status": "error", "error": "Resultado invalido. Usa V/E/D o vacío."}), 400
 
     with _db_conn() as conn:
         if conn is None:
@@ -548,7 +548,7 @@ def update_pick_result():
                   and line is not distinct from %s
                 returning id
                 """,
-                (result, league, day, kickoff_utc, market, pick, line),
+                (result if result not in ("", None) else None, league, day, kickoff_utc, market, pick, line),
             )
             row = cur.fetchone()
             conn.commit()
