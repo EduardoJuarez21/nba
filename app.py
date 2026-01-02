@@ -83,7 +83,7 @@ def _read_picks(path: str):
     with open(path, "r", encoding="utf-8") as f:
         lines = [ln.rstrip("\n") for ln in f.readlines() if ln.strip()]
     if not lines:
-        return jsonify({"status": "empty", "path": path, "items": []})
+        return jsonify({"status": "empty", "path": path, "items": []}), 200
     headers = lines[0].split("\t")
     items = []
     keep = {"match", "pick_market", "pick", "line", "p_hat", "ev"}
@@ -91,7 +91,7 @@ def _read_picks(path: str):
         parts = line.split("\t")
         row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
         items.append({k: row.get(k, "") for k in keep})
-    return jsonify({"status": "ok", "items": items})
+    return jsonify({"status": "ok", "items": items}), 200
 
 
 @app.get("/")
@@ -174,9 +174,9 @@ def get_picks_for_day():
         return get_picks()
     league = request.args.get("league", "epl").lower()
     path = _picks_path(league, day)
-    resp = _read_picks(path)
-    if resp.status_code != 200:
-        return resp
+    resp, code = _read_picks(path)
+    if code != 200:
+        return resp, code
     data = resp.get_json()
     data["day"] = day
     data["league"] = league
@@ -191,9 +191,9 @@ def get_epl_picks_for_day():
     if not day:
         return get_picks()
     path = _picks_path("epl", day)
-    resp = _read_picks(path)
-    if resp.status_code != 200:
-        return resp
+    resp, code = _read_picks(path)
+    if code != 200:
+        return resp, code
     data = resp.get_json()
     data["day"] = day
     data["league"] = "epl"
@@ -208,9 +208,9 @@ def get_laliga_picks_for_day():
     if not day:
         return get_picks()
     path = _picks_path("laliga", day)
-    resp = _read_picks(path)
-    if resp.status_code != 200:
-        return resp
+    resp, code = _read_picks(path)
+    if code != 200:
+        return resp, code
     data = resp.get_json()
     data["day"] = day
     data["league"] = "laliga"
@@ -225,9 +225,9 @@ def get_ligamx_picks_for_day():
     if not day:
         return get_picks()
     path = _picks_path("ligamx", day)
-    resp = _read_picks(path)
-    if resp.status_code != 200:
-        return resp
+    resp, code = _read_picks(path)
+    if code != 200:
+        return resp, code
     data = resp.get_json()
     data["day"] = day
     data["league"] = "ligamx"
