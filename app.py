@@ -1,9 +1,11 @@
 import os
 import threading
 import uuid
+from contextlib import contextmanager
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from dotenv import load_dotenv
+import psycopg2
 
 import main
 
@@ -40,6 +42,11 @@ def _run_job(job_id: str, day_value: str | None, league: str) -> None:
                 }
             else:
                 _jobs[job_id] = {"status": "ok", "day": day_value or os.getenv("DAY"), "league": league}
+        day = day_value or os.getenv("DAY")
+        if day:
+            tsv_path = _picks_path(league, day)
+            if os.path.exists(tsv_path):
+                _db_put_picks(league, day, open(tsv_path, "r", encoding="utf-8").read())
     except Exception as exc:
         with _lock:
             _jobs[job_id] = {"status": "error", "error": str(exc), "day": day_value or os.getenv("DAY"), "league": league}
@@ -85,21 +92,70 @@ def _picks_path(league: str, day: str) -> str:
     return os.path.join("out", league, f"picks_{day}.tsv")
 
 
-def _read_picks(path: str):
-    if not os.path.exists(path):
-        return jsonify({"status": "not_found", "path": path}), 404
-    with open(path, "r", encoding="utf-8") as f:
-        lines = [ln.rstrip("\n") for ln in f.readlines() if ln.strip()]
+def _db_url() -> str | None:
+    return os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL")
+
+
+@contextmanager
+def _db_conn():
+    db_url = _db_url()
+    if not db_url:
+        yield None
+        return
+    conn = psycopg2.connect(db_url)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def _db_get_picks(league: str, day: str) -> str | None:
+    with _db_conn() as conn:
+        if conn is None:
+            return None
+        with conn.cursor() as cur:
+            cur.execute(
+                "select tsv_text from picks_cache where league = %s and day = %s",
+                (league, day),
+            )
+            row = cur.fetchone()
+            return row[0] if row else None
+
+
+def _db_put_picks(league: str, day: str, tsv_text: str) -> None:
+    with _db_conn() as conn:
+        if conn is None:
+            return
+        with conn.cursor() as cur:
+            cur.execute(
+                \"\"\"\n                insert into picks_cache (league, day, tsv_text)\n                values (%s, %s, %s)\n                on conflict (league, day)\n                do update set tsv_text = excluded.tsv_text, created_at = now()\n                \"\"\",\n                (league, day, tsv_text),
+            )
+            conn.commit()
+
+
+def _parse_tsv(tsv_text: str):
+    lines = [ln.rstrip(\"\\n\") for ln in tsv_text.splitlines() if ln.strip()]
     if not lines:
-        return jsonify({"status": "empty", "path": path, "items": []}), 200
-    headers = lines[0].split("\t")
+        return jsonify({\"status\": \"empty\", \"items\": []}), 200
+    headers = lines[0].split(\"\\t\")
     items = []
-    keep = {"match", "pick_market", "pick", "line", "p_hat", "ev"}
+    keep = {\"match\", \"pick_market\", \"pick\", \"line\", \"p_hat\", \"ev\"}
     for line in lines[1:]:
-        parts = line.split("\t")
-        row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
-        items.append({k: row.get(k, "") for k in keep})
-    return jsonify({"status": "ok", "items": items}), 200
+        parts = line.split(\"\\t\")
+        row = {headers[i]: parts[i] if i < len(parts) else \"\" for i in range(len(headers))}
+        items.append({k: row.get(k, \"\") for k in keep})
+    return jsonify({\"status\": \"ok\", \"items\": items}), 200
+
+
+def _read_picks(path: str, league: str | None = None, day: str | None = None):
+    if not os.path.exists(path):
+        if league and day:
+            tsv_text = _db_get_picks(league, day)
+            if tsv_text:
+                return _parse_tsv(tsv_text)
+        return jsonify({\"status\": \"not_found\", \"path\": path}), 404
+    with open(path, \"r\", encoding=\"utf-8\") as f:
+        return _parse_tsv(f.read())
 
 
 @app.get("/")
@@ -111,6 +167,11 @@ def _queue_job(league: str, payload: dict | None):
     day_value = _parse_day(payload)
     if payload and isinstance(payload, dict) and payload.get("day") and not day_value:
         return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    check_day = day_value or os.getenv("DAY")
+    if check_day:
+        cached = _db_get_picks(league, check_day)
+        if cached:
+            return jsonify({"status": "cached", "day": check_day, "league": league}), 200
     job_id = uuid.uuid4().hex
     t = threading.Thread(target=_run_job, args=(job_id, day_value, league), daemon=True)
     t.start()
@@ -182,7 +243,7 @@ def get_picks_for_day():
         return get_picks()
     league = request.args.get("league", "epl").lower()
     path = _picks_path(league, day)
-    resp, code = _read_picks(path)
+    resp, code = _read_picks(path, league=league, day=day)
     if code != 200:
         return resp, code
     data = resp.get_json()
@@ -199,7 +260,7 @@ def get_epl_picks_for_day():
     if not day:
         return get_picks()
     path = _picks_path("epl", day)
-    resp, code = _read_picks(path)
+    resp, code = _read_picks(path, league="epl", day=day)
     if code != 200:
         return resp, code
     data = resp.get_json()
@@ -216,7 +277,7 @@ def get_laliga_picks_for_day():
     if not day:
         return get_picks()
     path = _picks_path("laliga", day)
-    resp, code = _read_picks(path)
+    resp, code = _read_picks(path, league="laliga", day=day)
     if code != 200:
         return resp, code
     data = resp.get_json()
@@ -233,7 +294,7 @@ def get_ligamx_picks_for_day():
     if not day:
         return get_picks()
     path = _picks_path("ligamx", day)
-    resp, code = _read_picks(path)
+    resp, code = _read_picks(path, league="ligamx", day=day)
     if code != 200:
         return resp, code
     data = resp.get_json()
@@ -252,6 +313,17 @@ def get_predictions():
         return jsonify({"status": "not_found", "path": path}), 404
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
+
+
+@app.get("/db/ping")
+def db_ping():
+    with _db_conn() as conn:
+        if conn is None:
+            return jsonify({"status": "error", "error": "DATABASE_URL not set"}), 500
+        with conn.cursor() as cur:
+            cur.execute("select 1")
+            cur.fetchone()
+    return jsonify({"status": "ok"})
 
 
 if __name__ == "__main__":
