@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Picks</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: rgba(255, 255, 255, .06);
+      --stroke: rgba(255, 255, 255, .12);
+      --text: rgba(255, 255, 255, .92);
+      --muted: rgba(255, 255, 255, .65);
+      --shadow: 0 18px 60px rgba(0, 0, 0, .45);
+      --r: 18px;
+      --ok: #2fe28f;
+      --warn: #f6c356;
+      --bad: #ff5b6e;
+      --accent: #7aa7ff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f5f7fb;
+        --card: rgba(20, 30, 50, .04);
+        --stroke: rgba(20, 30, 50, .12);
+        --text: rgba(10, 12, 20, .92);
+        --muted: rgba(10, 12, 20, .62);
+        --shadow: 0 18px 60px rgba(10, 12, 20, .12);
+      }
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background: radial-gradient(1200px 600px at 15% 0%, rgba(122, 167, 255, .22), transparent 60%),
+        radial-gradient(900px 500px at 85% 10%, rgba(47, 226, 143, .18), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 1050px;
+      margin: 44px auto;
+      padding: 0 16px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 34px;
+      letter-spacing: -0.03em;
+    }
+
+    .sub {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .card {
+      margin-top: 18px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .04));
+      border: 1px solid var(--stroke);
+      border-radius: var(--r);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .top {
+      padding: 16px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: end;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--stroke);
+      backdrop-filter: blur(10px);
+    }
+
+    .left {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: end;
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    input[type="date"],
+    select {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--stroke);
+      background: rgba(255, 255, 255, .05);
+      color: var(--text);
+      outline: none;
+      min-width: 160px;
+    }
+
+    .btns {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 1px solid var(--stroke);
+      background: rgba(255, 255, 255, .06);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform .06s ease, background .2s ease, border-color .2s ease;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, .10);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    .primary {
+      background: linear-gradient(180deg, rgba(122, 167, 255, .35), rgba(122, 167, 255, .18));
+      border-color: rgba(122, 167, 255, .45);
+    }
+
+    .primary:hover {
+      background: linear-gradient(180deg, rgba(122, 167, 255, .45), rgba(122, 167, 255, .22));
+    }
+
+    .chips {
+      padding: 12px 16px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--stroke);
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--stroke);
+      background: rgba(255, 255, 255, .05);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .chip strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .mono {
+      font-family: var(--mono);
+      color: var(--text);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--warn);
+      box-shadow: 0 0 0 3px rgba(246, 195, 86, .18);
+    }
+
+    .dot.ok {
+      background: var(--ok);
+      box-shadow: 0 0 0 3px rgba(47, 226, 143, .18);
+    }
+
+    .dot.warn {
+      background: var(--warn);
+      box-shadow: 0 0 0 3px rgba(246, 195, 86, .18);
+    }
+
+    .dot.bad {
+      background: var(--bad);
+      box-shadow: 0 0 0 3px rgba(255, 91, 110, .18);
+    }
+
+    .content {
+      padding: 14px 16px 18px;
+    }
+
+    .raw {
+      margin: 0;
+      border: 1px solid var(--stroke);
+      border-radius: 14px;
+      padding: 12px;
+      background: rgba(0, 0, 0, .18);
+      overflow: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: rgba(255, 255, 255, .86);
+    }
+
+    @media (prefers-color-scheme: light) {
+      .raw {
+        background: rgba(10, 12, 20, .04);
+        color: rgba(10, 12, 20, .86);
+      }
+    }
+
+    .tableWrap {
+      margin-top: 12px;
+      overflow: auto;
+      border: 1px solid var(--stroke);
+      border-radius: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 780px;
+    }
+
+    th,
+    td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--stroke);
+    }
+
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--muted);
+      background: rgba(255, 255, 255, .04);
+      position: sticky;
+      top: 0;
+      backdrop-filter: blur(8px);
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, .04);
+    }
+
+    td {
+      color: rgba(255, 255, 255, .90);
+    }
+
+    @media (prefers-color-scheme: light) {
+      td {
+        color: rgba(10, 12, 20, .90);
+      }
+    }
+
+    .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-family: var(--mono);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--stroke);
+      background: rgba(255, 255, 255, .05);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--stroke);
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .link {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .link:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Picks</h1>
+        <div class="sub">Selecciona liga + fecha → generar → estatus → consultar → copiar a Excel</div>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="top">
+        <div class="left">
+          <label>
+            Liga
+            <select id="league">
+              <option value="epl">EPL</option>
+              <option value="laliga">LaLiga</option>
+              <option value="ligamx">Liga MX</option>
+              <option value="seriea">Serie A</option>
+            </select>
+          </label>
+
+          <label>
+            Fecha
+            <input id="date" type="date" />
+          </label>
+
+          <div class="btns">
+            <button class="primary" id="btnGenerate">Generar picks</button>
+            <button id="btnStatus" disabled>Estatus de picks</button>
+            <button id="btnFetch">Consulta de picks</button>
+
+            <button id="btnCopyTsv" disabled>Copiar para Excel</button>
+            <button id="btnCopyTsvHdr" disabled>Copiar (con headers)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="chips">
+        <span class="chip">API: <span class="mono" id="apiBase"></span></span>
+        <span class="chip">liga: <strong class="mono" id="leaguePath">epl</strong></span>
+        <span class="chip">day: <strong class="mono" id="dayDDMM">--</strong></span>
+        <span class="chip">job_id: <strong class="mono" id="jobId">--</strong></span>
+        <span class="chip"><span class="dot warn" id="dot"></span> status: <strong class="mono"
+            id="jobStatus">idle</strong></span>
+      </div>
+
+      <div class="content">
+        <pre class="raw" id="raw">(sin respuesta)</pre>
+
+        <div class="tableWrap hidden" id="tableWrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Match</th>
+                <th>Market</th>
+                <th>Pick</th>
+                <th class="num">Line</th>
+                <th class="num">p̂</th>
+                <th class="num">EV</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="footer">
+        <span>
+          Rutas:
+          <span class="mono" id="routesPreview"></span>
+        </span>
+        <span>
+          API:
+          <a class="link" id="apiLink" target="_blank" rel="noreferrer">abrir</a>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.location.origin || "https://proyectos-n5k7.onrender.com";
+
+    const el = (id) => document.getElementById(id);
+
+    const apiBaseEl = el("apiBase");
+    const apiLink = el("apiLink");
+
+    const leagueEl = el("league");
+    const leaguePathEl = el("leaguePath");
+    const routesPreviewEl = el("routesPreview");
+
+    const dateEl = el("date");
+    const dayEl = el("dayDDMM");
+
+    const btnGenerate = el("btnGenerate");
+    const btnStatus = el("btnStatus");
+    const btnFetch = el("btnFetch");
+
+    const btnCopyTsv = el("btnCopyTsv");
+    const btnCopyTsvHdr = el("btnCopyTsvHdr");
+
+    const jobIdEl = el("jobId");
+    const jobStatusEl = el("jobStatus");
+    const dotEl = el("dot");
+
+    const rawEl = el("raw");
+    const tbody = el("tbody");
+    const tableWrap = el("tableWrap");
+
+    apiBaseEl.textContent = API_BASE;
+    apiLink.href = API_BASE;
+
+    let lastResult = null; // aquí guardamos SOLO el resultado que trae items
+
+    function setDot(level) {
+      dotEl.classList.remove("ok", "warn", "bad");
+      dotEl.classList.add(level);
+    }
+    function setStatus(text, level = "warn") {
+      jobStatusEl.textContent = text;
+      setDot(level);
+    }
+
+    function toDDMM(yyyy_mm_dd) {
+      if (!yyyy_mm_dd || !yyyy_mm_dd.includes("-")) return "";
+      const [y, m, d] = yyyy_mm_dd.split("-");
+      return `${d}-${m}`;
+    }
+
+    function updateDayLabel() {
+      const dayDDMM = toDDMM(dateEl.value);
+      dayEl.textContent = dayDDMM;
+      return dayDDMM;
+    }
+
+    function getLeaguePath() {
+      return leagueEl.value.trim();
+    }
+
+    function disableCopy() {
+      btnCopyTsv.disabled = true;
+      btnCopyTsvHdr.disabled = true;
+      lastResult = null;
+    }
+
+    function updateLeagueUI() {
+      const p = getLeaguePath();
+      leaguePathEl.textContent = p;
+
+      routesPreviewEl.textContent =
+        `/${p}/picks?day=DD-MM · /${p}/status/<job_id> · /${p}/picks/result?day=DD-MM`;
+
+      // al cambiar liga, invalidamos job previo
+      jobIdEl.textContent = "--";
+      btnStatus.disabled = true;
+      setStatus("idle", "warn");
+      tableWrap.classList.add("hidden");
+      rawEl.textContent = "(sin respuesta)";
+      disableCopy();
+    }
+
+    leagueEl.addEventListener("change", updateLeagueUI);
+
+    dateEl.addEventListener("change", () => {
+      updateDayLabel();
+      jobIdEl.textContent = "--";
+      btnStatus.disabled = true;
+      setStatus("idle", "warn");
+      rawEl.textContent = "(sin respuesta)";
+      tableWrap.classList.add("hidden");
+      disableCopy();
+    });
+
+    async function safeJson(res) {
+      const text = await res.text();
+      try { return JSON.parse(text); }
+      catch { return { raw: text, parse_error: true }; }
+    }
+
+    function showRaw(obj) {
+      rawEl.textContent = JSON.stringify(obj, null, 2);
+    }
+
+    function renderTable(items) {
+      tbody.innerHTML = "";
+      for (const it of items) {
+        const tr = document.createElement("tr");
+
+        const tdMatch = document.createElement("td");
+        tdMatch.textContent = it.match ?? "";
+        tr.appendChild(tdMatch);
+
+        const tdMarket = document.createElement("td");
+        tdMarket.innerHTML = `<span class="badge">${(it.pick_market ?? "").toUpperCase()}</span>`;
+        tr.appendChild(tdMarket);
+
+        const tdPick = document.createElement("td");
+        tdPick.innerHTML = `<span class="badge">${(it.pick ?? "").toUpperCase()}</span>`;
+        tr.appendChild(tdPick);
+
+        const tdLine = document.createElement("td");
+        tdLine.className = "num";
+        tdLine.textContent = it.line ?? "";
+        tr.appendChild(tdLine);
+
+        const tdPhat = document.createElement("td");
+        tdPhat.className = "num";
+        tdPhat.textContent = Number.isFinite(Number(it.p_hat)) ? Number(it.p_hat).toFixed(4) : "";
+        tr.appendChild(tdPhat);
+
+        const tdEv = document.createElement("td");
+        tdEv.className = "num";
+        tdEv.textContent = Number.isFinite(Number(it.ev)) ? Number(it.ev).toFixed(4) : "";
+        tr.appendChild(tdEv);
+
+        tbody.appendChild(tr);
+      }
+      tableWrap.classList.remove("hidden");
+    }
+
+    // Copiar TSV
+    function toTSV(items, withHeaders = false) {
+      const headers = ["day", "league", "match", "pick_market", "pick", "line", "p_hat", "ev"];
+      const league = getLeaguePath();
+      const dayISO = lastResult?.day ?? "";
+
+      const rows = items.map(it => ([
+        dayISO,
+        league,
+        it.match ?? "",
+        it.pick_market ?? "",
+        it.pick ?? "",
+        it.line ?? "",
+        it.p_hat ?? "",
+        it.ev ?? ""
+      ].map(v => String(v).replace(/\t/g, " ").replace(/\r?\n/g, " ")).join("\t")));
+
+      return (withHeaders ? headers.join("\t") + "\n" : "") + rows.join("\n");
+    }
+
+    async function copyText(text) {
+      await navigator.clipboard.writeText(text);
+    }
+
+    btnCopyTsv.addEventListener("click", async () => {
+      if (!lastResult?.items?.length) return;
+      await copyText(toTSV(lastResult.items, false));
+      alert("✅ Copiado. Pega en Excel/Sheets (Ctrl+V) y se separa en columnas.");
+    });
+
+    btnCopyTsvHdr.addEventListener("click", async () => {
+      if (!lastResult?.items?.length) return;
+      await copyText(toTSV(lastResult.items, true));
+      alert("✅ Copiado (con headers).");
+    });
+
+    // init defaults
+    (function init() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      dateEl.value = `${yyyy}-${mm}-${dd}`;
+      updateDayLabel();
+      updateLeagueUI();
+    })();
+
+    // 1) Generar picks (NO habilita copiar porque no trae items)
+    btnGenerate.addEventListener("click", async () => {
+      const dayDDMM = updateDayLabel();
+      const league = getLeaguePath();
+      tableWrap.classList.add("hidden");
+      disableCopy();
+
+      try {
+        setStatus("calling /picks…", "warn");
+        const url = `${API_BASE}/${league}/picks?day=${encodeURIComponent(dayDDMM)}`;
+        const res = await fetch(url);
+        const data = await safeJson(res);
+        showRaw(data);
+
+        if (!res.ok) { setStatus(`HTTP ${res.status}`, "bad"); return; }
+
+        const jobId = data.job_id;
+        jobIdEl.textContent = jobId ?? "--";
+
+        const st = data.status ?? "queued";
+        setStatus(st, st === "ok" ? "ok" : "warn");
+
+        btnStatus.disabled = !jobId;
+      } catch (err) {
+        setStatus("fetch error", "bad");
+        rawEl.textContent = String(err);
+      }
+    });
+
+    // 2) Estatus
+    btnStatus.addEventListener("click", async () => {
+      const league = getLeaguePath();
+      const jobId = jobIdEl.textContent;
+      if (!jobId || jobId === "--") return;
+
+      try {
+        setStatus("calling /status…", "warn");
+        const url = `${API_BASE}/${league}/status/${encodeURIComponent(jobId)}`;
+        const res = await fetch(url);
+        const data = await safeJson(res);
+        showRaw(data);
+
+        if (!res.ok) { setStatus(`HTTP ${res.status}`, "bad"); return; }
+
+        const st = data.status ?? "unknown";
+        setStatus(st, st === "ok" ? "ok" : "warn");
+      } catch (err) {
+        setStatus("fetch error", "bad");
+        rawEl.textContent = String(err);
+      }
+    });
+
+    // 3) Consulta de picks (AQUÍ sí habilita copiar porque trae items)
+    btnFetch.addEventListener("click", async () => {
+      const dayDDMM = updateDayLabel();
+      const league = getLeaguePath();
+
+      try {
+        setStatus("calling /picks/result…", "warn");
+        const url = `${API_BASE}/${league}/picks/result?day=${encodeURIComponent(dayDDMM)}`;
+        const res = await fetch(url);
+        const data = await safeJson(res);
+        showRaw(data);
+
+        // ✅ aquí sí hay items, aquí sí se habilita copiar
+        lastResult = data;
+        btnCopyTsv.disabled = !(data?.items?.length);
+        btnCopyTsvHdr.disabled = !(data?.items?.length);
+
+        if (!res.ok) {
+          setStatus(`HTTP ${res.status}`, "bad");
+          tableWrap.classList.add("hidden");
+          disableCopy();
+          return;
+        }
+
+        const st = data.status ?? "ok";
+        setStatus(st, st === "ok" ? "ok" : "warn");
+
+        if (Array.isArray(data.items)) renderTable(data.items);
+        else tableWrap.classList.add("hidden");
+      } catch (err) {
+        setStatus("fetch error", "bad");
+        rawEl.textContent = String(err);
+        tableWrap.classList.add("hidden");
+        disableCopy();
+      }
+    });
+  </script>
+</body>
+
+</html>

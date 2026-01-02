@@ -10,6 +10,7 @@ LEAGUE_DEFAULTS = {
     "epl": {"competition_code": "PL", "odds_sport": "soccer_epl"},
     "laliga": {"competition_code": "PD", "odds_sport": "soccer_spain_la_liga"},
     "ligamx": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
+    "seriea": {"competition_code": "SA", "odds_sport": "soccer_italy_serie_a"},
 }
 
 

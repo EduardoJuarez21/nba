@@ -21,6 +21,7 @@ LEAGUE_DEFAULTS = {
     "epl": {"competition_code": "PL", "odds_sport": "soccer_epl"},
     "laliga": {"competition_code": "PD", "odds_sport": "soccer_spain_la_liga"},
     "ligamx": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
+    "seriea": {"competition_code": "SA", "odds_sport": "soccer_italy_serie_a"},
 }
 
 
@@ -46,7 +47,9 @@ def _run_job(job_id: str, day_value: str | None, league: str) -> None:
         if day:
             tsv_path = _picks_path(league, day)
             if os.path.exists(tsv_path):
-                _db_put_picks(league, day, open(tsv_path, "r", encoding="utf-8").read())
+                tsv_text = open(tsv_path, "r", encoding="utf-8").read()
+                _db_put_picks(league, day, tsv_text)
+                _db_put_picks_rows(league, day, tsv_text)
     except Exception as exc:
         with _lock:
             _jobs[job_id] = {"status": "error", "error": str(exc), "day": day_value or os.getenv("DAY"), "league": league}
@@ -139,6 +142,84 @@ def _db_put_picks(league: str, day: str, tsv_text: str) -> None:
             conn.commit()
 
 
+def _parse_picks_rows(tsv_text: str):
+    lines = [ln.rstrip("\n") for ln in tsv_text.splitlines() if ln.strip()]
+    if not lines:
+        return []
+    headers = lines[0].split("\t")
+    rows = []
+    for line in lines[1:]:
+        parts = line.split("\t")
+        row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
+        match = row.get("match", "")
+        if " vs " in match:
+            home, away = match.split(" vs ", 1)
+        else:
+            home, away = match, ""
+
+        def to_float(val: str):
+            return float(val) if val else None
+
+        line_val = row.get("line") or ""
+        rows.append(
+            {
+                "kickoff_utc": row.get("kickoff_utc") or None,
+                "home": home,
+                "away": away,
+                "market": row.get("pick_market") or None,
+                "pick": row.get("pick") or None,
+                "line": float(line_val) if line_val else None,
+                "odds": to_float(row.get("odds", "")),
+                "p_hat": to_float(row.get("p_hat", "")),
+                "ev": to_float(row.get("ev", "")),
+            }
+        )
+    return rows
+
+
+def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> None:
+    rows = _parse_picks_rows(tsv_text)
+    if not rows:
+        return
+    with _db_conn() as conn:
+        if conn is None:
+            return
+        with conn.cursor() as cur:
+            values = [
+                (
+                    league,
+                    day,
+                    r["kickoff_utc"],
+                    r["home"],
+                    r["away"],
+                    r["market"],
+                    r["pick"],
+                    r["line"],
+                    r["odds"],
+                    r["p_hat"],
+                    r["ev"],
+                )
+                for r in rows
+            ]
+            cur.executemany(
+                """
+                insert into picks_rows
+                (league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                on conflict (league, day, kickoff_utc, market, pick, line)
+                do update set
+                  home = excluded.home,
+                  away = excluded.away,
+                  odds = excluded.odds,
+                  p_hat = excluded.p_hat,
+                  ev = excluded.ev,
+                  created_at = now()
+                """,
+                values,
+            )
+            conn.commit()
+
+
 def _parse_tsv(tsv_text: str):
     lines = [ln.rstrip("\n") for ln in tsv_text.splitlines() if ln.strip()]
     if not lines:
@@ -207,6 +288,12 @@ def run_ligamx_picks():
     return _queue_job("ligamx", payload)
 
 
+@app.get("/seriea/picks")
+def run_seriea_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return _queue_job("seriea", payload)
+
+
 @app.get("/status/<job_id>")
 def get_status(job_id: str):
     with _lock:
@@ -228,6 +315,11 @@ def get_status_laliga(job_id: str):
 
 @app.get("/ligamx/status/<job_id>")
 def get_status_ligamx(job_id: str):
+    return get_status(job_id)
+
+
+@app.get("/seriea/status/<job_id>")
+def get_status_seriea(job_id: str):
     return get_status(job_id)
 
 
@@ -306,6 +398,23 @@ def get_ligamx_picks_for_day():
     data = resp.get_json()
     data["day"] = day
     data["league"] = "ligamx"
+    return jsonify(data)
+
+
+@app.get("/seriea/picks/result")
+def get_seriea_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    path = _picks_path("seriea", day)
+    resp, code = _read_picks(path, league="seriea", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "seriea"
     return jsonify(data)
 
 
@@ -392,6 +501,20 @@ def db_picks_cache_test():
             "tsv_text": row[0] if row else None,
         }
     )
+
+
+@app.post("/db/picks_rows/backfill")
+def db_picks_rows_backfill():
+    league = request.args.get("league", "epl").lower()
+    day = _normalize_day(request.args.get("day")) or os.getenv("DAY")
+    if not day:
+        return jsonify({"status": "error", "error": "Falta day"}), 400
+    tsv_path = _picks_path(league, day)
+    if not os.path.exists(tsv_path):
+        return jsonify({"status": "not_found", "path": tsv_path}), 404
+    tsv_text = open(tsv_path, "r", encoding="utf-8").read()
+    _db_put_picks_rows(league, day, tsv_text)
+    return jsonify({"status": "ok", "league": league, "day": day})
 
 
 if __name__ == "__main__":
