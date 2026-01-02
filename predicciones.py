@@ -12,12 +12,23 @@ load_dotenv()
 # =========================
 # Paths
 # =========================
-CONTEXT_PATH = os.getenv("CONTEXT_PATH", "./out/epl_ready_context_strong.json")
-ENRICHED_PATH = os.getenv("ENRICHED_PATH", "./out/epl_enriched.json")
-ODDS_PATH = os.getenv("ODDS_PATH", "./out/epl_oddsapi_best.json")
+LEAGUE = os.getenv("LEAGUE", "epl")
+DAY = os.getenv("DAY", "")
 
-OUT_PATH = os.getenv("OUT_PATH_PRED", os.getenv("OUT_PATH", "./out/epl_predictions_with_odds.json"))
-OUT_TSV = os.getenv("OUT_TSV", "./out/epl_picks.tsv")
+def _versioned_path(subdir: str, name: str) -> str:
+    if DAY:
+        return f"./fuente/{LEAGUE}/{subdir}/{name}_{DAY}.json"
+    return f"./fuente/{LEAGUE}/{subdir}/{name}.json"
+
+CONTEXT_PATH = os.getenv("CONTEXT_PATH", _versioned_path("features", "ready_context_strong"))
+ENRICHED_PATH = os.getenv("ENRICHED_PATH", _versioned_path("enriched", "enriched"))
+ODDS_PATH = os.getenv("ODDS_PATH", _versioned_path("odds", "odds_ml_ou_bulk"))
+
+OUT_PATH = os.getenv("OUT_PATH_PRED", os.getenv("OUT_PATH", _versioned_path("predictions", "predictions_with_odds")))
+OUT_TSV = os.getenv(
+    "OUT_TSV",
+    f"./out/{LEAGUE}/picks_{DAY}.tsv" if DAY else f"./out/{LEAGUE}/picks.tsv",
+)
 
 # =========================
 # Config (modelo + betting rules)

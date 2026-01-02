@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import time
+from datetime import date
 
 import requests
 from dotenv import load_dotenv
@@ -9,7 +10,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 TOKEN = os.getenv("FOOTBALL_DATA_TOKEN")
-DAY = os.getenv("DAY", "2026-01-01")
+DAY = os.getenv("DAY", date.today().isoformat())
+LEAGUE = os.getenv("LEAGUE", "epl")
 
 if not TOKEN:
     raise SystemExit("Falta FOOTBALL_DATA_TOKEN en .env")
@@ -17,8 +19,11 @@ if not TOKEN:
 BASE = "https://api.football-data.org/v4"
 HEADERS = {"X-Auth-Token": TOKEN}
 
-FIXTURES_PATH = os.getenv("FIXTURES_PATH", "./out/epl_fixtures.json")
-OUT_PATH = os.getenv("OUT_PATH_ENRICHED", os.getenv("OUT_PATH", "./out/epl_enriched.json"))
+default_fixtures = f"./fuente/{LEAGUE}/fixtures/fixtures_{DAY}.json"
+FIXTURES_PATH = os.getenv("FIXTURES_PATH", default_fixtures)
+
+default_out = f"./fuente/{LEAGUE}/enriched/enriched_{DAY}.json"
+OUT_PATH = os.getenv("OUT_PATH_ENRICHED", os.getenv("OUT_PATH", default_out))
 CACHE_DIR = os.getenv("CACHE_DIR", "./cache_fd")
 
 SLEEP_SECONDS = float(os.getenv("SLEEP_SECONDS", "6.2"))

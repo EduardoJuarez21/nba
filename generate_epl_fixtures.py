@@ -9,6 +9,8 @@ TOKEN = os.getenv("FOOTBALL_DATA_TOKEN")
 ASOF = os.getenv("ASOF", "2026-01-01")  # fecha "corte" para forma
 LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "90"))
 N = int(os.getenv("FORM_N", "5"))
+LEAGUE = os.getenv("LEAGUE", "epl")
+COMP_CODE = os.getenv("COMPETITION_CODE", "PL")
 
 if not TOKEN:
     raise SystemExit("Falta FOOTBALL_DATA_TOKEN en .env")
@@ -21,7 +23,7 @@ date_from = (asof_dt - timedelta(days=LOOKBACK_DAYS)).date().isoformat()
 date_to = asof_dt.date().isoformat()
 
 r = requests.get(
-    f"{BASE}/competitions/PL/matches",
+    f"{BASE}/competitions/{COMP_CODE}/matches",
     headers=HEADERS,
     params={"dateFrom": date_from, "dateTo": date_to, "status": "FINISHED"},
     timeout=25
@@ -61,8 +63,9 @@ for team, dq in games.items():
     ga = sum(g["ga"] for g in dq)
     form[team] = {"n": len(dq), "w": w, "d": d, "l": l, "gf": gf, "ga": ga, "seq": [g["res"] for g in dq]}
 
-os.makedirs("./out", exist_ok=True)
-with open("./out/epl_team_form.json", "w", encoding="utf-8") as f:
+out_path = os.getenv("OUT_PATH_FORM", f"./fuente/{LEAGUE}/form/team_form_{ASOF}.json")
+os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+with open(out_path, "w", encoding="utf-8") as f:
     json.dump(form, f, ensure_ascii=False, indent=2)
 
-print(f"OK form: {len(form)} equipos -> ./out/epl_team_form.json")
+print(f"OK form: {len(form)} equipos -> {out_path}")

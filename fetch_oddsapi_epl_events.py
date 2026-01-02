@@ -22,7 +22,8 @@ if not API_KEY:
     raise SystemExit("Falta ODDS_API_KEY en .env")
 
 BASE = "https://api.the-odds-api.com/v4"
-SPORT = os.getenv("ODDS_SPORT", "soccer_epl")  # EPL
+LEAGUE = os.getenv("LEAGUE", "epl")
+SPORT = os.getenv("ODDS_SPORT", "soccer_epl")
 REGIONS = os.getenv("ODDS_REGIONS", "eu")
 ODDS_FORMAT = os.getenv("ODDS_FORMAT", "decimal")
 
@@ -34,7 +35,8 @@ DAY = os.getenv("DAY", "").strip()  # ejemplo: 2026-01-01
 if not DAY:
     raise SystemExit("Falta DAY en .env (YYYY-MM-DD). Ej: DAY=2026-01-01")
 
-OUT_PATH = Path(os.getenv("OUT_PATH_ODDS", os.getenv("OUT_PATH", "./out/epl_odds_ml_ou_bulk.json")))
+default_out = f"./fuente/{LEAGUE}/odds/odds_ml_ou_bulk_{DAY}.json"
+OUT_PATH = Path(os.getenv("OUT_PATH_ODDS", os.getenv("OUT_PATH", default_out)))
 OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 # Cache
