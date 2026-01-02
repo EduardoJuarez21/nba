@@ -349,6 +349,81 @@
     .link:hover {
       text-decoration: underline;
     }
+
+    @media (max-width: 720px) {
+      body {
+        overflow-x: hidden;
+      }
+
+      .wrap {
+        margin: 24px auto;
+      }
+
+      h1 {
+        font-size: 26px;
+      }
+
+      .top {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .left {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      label {
+        width: 100%;
+      }
+
+      input[type="date"],
+      select {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .btns {
+        width: 100%;
+        gap: 8px;
+      }
+
+      button {
+        width: 100%;
+      }
+
+      .chips {
+        gap: 6px;
+      }
+
+      .chip {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .tableWrap {
+        border-radius: 10px;
+      }
+
+      table {
+        min-width: 640px;
+      }
+
+      th,
+      td {
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+
+      .toast {
+        right: 12px;
+        left: 12px;
+        bottom: 12px;
+        text-align: center;
+      }
+    }
   </style>
 </head>
 
@@ -384,8 +459,8 @@
             <button id="btnStatus" disabled>Estatus de picks</button>
             <button id="btnFetch">Consulta de picks</button>
 
-            <button id="btnCopyTsv" disabled>Copiar para Excel</button>
-            <button id="btnCopyTsvHdr" disabled>Copiar (con headers)</button>
+            <button id="btnCopyTsv" class="hidden" disabled>Copiar para Excel</button>
+            <button id="btnCopyTsvHdr" class="hidden" disabled>Copiar (con headers)</button>
           </div>
         </div>
       </div>
