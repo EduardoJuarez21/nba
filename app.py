@@ -140,17 +140,17 @@ def _db_put_picks(league: str, day: str, tsv_text: str) -> None:
 
 
 def _parse_tsv(tsv_text: str):
-    lines = [ln.rstrip(\"\\n\") for ln in tsv_text.splitlines() if ln.strip()]
+    lines = [ln.rstrip("\n") for ln in tsv_text.splitlines() if ln.strip()]
     if not lines:
-        return jsonify({\"status\": \"empty\", \"items\": []}), 200
-    headers = lines[0].split(\"\\t\")
+        return jsonify({"status": "empty", "items": []}), 200
+    headers = lines[0].split("\t")
     items = []
-    keep = {\"match\", \"pick_market\", \"pick\", \"line\", \"p_hat\", \"ev\"}
+    keep = {"match", "pick_market", "pick", "line", "p_hat", "ev"}
     for line in lines[1:]:
-        parts = line.split(\"\\t\")
-        row = {headers[i]: parts[i] if i < len(parts) else \"\" for i in range(len(headers))}
-        items.append({k: row.get(k, \"\") for k in keep})
-    return jsonify({\"status\": \"ok\", \"items\": items}), 200
+        parts = line.split("\t")
+        row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
+        items.append({k: row.get(k, "") for k in keep})
+    return jsonify({"status": "ok", "items": items}), 200
 
 
 def _read_picks(path: str, league: str | None = None, day: str | None = None):
@@ -159,8 +159,8 @@ def _read_picks(path: str, league: str | None = None, day: str | None = None):
             tsv_text = _db_get_picks(league, day)
             if tsv_text:
                 return _parse_tsv(tsv_text)
-        return jsonify({\"status\": \"not_found\", \"path\": path}), 404
-    with open(path, \"r\", encoding=\"utf-8\") as f:
+        return jsonify({"status": "not_found", "path": path}), 404
+    with open(path, "r", encoding="utf-8") as f:
         return _parse_tsv(f.read())
 
 
