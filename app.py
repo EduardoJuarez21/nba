@@ -54,7 +54,17 @@ def get_picks():
     if not os.path.exists(path):
         return jsonify({"status": "not_found", "path": path}), 404
     with open(path, "r", encoding="utf-8") as f:
-        return f.read()
+        lines = [ln.rstrip("\n") for ln in f.readlines() if ln.strip()]
+    if not lines:
+        return jsonify({"status": "empty", "path": path, "items": []})
+    headers = lines[0].split("\t")
+    items = []
+    keep = {"match", "pick", "p_hat", "ev"}
+    for line in lines[1:]:
+        parts = line.split("\t")
+        row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
+        items.append({k: row.get(k, "") for k in keep})
+    return jsonify({"status": "ok", "items": items})
 
 
 @app.get("/predictions")
