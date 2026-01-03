@@ -85,8 +85,12 @@ def _apply_league_env(league: str) -> None:
     league = league.lower().strip()
     defaults = LEAGUE_DEFAULTS.get(league, {})
     env_prefix = league.upper()
-    comp = os.getenv(f"{env_prefix}_COMPETITION_CODE", defaults.get("competition_code", "PL"))
-    odds = os.getenv(f"{env_prefix}_ODDS_SPORT", defaults.get("odds_sport", "soccer_epl"))
+    comp = os.getenv(f"{env_prefix}_COMPETITION_CODE", defaults.get("competition_code"))
+    odds = os.getenv(f"{env_prefix}_ODDS_SPORT", defaults.get("odds_sport"))
+    if not comp:
+        raise ValueError(f"Missing competition code for league '{league}'. Set {env_prefix}_COMPETITION_CODE.")
+    if not odds:
+        raise ValueError(f"Missing odds sport key for league '{league}'. Set {env_prefix}_ODDS_SPORT.")
     os.environ["LEAGUE"] = league
     os.environ["COMPETITION_CODE"] = comp
     os.environ["ODDS_SPORT"] = odds

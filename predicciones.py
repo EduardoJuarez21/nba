@@ -57,16 +57,23 @@ MATCH_TIME_TOL_MIN = int(os.getenv("MATCH_TIME_TOL_MIN", "180"))  # 3h toleranci
 # Team normalize (igual estilo que tu fetch)
 # =========================
 STOPWORDS = {"fc", "afc", "cf", "sc", "ac", "the"}
-ALIASES = {
-    "manchester city": "man city",
-    "manchester utd": "man united",
-    "manchester united": "man united",
-    "tottenham hotspur": "tottenham",
-    "spurs": "tottenham",
-    "wolverhampton wanderers": "wolves",
-    "brighton and hove albion": "brighton",
-    "nottingham forest": "nottingham forest",
+ALIASES_BY_LEAGUE = {
+    "epl": {
+        "manchester city": "man city",
+        "manchester utd": "man united",
+        "manchester united": "man united",
+        "tottenham hotspur": "tottenham",
+        "spurs": "tottenham",
+        "wolverhampton wanderers": "wolves",
+        "brighton and hove albion": "brighton",
+        "nottingham forest": "nottingham forest",
+    },
+    "laliga": {},
+    "seriea": {},
+    "ligamx": {},
 }
+
+ALIASES = ALIASES_BY_LEAGUE.get(LEAGUE, {})
 
 def norm_team(name: str) -> str:
     s = (name or "").lower().strip()

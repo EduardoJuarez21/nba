@@ -22,8 +22,12 @@ if not API_KEY:
     raise SystemExit("Falta ODDS_API_KEY en .env")
 
 BASE = "https://api.the-odds-api.com/v4"
-LEAGUE = os.getenv("LEAGUE", "epl")
-SPORT = os.getenv("ODDS_SPORT", "soccer_epl")
+LEAGUE = os.getenv("LEAGUE")
+if not LEAGUE:
+    raise SystemExit("Falta LEAGUE en .env")
+SPORT = os.getenv("ODDS_SPORT")
+if not SPORT:
+    raise SystemExit("Falta ODDS_SPORT en .env")
 REGIONS = os.getenv("ODDS_REGIONS", "eu")
 ODDS_FORMAT = os.getenv("ODDS_FORMAT", "decimal")
 
@@ -51,16 +55,23 @@ FORCE_REFRESH = os.getenv("FORCE_REFRESH", "false").lower() == "true"
 # =========================
 STOPWORDS = {"fc", "afc", "cf", "sc", "ac", "the"}
 
-ALIASES = {
-    "manchester city": "man city",
-    "manchester utd": "man united",
-    "manchester united": "man united",
-    "tottenham hotspur": "tottenham",
-    "spurs": "tottenham",
-    "wolverhampton wanderers": "wolves",
-    "brighton and hove albion": "brighton",
-    "nottingham forest": "nottingham forest",
+ALIASES_BY_LEAGUE = {
+    "epl": {
+        "manchester city": "man city",
+        "manchester utd": "man united",
+        "manchester united": "man united",
+        "tottenham hotspur": "tottenham",
+        "spurs": "tottenham",
+        "wolverhampton wanderers": "wolves",
+        "brighton and hove albion": "brighton",
+        "nottingham forest": "nottingham forest",
+    },
+    "laliga": {},
+    "seriea": {},
+    "ligamx": {},   
 }
+
+ALIASES = ALIASES_BY_LEAGUE.get(LEAGUE, {})
 
 def norm_team(name: str) -> str:
     s = (name or "").lower().strip()
