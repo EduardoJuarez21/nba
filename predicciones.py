@@ -307,7 +307,20 @@ def main() -> None:
         os.makedirs(os.path.dirname(OUT_TSV) or ".", exist_ok=True)
         Path(OUT_PATH).write_text(json.dumps([], ensure_ascii=False, indent=2), encoding="utf-8")
         tsv_lines: List[str] = []
-        tsv_lines.append("\t".join(["kickoff_utc", "match", "pick_market", "pick", "line", "p_hat", "odds", "book", "ev", "decision"]))
+        tsv_lines.append("\t".join([
+            "kickoff_utc",
+            "match",
+            "pick_market",
+            "pick",
+            "line",
+            "p_hat",
+            "odds",
+            "book",
+            "ev",
+            "lambda_home",
+            "lambda_away",
+            "decision",
+        ]))
         Path(OUT_TSV).write_text("\n".join(tsv_lines), encoding="utf-8")
         print(f"OK -> {OUT_PATH} (items=0)")
         print(f"OK -> {OUT_TSV}")
@@ -326,7 +339,20 @@ def main() -> None:
 
     out: List[Dict[str, Any]] = []
     tsv_lines: List[str] = []
-    tsv_lines.append("\t".join(["kickoff_utc", "match", "pick_market", "pick", "line", "p_hat", "odds", "book", "ev", "decision"]))
+    tsv_lines.append("\t".join([
+        "kickoff_utc",
+        "match",
+        "pick_market",
+        "pick",
+        "line",
+        "p_hat",
+        "odds",
+        "book",
+        "ev",
+        "lambda_home",
+        "lambda_away",
+        "decision",
+    ]))
 
     for m in ctx_data:
         match = m.get("match") or m
@@ -536,6 +562,8 @@ def main() -> None:
                 "" if best_pick.get("odds") is None else f'{best_pick["odds"]:.3f}',
                 "" if best_pick.get("book") is None else str(best_pick["book"]),
                 "" if best_pick.get("ev") is None else f'{best_pick["ev"]:.4f}',
+                f"{lam_home:.4f}",
+                f"{lam_away:.4f}",
                 decision,
             ]))
         out.append({
