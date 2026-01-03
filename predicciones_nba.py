@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from nba_utils import versioned_path
+from services import _db_put_picks, _db_put_picks_rows
 
 LEAGUE = os.getenv("LEAGUE", "nba")
 DAY = os.getenv("DAY", "").strip()
@@ -250,6 +251,11 @@ def main() -> None:
     Path(OUT_TSV).write_text("\n".join(tsv_lines), encoding="utf-8")
     print(f"OK -> {OUT_PATH} (items={len(out)})")
     print(f"OK -> {OUT_TSV}")
+
+    if os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL"):
+        tsv_text = Path(OUT_TSV).read_text(encoding="utf-8")
+        _db_put_picks(LEAGUE, DAY, tsv_text)
+        _db_put_picks_rows(LEAGUE, DAY, tsv_text)
 
 
 if __name__ == "__main__":
