@@ -335,8 +335,8 @@ def main() -> None:
         ctx = m.get("context") or match.get("context") or {}
         league_total = float(ctx.get("league_avg_total_goals", 2.7))
 
-        hh = ctx.get("home_home") or {}
-        aa = ctx.get("away_away") or {}
+        hh = ctx.get("home_home") or ctx.get("home_home_split") or {}
+        aa = ctx.get("away_away") or ctx.get("away_away_split") or {}
 
         # base league GPG
         lh_gpg = float(ctx.get("league_home_gpg", 1.35))
