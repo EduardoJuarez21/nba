@@ -2,6 +2,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple, List
 from pathlib import Path
@@ -68,8 +69,34 @@ ALIASES_BY_LEAGUE = {
         "brighton and hove albion": "brighton",
         "nottingham forest": "nottingham forest",
     },
-    "laliga": {},
-    "seriea": {},
+    "laliga": {
+        "sevilla fc": "sevilla",
+        "levante ud": "levante",
+        "real madrid cf": "real madrid",
+        "real betis balompie": "real betis",
+        "real betis balompié": "real betis",
+        "deportivo alaves": "alaves",
+        "deportivo alavés": "alaves",
+        "real oviedo": "oviedo",
+        "rcd mallorca": "mallorca",
+        "girona fc": "girona",
+        "real sociedad de futbol": "real sociedad",
+        "real sociedad de fútbol": "real sociedad",
+        "club atletico de madrid": "atletico madrid",
+        "club atlético de madrid": "atletico madrid",
+    },
+    "seriea": {
+        "ss lazio": "lazio",
+        "ssc napoli": "napoli",
+        "acf fiorentina": "fiorentina",
+        "us cremonese": "cremonese",
+        "internazionale milano": "inter milan",
+        "fc internazionale milano": "inter milan",
+        "bologna 1909": "bologna",
+        "bologna fc 1909": "bologna",
+        "hellas verona fc": "hellas verona",
+        "torino fc": "torino",
+    },
     "ligamx": {},
 }
 
@@ -78,6 +105,7 @@ ALIASES = ALIASES_BY_LEAGUE.get(LEAGUE, {})
 def norm_team(name: str) -> str:
     s = (name or "").lower().strip()
     s = s.replace("&", "and")
+    s = "".join(ch for ch in unicodedata.normalize("NFKD", s) if not unicodedata.combining(ch))
     s = re.sub(r"[^\w\s]", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
     parts = [p for p in s.split(" ") if p and p not in STOPWORDS]
