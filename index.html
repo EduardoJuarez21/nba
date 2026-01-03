@@ -574,6 +574,7 @@
     function updateDayLabel() {
       const dayDDMM = toDDMM(dateEl.value);
       dayEl.textContent = dayDDMM;
+      btnFetchAll.disabled = !dateEl.value;
       return dayDDMM;
     }
 
@@ -855,9 +856,13 @@
 
     // 4) Todos los picks (sin filtro)
     btnFetchAll.addEventListener("click", async () => {
+      if (!dateEl.value) {
+        showToast("Selecciona una fecha primero", "bad");
+        return;
+      }
       try {
         setStatus("calling /picks/all…", "warn");
-        const url = `${API_BASE}/picks/all`;
+        const url = `${API_BASE}/picks/all?day=${encodeURIComponent(dateEl.value)}`;
         const res = await fetch(url);
         const data = await safeJson(res);
         showRaw(data);

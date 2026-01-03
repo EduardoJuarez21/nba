@@ -314,7 +314,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
     return items
 
 
-def _db_get_all_picks_rows() -> list:
+def _db_get_all_picks_rows(day: str) -> list:
     with _db_conn() as conn:
         if conn is None:
             return []
@@ -323,8 +323,10 @@ def _db_get_all_picks_rows() -> list:
                 """
                 select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result
                 from picks_rows
+                where day = %s
                 order by day desc, kickoff_utc desc, league asc, market asc
-                """
+                """,
+                (day,),
             )
             rows = cur.fetchall()
     items = []
@@ -451,8 +453,13 @@ def get_picks():
 
 @app.get("/picks/all")
 def get_all_picks():
-    items = _db_get_all_picks_rows()
-    return jsonify({"status": "ok" if items else "empty", "items": items}), 200
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return jsonify({"status": "error", "error": "Falta day"}), 400
+    items = _db_get_all_picks_rows(day)
+    return jsonify({"status": "ok" if items else "empty", "day": day, "items": items}), 200
 
 
 @app.get("/picks/result")
