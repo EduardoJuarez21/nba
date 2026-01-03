@@ -23,6 +23,15 @@ def _team_name(team: Dict[str, Any]) -> str:
         return f"{city} {name}".strip()
     return team.get("TEAM_NAME") or team.get("TEAM_ABBREVIATION") or ""
 
+def _kickoff_utc(game_date: str | None) -> str:
+    if not game_date:
+        return ""
+    raw = str(game_date)
+    if "T" in raw:
+        if raw.endswith("Z"):
+            return raw
+        return f"{raw}Z"
+    return f"{raw}T00:00:00Z"
 
 def main() -> None:
     data = scoreboardv2.ScoreboardV2(game_date=DAY).get_dict()
@@ -54,7 +63,7 @@ def main() -> None:
         fixtures.append(
             {
                 "game_id": g.get("GAME_ID"),
-                "utc_kickoff": f"{game_date}T00:00:00Z",
+                "utc_kickoff": _kickoff_utc(game_date),
                 "status": g.get("GAME_STATUS_TEXT") or g.get("GAME_STATUS_ID"),
                 "league": "NBA",
                 "season": g.get("SEASON") or "",
