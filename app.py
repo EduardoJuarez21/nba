@@ -314,6 +314,43 @@ def _db_get_picks_rows(league: str, day: str) -> list:
     return items
 
 
+def _db_get_all_picks_rows() -> list:
+    with _db_conn() as conn:
+        if conn is None:
+            return []
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result
+                from picks_rows
+                order by day desc, kickoff_utc desc, league asc, market asc
+                """
+            )
+            rows = cur.fetchall()
+    items = []
+    for league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result in rows:
+        if hasattr(kickoff_utc, "astimezone"):
+            ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        else:
+            ko = str(kickoff_utc)
+        items.append(
+            {
+                "league": league,
+                "day": day,
+                "kickoff_utc": ko,
+                "match": f"{home} vs {away}",
+                "pick_market": market,
+                "pick": pick,
+                "line": "" if line is None else str(line),
+                "odds": "" if odds is None else str(odds),
+                "p_hat": "" if p_hat is None else str(p_hat),
+                "ev": "" if ev is None else str(ev),
+                "result": result or "",
+            }
+        )
+    return items
+
+
 def _read_picks(path: str, league: str | None = None, day: str | None = None):
     if not os.path.exists(path):
         if league and day:
@@ -410,6 +447,12 @@ def get_picks():
         return _queue_job("epl", payload)
     path = os.getenv("OUT_TSV", "./out/epl_picks.tsv")
     return _read_picks(path)
+
+
+@app.get("/picks/all")
+def get_all_picks():
+    items = _db_get_all_picks_rows()
+    return jsonify({"status": "ok" if items else "empty", "items": items}), 200
 
 
 @app.get("/picks/result")

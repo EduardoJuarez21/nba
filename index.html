@@ -458,6 +458,7 @@
             <button class="primary" id="btnGenerate">Generar picks</button>
             <button id="btnStatus" disabled>Estatus de picks</button>
             <button id="btnFetch">Consulta de picks</button>
+            <button id="btnFetchAll">Todos los picks</button>
 
             <button id="btnCopyTsv" class="hidden" disabled>Copiar para Excel</button>
             <button id="btnCopyTsvHdr" class="hidden" disabled>Copiar (con headers)</button>
@@ -529,6 +530,7 @@
     const btnGenerate = el("btnGenerate");
     const btnStatus = el("btnStatus");
     const btnFetch = el("btnFetch");
+    const btnFetchAll = el("btnFetchAll");
 
     const btnCopyTsv = el("btnCopyTsv");
     const btnCopyTsvHdr = el("btnCopyTsvHdr");
@@ -590,7 +592,7 @@
       leaguePathEl.textContent = p;
 
       routesPreviewEl.textContent =
-        `/${p}/picks?day=DD-MM · /${p}/status/<job_id> · /${p}/picks/result?day=DD-MM`;
+        `/${p}/picks?day=DD-MM · /${p}/status/<job_id> · /${p}/picks/result?day=DD-MM · /picks/all`;
 
       // al cambiar liga, invalidamos job previo
       jobIdEl.textContent = "--";
@@ -629,7 +631,11 @@
         const tr = document.createElement("tr");
 
         const tdMatch = document.createElement("td");
-        tdMatch.textContent = it.match ?? "";
+        const matchText = it.match ?? "";
+        const metaParts = [];
+        if (it.league) metaParts.push(it.league);
+        if (it.day) metaParts.push(it.day);
+        tdMatch.textContent = metaParts.length ? `${matchText} (${metaParts.join(" ")})` : matchText;
         tr.appendChild(tdMatch);
 
         const tdMarket = document.createElement("td");
@@ -717,8 +723,8 @@
       const dayISO = lastResult?.day ?? "";
 
       const rows = items.map(it => ([
-        dayISO,
-        league,
+        it.day ?? dayISO,
+        it.league ?? league,
         it.match ?? "",
         it.pick_market ?? "",
         it.pick ?? "",
@@ -823,6 +829,39 @@
         showRaw(data);
 
         // ✅ aquí sí hay items, aquí sí se habilita copiar
+        lastResult = data;
+        btnCopyTsv.disabled = !(data?.items?.length);
+        btnCopyTsvHdr.disabled = !(data?.items?.length);
+
+        if (!res.ok) {
+          setStatus(`HTTP ${res.status}`, "bad");
+          tableWrap.classList.add("hidden");
+          disableCopy();
+          return;
+        }
+
+        const st = data.status ?? "ok";
+        setStatus(st, st === "ok" ? "ok" : "warn");
+
+        if (Array.isArray(data.items)) renderTable(data.items);
+        else tableWrap.classList.add("hidden");
+      } catch (err) {
+        setStatus("fetch error", "bad");
+        rawEl.textContent = String(err);
+        tableWrap.classList.add("hidden");
+        disableCopy();
+      }
+    });
+
+    // 4) Todos los picks (sin filtro)
+    btnFetchAll.addEventListener("click", async () => {
+      try {
+        setStatus("calling /picks/all…", "warn");
+        const url = `${API_BASE}/picks/all`;
+        const res = await fetch(url);
+        const data = await safeJson(res);
+        showRaw(data);
+
         lastResult = data;
         btnCopyTsv.disabled = !(data?.items?.length);
         btnCopyTsvHdr.disabled = !(data?.items?.length);
