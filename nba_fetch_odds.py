@@ -1,24 +1,155 @@
+import hashlib
 import json
 import os
 import re
+import time
+import unicodedata
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List
 
-from nba_utils import api_get, versioned_path
+import requests
+from dotenv import load_dotenv
+
+from nba_utils import versioned_path
+
+ENV_PATH = Path(os.getenv("ENV_PATH", ".env"))
+if ENV_PATH.is_file():
+    load_dotenv(ENV_PATH, override=False)
+
+API_KEY = os.getenv("ODDS_API_KEY")
+if not API_KEY:
+    raise SystemExit("Falta ODDS_API_KEY en .env")
 
 LEAGUE = os.getenv("LEAGUE", "nba")
 DAY = os.getenv("DAY", "").strip()
 if not DAY:
     raise SystemExit("Falta DAY en .env (YYYY-MM-DD)")
 
+SPORT = os.getenv("NBA_ODDS_SPORT", "basketball_nba")
+REGIONS = os.getenv("NBA_ODDS_REGIONS", os.getenv("ODDS_REGIONS", "us"))
+ODDS_FORMAT = os.getenv("ODDS_FORMAT", "decimal").lower()
+MARKETS = os.getenv("NBA_ODDS_MARKETS", "h2h,totals,spreads")
+
 FIXTURES_PATH = os.getenv("FIXTURES_PATH", versioned_path(LEAGUE, "fixtures", "fixtures", DAY))
 DEFAULT_PATH = versioned_path(LEAGUE, "odds", "odds", DAY)
 OUT_PATH = os.getenv("OUT_PATH_ODDS", DEFAULT_PATH)
 
+CACHE_DIR = Path(os.getenv("CACHE_DIR", "./cache/oddsapi"))
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "43200"))
 FORCE_REFRESH = os.getenv("FORCE_REFRESH", "false").lower() == "true"
+
 TOTAL_MIN = float(os.getenv("NBA_TOTAL_MIN", "100"))
 TOTAL_MAX = float(os.getenv("NBA_TOTAL_MAX", "300"))
 SPREAD_MAX = float(os.getenv("NBA_SPREAD_MAX", "40"))
+LOG_UNMATCHED = os.getenv("NBA_LOG_UNMATCHED", "true").lower() == "true"
+
+NBA_ALIASES = {
+    "la clippers": "los angeles clippers",
+    "los angeles clippers": "los angeles clippers",
+    "clippers": "los angeles clippers",
+    "la lakers": "los angeles lakers",
+    "los angeles lakers": "los angeles lakers",
+    "lakers": "los angeles lakers",
+    "gs warriors": "golden state warriors",
+    "golden state warriors": "golden state warriors",
+    "warriors": "golden state warriors",
+    "okc thunder": "oklahoma city thunder",
+    "oklahoma city thunder": "oklahoma city thunder",
+    "thunder": "oklahoma city thunder",
+    "ny knicks": "new york knicks",
+    "new york knicks": "new york knicks",
+    "knicks": "new york knicks",
+    "bk nets": "brooklyn nets",
+    "brooklyn nets": "brooklyn nets",
+    "nets": "brooklyn nets",
+    "no pelicans": "new orleans pelicans",
+    "new orleans pelicans": "new orleans pelicans",
+    "pelicans": "new orleans pelicans",
+    "sa spurs": "san antonio spurs",
+    "san antonio spurs": "san antonio spurs",
+    "spurs": "san antonio spurs",
+    "phi 76ers": "philadelphia 76ers",
+    "philadelphia 76ers": "philadelphia 76ers",
+    "76ers": "philadelphia 76ers",
+    "utah jazz": "utah jazz",
+    "jazz": "utah jazz",
+    "boston celtics": "boston celtics",
+    "celtics": "boston celtics",
+    "miami heat": "miami heat",
+    "heat": "miami heat",
+    "minnesota timberwolves": "minnesota timberwolves",
+    "timberwolves": "minnesota timberwolves",
+    "toronto raptors": "toronto raptors",
+    "raptors": "toronto raptors",
+    "atlanta hawks": "atlanta hawks",
+    "hawks": "atlanta hawks",
+    "chicago bulls": "chicago bulls",
+    "bulls": "chicago bulls",
+    "charlotte hornets": "charlotte hornets",
+    "hornets": "charlotte hornets",
+    "portland trail blazers": "portland trail blazers",
+    "trail blazers": "portland trail blazers",
+    "blazers": "portland trail blazers",
+    "dallas mavericks": "dallas mavericks",
+    "mavericks": "dallas mavericks",
+    "houston rockets": "houston rockets",
+    "rockets": "houston rockets",
+    "sacramento kings": "sacramento kings",
+    "kings": "sacramento kings",
+    "phoenix suns": "phoenix suns",
+    "suns": "phoenix suns",
+    "milwaukee bucks": "milwaukee bucks",
+    "bucks": "milwaukee bucks",
+    "cleveland cavaliers": "cleveland cavaliers",
+    "cavaliers": "cleveland cavaliers",
+    "denver nuggets": "denver nuggets",
+    "nuggets": "denver nuggets",
+    "indiana pacers": "indiana pacers",
+    "pacers": "indiana pacers",
+    "washington wizards": "washington wizards",
+    "wizards": "washington wizards",
+    "orlando magic": "orlando magic",
+    "magic": "orlando magic",
+    "memphis grizzlies": "memphis grizzlies",
+    "grizzlies": "memphis grizzlies",
+    "detroit pistons": "detroit pistons",
+    "pistons": "detroit pistons",
+    "cleveland cavaliers": "cleveland cavaliers",
+    "new orleans pelicans": "new orleans pelicans",
+    "new york knicks": "new york knicks",
+    "philadelphia 76ers": "philadelphia 76ers",
+    "los angeles clippers": "los angeles clippers",
+    "los angeles lakers": "los angeles lakers",
+    "san antonio spurs": "san antonio spurs",
+    "golden state warriors": "golden state warriors",
+    "oklahoma city thunder": "oklahoma city thunder",
+    "minnesota timberwolves": "minnesota timberwolves",
+    "miami heat": "miami heat",
+}
+
+
+def _cache_key(url: str, params: Dict[str, Any], salt: str = "") -> str:
+    items = "&".join(f"{k}={params[k]}" for k in sorted(params.keys()))
+    raw = f"{url}?{items}|{salt}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+
+
+def get_json_cached(url: str, params: Dict[str, Any], cache_salt: str = "") -> Dict[str, Any]:
+    key = _cache_key(url, params, cache_salt)
+    fp = CACHE_DIR / f"{key}.json"
+
+    if not FORCE_REFRESH and fp.exists():
+        age = time.time() - fp.stat().st_mtime
+        if age <= CACHE_TTL_SECONDS:
+            return json.loads(fp.read_text(encoding="utf-8"))
+
+    r = requests.get(url, params=params, timeout=30)
+    if r.status_code >= 400:
+        raise SystemExit(f"Error consultando Odds API: {r.status_code} {r.text[:800]}")
+    fp.write_text(r.text, encoding="utf-8")
+    return r.json()
 
 
 def _read_fixtures(path: str) -> List[Dict[str, Any]]:
@@ -27,143 +158,113 @@ def _read_fixtures(path: str) -> List[Dict[str, Any]]:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def _best_update(cur: Dict[str, Any] | None, odds: float, book: str, extra: Dict[str, Any] | None = None):
-    if cur is None or odds > cur.get("odds", 0.0):
-        out = {"odds": float(odds), "book": book}
-        if extra:
-            out.update(extra)
-        return out
-    return cur
+def _norm_team(name: str) -> str:
+    s = (name or "").lower().strip()
+    s = s.replace("&", "and")
+    s = "".join(ch for ch in unicodedata.normalize("NFKD", s) if not unicodedata.combining(ch))
+    s = re.sub(r"[^\w\s]", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return NBA_ALIASES.get(s, s)
 
 
-def _is_secondary_market(name: str) -> bool:
-    n = (name or "").lower()
-    if "quarter" in n or "half" in n or "period" in n:
-        return True
-    if "1st" in n or "2nd" in n or "3rd" in n or "4th" in n:
-        return True
-    if "q1" in n or "q2" in n or "q3" in n or "q4" in n:
-        return True
-    return False
+def _to_utc_iso(dt_str: str) -> str:
+    dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).astimezone(timezone.utc)
+    return dt.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _parse_moneyline(bets: List[Dict[str, Any]], book: str) -> Dict[str, Any]:
+def _to_decimal(price: float) -> float:
+    if ODDS_FORMAT == "american":
+        if price > 0:
+            return 1.0 + (price / 100.0)
+        return 1.0 + (100.0 / abs(price))
+    return float(price)
+
+
+def _best_price_h2h(bookmakers: List[Dict[str, Any]], home: str, away: str) -> Dict[str, Any]:
+    home_n = _norm_team(home)
+    away_n = _norm_team(away)
     best = {"HOME": None, "AWAY": None}
-    for bet in bets:
-        name = (bet.get("name") or "").lower()
-        if "money" not in name or _is_secondary_market(name):
-            continue
-        for v in bet.get("values") or []:
-            side = (v.get("value") or "").lower()
-            odd = v.get("odd")
-            if odd is None:
+
+    for b in bookmakers or []:
+        bkey = b.get("key")
+        for m in b.get("markets") or []:
+            if m.get("key") != "h2h":
                 continue
-            if side == "home":
-                best["HOME"] = _best_update(best["HOME"], float(odd), book)
-            elif side == "away":
-                best["AWAY"] = _best_update(best["AWAY"], float(odd), book)
+            for o in m.get("outcomes") or []:
+                name = _norm_team(o.get("name", ""))
+                price = o.get("price")
+                if not isinstance(price, (int, float)):
+                    continue
+                dec_price = _to_decimal(float(price))
+                if name == home_n:
+                    cur = best["HOME"]
+                    if cur is None or dec_price > cur["odds"]:
+                        best["HOME"] = {"odds": dec_price, "book": bkey}
+                elif name == away_n:
+                    cur = best["AWAY"]
+                    if cur is None or dec_price > cur["odds"]:
+                        best["AWAY"] = {"odds": dec_price, "book": bkey}
     return best
 
 
-def _parse_totals(bets: List[Dict[str, Any]], book: str) -> Dict[str, Any]:
-    totals: Dict[str, Dict[str, Any]] = {}
-    for bet in bets:
-        name = (bet.get("name") or "").lower()
-        if "total" not in name or _is_secondary_market(name):
-            continue
-        for v in bet.get("values") or []:
-            val = (v.get("value") or "")
-            odd = v.get("odd")
-            if odd is None:
+def _best_price_totals(bookmakers: List[Dict[str, Any]]) -> Dict[str, Any]:
+    lines: Dict[str, Dict[str, Any]] = {}
+    for b in bookmakers or []:
+        bkey = b.get("key")
+        for m in b.get("markets") or []:
+            if m.get("key") != "totals":
                 continue
-            m = re.match(r"^(over|under)\s+([\d\.]+)$", val.strip(), re.IGNORECASE)
-            if not m:
+            for o in m.get("outcomes") or []:
+                side = _norm_team(o.get("name", ""))  # over/under
+                point = o.get("point")
+                price = o.get("price")
+                if side not in ("over", "under"):
+                    continue
+                if not isinstance(point, (int, float)) or not isinstance(price, (int, float)):
+                    continue
+                if point < TOTAL_MIN or point > TOTAL_MAX:
+                    continue
+                dec_price = _to_decimal(float(price))
+                line_key = str(float(point))
+                if line_key not in lines:
+                    lines[line_key] = {"over": None, "under": None}
+                cur = lines[line_key][side]
+                if cur is None or dec_price > cur["odds"]:
+                    lines[line_key][side] = {"odds": dec_price, "book": bkey}
+    return lines
+
+
+def _best_price_spreads(bookmakers: List[Dict[str, Any]], home: str, away: str) -> Dict[str, Any]:
+    lines: Dict[str, Dict[str, Any]] = {}
+    home_n = _norm_team(home)
+    away_n = _norm_team(away)
+    for b in bookmakers or []:
+        bkey = b.get("key")
+        for m in b.get("markets") or []:
+            if m.get("key") != "spreads":
                 continue
-            side = m.group(1).lower()
-            line = m.group(2)
-            try:
-                line_val = float(line)
-            except Exception:
-                continue
-            if line_val < TOTAL_MIN or line_val > TOTAL_MAX:
-                continue
-            totals.setdefault(line, {"over": None, "under": None})
-            totals[line][side] = _best_update(totals[line][side], float(odd), book)
-    return totals
-
-
-def _parse_spreads(bets: List[Dict[str, Any]], book: str) -> Dict[str, Any]:
-    spreads: Dict[str, Dict[str, Any]] = {}
-    for bet in bets:
-        name = (bet.get("name") or "").lower()
-        if ("spread" not in name and "handicap" not in name) or _is_secondary_market(name):
-            continue
-        for v in bet.get("values") or []:
-            val = (v.get("value") or "")
-            odd = v.get("odd")
-            if odd is None:
-                continue
-            m = re.match(r"^(home|away)\s+([+-]?\d+(\.\d+)?)$", val.strip(), re.IGNORECASE)
-            if not m:
-                continue
-            side = m.group(1).lower()
-            line = float(m.group(2))
-            if abs(line) > SPREAD_MAX:
-                continue
-            key = str(abs(line))
-            spreads.setdefault(key, {"home": None, "away": None})
-            spreads[key][side] = _best_update(
-                spreads[key][side],
-                float(odd),
-                book,
-                {"line": line},
-            )
-    return spreads
-
-
-def _merge_lines(dst: Dict[str, Dict[str, Any]], src: Dict[str, Dict[str, Any]]) -> None:
-    for line, sides in src.items():
-        if line not in dst:
-            dst[line] = {"home": None, "away": None, "over": None, "under": None}
-        for k, v in (sides or {}).items():
-            if v is None:
-                continue
-            dst[line][k] = v if dst[line].get(k) is None or v["odds"] > dst[line][k]["odds"] else dst[line][k]
-
-
-def _merge_totals(dst: Dict[str, Dict[str, Any]], src: Dict[str, Dict[str, Any]]) -> None:
-    for line, sides in src.items():
-        if line not in dst:
-            dst[line] = {"over": None, "under": None}
-        for k in ("over", "under"):
-            v = (sides or {}).get(k)
-            if v is None:
-                continue
-            cur = dst[line].get(k)
-            dst[line][k] = v if cur is None or v["odds"] > cur["odds"] else cur
-
-
-def _merge_ml(dst: Dict[str, Any], src: Dict[str, Any]) -> None:
-    for k in ("HOME", "AWAY"):
-        v = src.get(k)
-        if v is None:
-            continue
-        cur = dst.get(k)
-        dst[k] = v if cur is None or v["odds"] > cur["odds"] else cur
-
-
-def _fetch_game_odds(game_id: int) -> Dict[str, Any] | None:
-    payload, _ = api_get("odds", {"game": game_id}, cache_ttl=12 * 3600)
-    items = (payload or {}).get("response") or []
-    results = (payload or {}).get("results")
-    if results is not None:
-        print(f"[nba] odds game={game_id} results={results}")
-        if results == 0:
-            errors = (payload or {}).get("errors")
-            params = (payload or {}).get("parameters")
-            if errors or params:
-                print(f"[nba] odds game={game_id} errors={errors} params={params}")
-    return items[0] if items else None
+            for o in m.get("outcomes") or []:
+                name = _norm_team(o.get("name", ""))
+                point = o.get("point")
+                price = o.get("price")
+                if not isinstance(point, (int, float)) or not isinstance(price, (int, float)):
+                    continue
+                if abs(point) > SPREAD_MAX:
+                    continue
+                dec_price = _to_decimal(float(price))
+                if name == home_n:
+                    side = "home"
+                elif name == away_n:
+                    side = "away"
+                else:
+                    continue
+                line_key = str(abs(float(point)))
+                if line_key not in lines:
+                    lines[line_key] = {"home": None, "away": None}
+                cur = lines[line_key][side]
+                if cur is None or dec_price > cur["odds"]:
+                    lines[line_key][side] = {"odds": dec_price, "book": bkey, "line": float(point)}
+    return lines
 
 
 def main() -> None:
@@ -174,38 +275,79 @@ def main() -> None:
         print(f"OK -> {OUT_PATH} (items=0)")
         return
 
+    bulk_url = f"https://api.the-odds-api.com/v4/sports/{SPORT}/odds"
+    params = {
+        "apiKey": API_KEY,
+        "regions": REGIONS,
+        "markets": MARKETS,
+        "oddsFormat": ODDS_FORMAT,
+        "dateFormat": "iso",
+    }
+    data = get_json_cached(bulk_url, params, cache_salt=f"DAY={DAY}")
+
+    odds_events: List[Dict[str, Any]] = []
+    for ev in data or []:
+        ko = ev.get("commence_time")
+        if not ko:
+            continue
+        kickoff_utc = _to_utc_iso(ko)
+        odds_events.append(
+            {
+                "event_id": ev.get("id"),
+                "kickoff_utc": kickoff_utc,
+                "home": ev.get("home_team"),
+                "away": ev.get("away_team"),
+                "bookmakers": ev.get("bookmakers") or [],
+            }
+        )
+
     out: List[Dict[str, Any]] = []
+    unmatched = []
     for fx in fixtures:
-        game_id = fx.get("game_id")
-        if not game_id:
+        ko = fx.get("utc_kickoff") or ""
+        day = ko[:10]
+        home = fx.get("home") or ""
+        away = fx.get("away") or ""
+
+        best_event = None
+        for ev in odds_events:
+            if _norm_team(ev.get("home")) != _norm_team(home):
+                continue
+            if _norm_team(ev.get("away")) != _norm_team(away):
+                continue
+            if not day:
+                best_event = ev
+                break
+            ev_day = ev.get("kickoff_utc", "")[:10]
+            if not ev_day:
+                best_event = ev
+                break
+            try:
+                fx_day = datetime.fromisoformat(day).date()
+                odds_day = datetime.fromisoformat(ev_day).date()
+            except Exception:
+                best_event = ev
+                break
+            if abs((odds_day - fx_day).days) <= 1:
+                best_event = ev
+                break
+
+        if not best_event:
+            if LOG_UNMATCHED:
+                unmatched.append(f"{home} vs {away} ({day})")
             continue
 
-        data = _fetch_game_odds(int(game_id))
-        if not data:
-            print(f"[nba] odds game={game_id} empty_response")
-            continue
-
-        best_ml = {"HOME": None, "AWAY": None}
-        best_totals: Dict[str, Dict[str, Any]] = {}
-        best_spreads: Dict[str, Dict[str, Any]] = {}
-
-        for book in data.get("bookmakers") or []:
-            bname = book.get("name") or str(book.get("id") or "book")
-            bets = book.get("bets") or []
-
-            _merge_ml(best_ml, _parse_moneyline(bets, bname))
-            _merge_totals(best_totals, _parse_totals(bets, bname))
-            _merge_lines(best_spreads, _parse_spreads(bets, bname))
-
-        if not any(best_ml.values()) and not best_totals and not best_spreads:
-            print(f"[nba] odds game={game_id} no_markets")
+        bookmakers = best_event.get("bookmakers") or []
+        best_ml = _best_price_h2h(bookmakers, home, away)
+        best_totals = _best_price_totals(bookmakers)
+        best_spreads = _best_price_spreads(bookmakers, home, away)
 
         out.append(
             {
-                "game_id": game_id,
-                "kickoff_utc": fx.get("utc_kickoff"),
-                "home": fx.get("home"),
-                "away": fx.get("away"),
+                "game_id": fx.get("game_id"),
+                "kickoff_utc": ko,
+                "home": home,
+                "away": away,
                 "home_team_id": fx.get("home_team_id"),
                 "away_team_id": fx.get("away_team_id"),
                 "best": {
@@ -219,6 +361,10 @@ def main() -> None:
     Path(OUT_PATH).parent.mkdir(parents=True, exist_ok=True)
     Path(OUT_PATH).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"OK -> {OUT_PATH} (items={len(out)})")
+    if LOG_UNMATCHED and unmatched:
+        print(f"[nba] odds unmatched fixtures={len(unmatched)}")
+        for item in unmatched[:10]:
+            print(f"[nba] unmatched: {item}")
 
 
 if __name__ == "__main__":

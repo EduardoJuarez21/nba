@@ -4,15 +4,16 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List
 
-from nba_utils import NBA_LEAGUE_ID, api_get, resolve_season, versioned_path
+from nba_api.stats.endpoints import leaguedashteamstats
+
+from nba_utils import resolve_nba_season, versioned_path
 
 LEAGUE = os.getenv("LEAGUE", "nba")
 DAY = os.getenv("DAY", "").strip()
 if not DAY:
     raise SystemExit("Falta DAY en .env (YYYY-MM-DD)")
 
-SEASON = resolve_season(DAY)
-LAST_N = int(os.getenv("NBA_LAST_N", "5"))
+SEASON = resolve_nba_season(DAY)
 
 FIXTURES_PATH = os.getenv("FIXTURES_PATH", versioned_path(LEAGUE, "fixtures", "fixtures", DAY))
 DEFAULT_PATH = versioned_path(LEAGUE, "team_strength", "team_strength", DAY)
@@ -23,40 +24,6 @@ def _read_fixtures(path: str) -> List[Dict[str, Any]]:
     if not Path(path).is_file():
         return []
     return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def _points_total(score_block: Dict[str, Any] | None) -> int | None:
-    if not score_block:
-        return None
-    for key in ("total", "points", "score"):
-        val = score_block.get(key)
-        if isinstance(val, (int, float)):
-            return int(val)
-    return None
-
-
-def _extract_points(game: Dict[str, Any], team_id: int) -> tuple[int | None, int | None]:
-    teams = game.get("teams") or {}
-    home = teams.get("home") or {}
-    away = teams.get("away") or {}
-    scores = game.get("scores") or {}
-    home_score = _points_total(scores.get("home") or {})
-    away_score = _points_total(scores.get("away") or {})
-
-    if home.get("id") == team_id:
-        return home_score, away_score
-    if away.get("id") == team_id:
-        return away_score, home_score
-    return None, None
-
-
-def _recent_games(team_id: int) -> List[Dict[str, Any]]:
-    payload, _ = api_get(
-        "games",
-        {"team": team_id, "league": NBA_LEAGUE_ID, "season": SEASON, "last": LAST_N},
-        cache_ttl=12 * 3600,
-    )
-    return (payload or {}).get("response") or []
 
 
 def main() -> None:
@@ -73,42 +40,37 @@ def main() -> None:
             team_ids.add(int(aid))
             team_names[int(aid)] = fx.get("away") or ""
 
+    stats = leaguedashteamstats.LeagueDashTeamStats(
+        season=SEASON,
+        per_mode_detailed="PerGame",
+    ).get_dict()
+    result = (stats.get("resultSets") or [])[0] if stats else {}
+    headers = result.get("headers") or []
+    rows = result.get("rowSet") or []
+
+    by_team: Dict[int, Dict[str, Any]] = {}
+    for row in rows:
+        row_map = {headers[i]: row[i] for i in range(len(headers))}
+        team_id = row_map.get("TEAM_ID")
+        if team_id is None:
+            continue
+        by_team[int(team_id)] = row_map
+
     out: List[Dict[str, Any]] = []
     for tid in sorted(team_ids):
-        games = _recent_games(tid)
-        recent = []
-        pf = []
-        pa = []
-        for g in games:
-            gid = g.get("id")
-            gdate = g.get("date")
-            pf_i, pa_i = _extract_points(g, tid)
-            if pf_i is not None:
-                pf.append(pf_i)
-            if pa_i is not None:
-                pa.append(pa_i)
-            recent.append(
-                {
-                    "game_id": gid,
-                    "date": gdate,
-                    "points_for": pf_i,
-                    "points_against": pa_i,
-                }
-            )
-
-        games_n = len([x for x in pf if x is not None])
-        pf_pg = (sum(pf) / len(pf)) if pf else None
-        pa_pg = (sum(pa) / len(pa)) if pa else None
-
+        row = by_team.get(tid, {})
         out.append(
             {
                 "team_id": tid,
-                "team": team_names.get(tid) or "",
-                "games": games_n,
-                "pf_pg": pf_pg,
-                "pa_pg": pa_pg,
-                "recent_games": recent,
-                "stats_unknown": games_n == 0,
+                "team": team_names.get(tid) or row.get("TEAM_NAME", ""),
+                "games": row.get("GP"),
+                "pf_pg": row.get("PTS"),
+                "pa_pg": row.get("OPP_PTS"),
+                "ortg": row.get("OFF_RATING"),
+                "drtg": row.get("DEF_RATING"),
+                "pace": row.get("PACE"),
+                "recent_games": [],
+                "stats_unknown": not bool(row),
                 "as_of": date.fromisoformat(DAY).isoformat(),
             }
         )
