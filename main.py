@@ -11,11 +11,15 @@ LEAGUE_DEFAULTS = {
     "laliga": {"competition_code": "PD", "odds_sport": "soccer_spain_la_liga"},
     "ligamx": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
     "seriea": {"competition_code": "SA", "odds_sport": "soccer_italy_serie_a"},
+    "nba": {},
 }
 
 
 def _apply_league(league: str) -> None:
     league = league.lower().strip()
+    if league == "nba":
+        os.environ["LEAGUE"] = league
+        return
     defaults = LEAGUE_DEFAULTS.get(league, {})
     env_prefix = league.upper()
     comp = os.getenv(f"{env_prefix}_COMPETITION_CODE", defaults.get("competition_code", "PL"))
@@ -39,6 +43,20 @@ def _set_versioned_paths(day: str, league: str) -> None:
     os.environ["ODDS_PATH"] = os.environ["OUT_PATH_ODDS"]
     os.environ["CONTEXT_PATH"] = os.environ["OUT_PATH_FEATURES"]
     os.environ["ENRICHED_PATH"] = os.environ["OUT_PATH_ENRICHED"]
+
+
+def _set_versioned_paths_nba(day: str, league: str) -> None:
+    safe_day = day.replace("/", "-")
+    def out(subdir: str, name: str, ext: str) -> str:
+        return str(Path("fuente") / league / subdir / f"{name}_{safe_day}.{ext}")
+
+    os.environ["FIXTURES_PATH"] = out("fixtures", "fixtures", "json")
+    os.environ["OUT_PATH_TEAM_STRENGTH"] = out("team_strength", "team_strength", "json")
+    os.environ["OUT_PATH_INJURIES"] = out("injuries", "injuries", "json")
+    os.environ["OUT_PATH_FEATURES"] = out("features", "ready_context", "json")
+    os.environ["OUT_PATH_ODDS"] = out("odds", "odds", "json")
+    os.environ["OUT_PATH_PRED"] = out("predictions", "predictions", "json")
+    os.environ["OUT_TSV"] = str(Path("out") / league / f"picks_{safe_day}.tsv")
 
 
 def run_step(label: str, args: list[str], output_path: str | None, skip_if_exists: bool) -> None:
@@ -72,17 +90,30 @@ def main() -> str:
 
     day = os.getenv("DAY")
     if day:
-        _set_versioned_paths(day, league)
+        if league == "nba":
+            _set_versioned_paths_nba(day, league)
+        else:
+            _set_versioned_paths(day, league)
 
     skip_if_exists = os.getenv("SKIP_IF_EXISTS", "false").lower() == "true"
     python = sys.executable or "python"
-    steps = [
-        ("fixtures", [python, "futbol_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
-        ("enriched", [python, "futbol_collect_enriched.py"], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
-        ("features", [python, "futbol_build_features_strong.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
-        ("odds", [python, "futbol_fetch_oddsapi_events.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
-        ("pred", [python, "futbol_predicciones.py"], os.getenv("OUT_TSV"), skip_if_exists),
-    ]
+    if league == "nba":
+        steps = [
+            ("fixtures", [python, "nba_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
+            ("odds", [python, "nba_fetch_odds.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+            ("team_strength", [python, "nba_team_strength.py"], os.getenv("OUT_PATH_TEAM_STRENGTH"), skip_if_exists),
+            ("injuries", [python, "nba_injuries_pdf.py"], os.getenv("OUT_PATH_INJURIES"), skip_if_exists),
+            ("features", [python, "nba_build_ready_context.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
+            ("pred", [python, "predicciones_nba.py"], os.getenv("OUT_TSV"), skip_if_exists),
+        ]
+    else:
+        steps = [
+            ("fixtures", [python, "futbol_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
+            ("enriched", [python, "futbol_collect_enriched.py"], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
+            ("features", [python, "futbol_build_features_strong.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
+            ("odds", [python, "futbol_fetch_oddsapi_events.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+            ("pred", [python, "futbol_predicciones.py"], os.getenv("OUT_TSV"), skip_if_exists),
+        ]
 
     for label, cmd, out_path, skip in steps:
         run_step(label, cmd, out_path, skip)

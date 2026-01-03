@@ -34,6 +34,12 @@ def run_seriea_picks():
     return queue_job("seriea", payload)
 
 
+@jobs_bp.get("/nba/picks")
+def run_nba_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("nba", payload)
+
+
 @jobs_bp.get("/status/<job_id>")
 def get_status_any(job_id: str):
     return get_status(job_id)
@@ -56,4 +62,9 @@ def get_status_ligamx(job_id: str):
 
 @jobs_bp.get("/seriea/status/<job_id>")
 def get_status_seriea(job_id: str):
+    return get_status(job_id)
+
+
+@jobs_bp.get("/nba/status/<job_id>")
+def get_status_nba(job_id: str):
     return get_status(job_id)

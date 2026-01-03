@@ -70,6 +70,9 @@ def _normalize_day(raw: str | None) -> str | None:
 
 def _apply_league_env(league: str) -> None:
     league = league.lower().strip()
+    if league == "nba":
+        os.environ["LEAGUE"] = league
+        return
     env_prefix = league.upper()
     comp = os.getenv(f"{env_prefix}_COMPETITION_CODE")
     odds = os.getenv(f"{env_prefix}_ODDS_SPORT")
