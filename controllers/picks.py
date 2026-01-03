@@ -1,0 +1,186 @@
+import os
+import uuid
+
+from flask import Blueprint, jsonify, request
+
+from services import (
+    _db_conn,
+    _db_get_all_picks_rows,
+    _db_get_picks_rows,
+    _normalize_day,
+    _picks_path,
+    _read_picks,
+    queue_job,
+)
+
+picks_bp = Blueprint("picks", __name__)
+
+
+@picks_bp.get("/picks")
+def get_picks():
+    if request.args.get("day"):
+        payload = {"day": request.args.get("day")}
+        return queue_job("epl", payload)
+    path = os.getenv("OUT_TSV", "./out/epl_picks.tsv")
+    return _read_picks(path)
+
+
+@picks_bp.get("/picks/all")
+def get_all_picks():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return jsonify({"status": "error", "error": "Falta day"}), 400
+    items = _db_get_all_picks_rows(day)
+    return jsonify({"status": "ok" if items else "empty", "day": day, "items": items}), 200
+
+
+@picks_bp.get("/picks/result")
+def get_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    league = request.args.get("league", "epl").lower()
+    items = _db_get_picks_rows(league, day)
+    return jsonify({"status": "ok" if items else "empty", "league": league, "day": day, "items": items}), 200
+    path = _picks_path(league, day)
+    resp, code = _read_picks(path, league=league, day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = league
+    return jsonify(data)
+
+
+@picks_bp.get("/epl/picks/result")
+def get_epl_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("epl", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "epl", "day": day, "items": items}), 200
+    path = _picks_path("epl", day)
+    resp, code = _read_picks(path, league="epl", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "epl"
+    return jsonify(data)
+
+
+@picks_bp.get("/laliga/picks/result")
+def get_laliga_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("laliga", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "laliga", "day": day, "items": items}), 200
+    path = _picks_path("laliga", day)
+    resp, code = _read_picks(path, league="laliga", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "laliga"
+    return jsonify(data)
+
+
+@picks_bp.get("/ligamx/picks/result")
+def get_ligamx_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("ligamx", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "ligamx", "day": day, "items": items}), 200
+    path = _picks_path("ligamx", day)
+    resp, code = _read_picks(path, league="ligamx", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "ligamx"
+    return jsonify(data)
+
+
+@picks_bp.get("/seriea/picks/result")
+def get_seriea_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("seriea", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "seriea", "day": day, "items": items}), 200
+    path = _picks_path("seriea", day)
+    resp, code = _read_picks(path, league="seriea", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "seriea"
+    return jsonify(data)
+
+
+@picks_bp.get("/predictions")
+def get_predictions():
+    league = request.args.get("league", os.getenv("LEAGUE", "epl")).lower()
+    path = os.getenv("OUT_PATH_PRED", f"./fuente/{league}/predictions/predictions_with_odds.json")
+    if not os.path.exists(path):
+        return jsonify({"status": "not_found", "path": path}), 404
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+@picks_bp.post("/picks/result/update")
+def update_pick_result():
+    payload = request.get_json(silent=True) or {}
+    league = (payload.get("league") or "epl").lower()
+    day_raw = payload.get("day")
+    day = _normalize_day(day_raw) or day_raw
+    kickoff_utc = payload.get("kickoff_utc")
+    market = payload.get("market")
+    pick = payload.get("pick")
+    line = payload.get("line")
+    result = payload.get("result")
+
+    if not (day and kickoff_utc and market and pick):
+        return jsonify({"status": "error", "error": "Faltan campos requeridos"}), 400
+
+    if result not in (None, "", "V", "E", "D"):
+        return jsonify({"status": "error", "error": "Resultado invalido. Usa V/E/D o vacio."}), 400
+
+    with _db_conn() as conn:
+        if conn is None:
+            return jsonify({"status": "error", "error": "DATABASE_URL not set"}), 500
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                update picks_rows
+                set result = %s
+                where league = %s
+                  and day = %s
+                  and kickoff_utc = %s
+                  and market = %s
+                  and pick = %s
+                  and line is not distinct from %s
+                returning id
+                """,
+                (result if result not in ("", None) else None, league, day, kickoff_utc, market, pick, line),
+            )
+            row = cur.fetchone()
+            conn.commit()
+
+    if not row:
+        return jsonify({"status": "not_found"}), 404
+    return jsonify({"status": "ok", "id": row[0], "result": result})
