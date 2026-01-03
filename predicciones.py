@@ -143,6 +143,16 @@ def shrink_ratio(ratio: float, games: int, k: float = 10.0) -> float:
     w = games / (games + k)
     return 1.0 + w * (ratio - 1.0)
 
+def per_game_rates(stats: Dict[str, Any]) -> Tuple[int, float, float]:
+    games = int(stats.get("games", 0) or 0)
+    gf_pg = stats.get("gf_pg")
+    ga_pg = stats.get("ga_pg")
+    if gf_pg is None:
+        gf_pg = safe_div(float(stats.get("gf", 0.0)), max(1, games))
+    if ga_pg is None:
+        ga_pg = safe_div(float(stats.get("ga", 0.0)), max(1, games))
+    return games, float(gf_pg or 0.0), float(ga_pg or 0.0)
+
 def probs_from_lambdas(lh: float, la: float, max_goals: int = 10) -> Dict[str, float]:
     ph = [poisson_pmf(i, lh) for i in range(max_goals + 1)]
     pa = [poisson_pmf(j, la) for j in range(max_goals + 1)]
@@ -342,16 +352,18 @@ def main() -> None:
         lh_gpg = float(ctx.get("league_home_gpg", 1.35))
         la_gpg = float(ctx.get("league_away_gpg", 1.15))
 
-        # ratios
-        home_attack_raw = safe_div(float(hh.get("gf", 0.0)) / max(1, float(hh.get("games", 1))), lh_gpg)
-        home_def_raw    = safe_div(float(hh.get("ga", 0.0)) / max(1, float(hh.get("games", 1))), la_gpg)
-        away_attack_raw = safe_div(float(aa.get("gf", 0.0)) / max(1, float(aa.get("games", 1))), la_gpg)
-        away_def_raw    = safe_div(float(aa.get("ga", 0.0)) / max(1, float(aa.get("games", 1))), lh_gpg)
+        # ratios (support per-game or total stats)
+        hh_games, hh_gf_pg, hh_ga_pg = per_game_rates(hh)
+        aa_games, aa_gf_pg, aa_ga_pg = per_game_rates(aa)
+        home_attack_raw = safe_div(hh_gf_pg, lh_gpg)
+        home_def_raw = safe_div(hh_ga_pg, la_gpg)
+        away_attack_raw = safe_div(aa_gf_pg, la_gpg)
+        away_def_raw = safe_div(aa_ga_pg, lh_gpg)
 
-        home_attack = shrink_ratio(home_attack_raw, int(hh.get("games", 0)), SHRINK_K)
-        home_def    = shrink_ratio(home_def_raw,    int(hh.get("games", 0)), SHRINK_K)
-        away_attack = shrink_ratio(away_attack_raw, int(aa.get("games", 0)), SHRINK_K)
-        away_def    = shrink_ratio(away_def_raw,    int(aa.get("games", 0)), SHRINK_K)
+        home_attack = shrink_ratio(home_attack_raw, hh_games, SHRINK_K)
+        home_def = shrink_ratio(home_def_raw, hh_games, SHRINK_K)
+        away_attack = shrink_ratio(away_attack_raw, aa_games, SHRINK_K)
+        away_def = shrink_ratio(away_def_raw, aa_games, SHRINK_K)
 
         lam_home = lh_gpg * home_attack * away_def
         lam_away = la_gpg * away_attack * home_def
