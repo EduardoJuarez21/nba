@@ -77,11 +77,11 @@ def main() -> str:
     skip_if_exists = os.getenv("SKIP_IF_EXISTS", "false").lower() == "true"
     python = sys.executable or "python"
     steps = [
-        ("fixtures", [python, "fetch_epl_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
-        ("enriched", [python, "collect_epl_enriched.py"], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
-        ("features", [python, "build_epl_features_strong.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
-        ("odds", [python, "fetch_oddsapi_epl_events.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
-        ("pred", [python, "predicciones.py"], os.getenv("OUT_TSV"), skip_if_exists),
+        ("fixtures", [python, "futbol_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
+        ("enriched", [python, "futbol_collect_enriched.py"], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
+        ("features", [python, "futbol_build_features_strong.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
+        ("odds", [python, "futbol_fetch_oddsapi_events.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+        ("pred", [python, "futbol_predicciones.py"], os.getenv("OUT_TSV"), skip_if_exists),
     ]
 
     for label, cmd, out_path, skip in steps:
