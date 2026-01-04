@@ -158,6 +158,8 @@ def _parse_picks_rows(tsv_text: str):
         def to_float(val: str):
             return float(val) if val else None
 
+        decision = (row.get("decision") or "").strip().upper()
+        bet_flag = 1 if decision.startswith("BET") else 0
         line_val = row.get("line") or ""
         market = row.get("pick_market") or row.get("market") or "NO_PICK"
         pick = row.get("pick") or "NO_PICK"
@@ -172,6 +174,7 @@ def _parse_picks_rows(tsv_text: str):
                 "odds": to_float(row.get("odds", "")),
                 "p_hat": to_float(row.get("p_hat", "")),
                 "ev": to_float(row.get("ev", "")),
+                "bet": bet_flag,
             }
         )
     return rows
@@ -221,14 +224,15 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
                     r["odds"],
                     r["p_hat"],
                     r["ev"],
+                    r["bet"],
                 )
                 for r in rows
             ]
             cur.executemany(
                 """
                 insert into picks_rows
-                (league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev)
-                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                (league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, bet)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 on conflict (league, day, kickoff_utc, market, pick, line)
                 do update set
                   home = excluded.home,
@@ -236,6 +240,7 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
                   odds = excluded.odds,
                   p_hat = excluded.p_hat,
                   ev = excluded.ev,
+                  bet = excluded.bet,
                   created_at = now()
                 """,
                 values,
