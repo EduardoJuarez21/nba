@@ -222,6 +222,9 @@ def main() -> None:
             }
 
         match_label = f"{home} vs {away}"
+        p_hat = best_pick.get("p_hat")
+        odds_val = best_pick.get("odds")
+        ev_val = best_pick.get("ev")
         tsv_lines.append(
             "\t".join(
                 [
@@ -230,10 +233,10 @@ def main() -> None:
                     best_pick.get("market", ""),
                     str(best_pick.get("pick", "")),
                     "" if best_pick.get("line") is None else str(best_pick.get("line")),
-                    f'{best_pick.get("p_hat", 0.0):.4f}' if best_pick else "",
-                    "" if best_pick.get("odds") is None else f'{best_pick.get("odds"):.3f}',
+                    f"{p_hat:.4f}" if isinstance(p_hat, (int, float)) else "",
+                    "" if odds_val is None else f"{odds_val:.3f}",
                     "" if best_pick.get("book") is None else str(best_pick.get("book")),
-                    "" if best_pick.get("ev") is None else f'{best_pick.get("ev"):.4f}',
+                    "" if ev_val is None else f"{ev_val:.4f}",
                     decision,
                 ]
             )
