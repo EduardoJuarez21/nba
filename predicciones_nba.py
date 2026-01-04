@@ -210,6 +210,17 @@ def main() -> None:
         elif has_out and decision == "BET":
             decision = "LEAN"
 
+        if not best_pick:
+            best_pick = {
+                "market": "NO_PICK",
+                "pick": "NO_PICK",
+                "line": None,
+                "p_hat": None,
+                "odds": None,
+                "book": None,
+                "ev": None,
+            }
+
         match_label = f"{home} vs {away}"
         tsv_lines.append(
             "\t".join(
