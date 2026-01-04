@@ -519,6 +519,7 @@
                 <th>Market</th>
                 <th>Pick</th>
                 <th class="num">Line</th>
+                <th class="num">Odds</th>
                 <th class="num">p̂</th>
                 <th class="num">EV</th>
                 <th>Resultado</th>
@@ -690,6 +691,11 @@
         tdLine.className = "num";
         tdLine.textContent = it.line ?? "";
         tr.appendChild(tdLine);
+
+        const tdOdds = document.createElement("td");
+        tdOdds.className = "num";
+        tdOdds.textContent = Number.isFinite(Number(it.odds)) ? Number(it.odds).toFixed(3) : "";
+        tr.appendChild(tdOdds);
 
         const tdPhat = document.createElement("td");
         tdPhat.className = "num";
