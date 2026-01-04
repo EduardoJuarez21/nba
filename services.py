@@ -509,6 +509,15 @@ def _score_key(day: str, home: str, away: str) -> str:
     return f"{day}|{_normalize_team(home)}|{_normalize_team(away)}"
 
 
+def _kickoff_str(val: object) -> str:
+    if hasattr(val, "astimezone"):
+        try:
+            return val.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        except Exception:
+            return str(val)
+    return str(val)
+
+
 def _safe_int(val: object) -> int | None:
     try:
         if val is None or val == "":
@@ -702,6 +711,70 @@ def _split_match_label(match: str) -> tuple[str, str]:
     if " vs " in (match or ""):
         return match.split(" vs ", 1)
     return match or "", ""
+
+
+def apply_score_for_match(
+    league: str,
+    day: str,
+    home: str,
+    away: str,
+    kickoff_utc: str | None,
+    home_score: int,
+    away_score: int,
+) -> tuple[dict, int]:
+    if not day or not home or not away:
+        return {"status": "error", "error": "Faltan campos requeridos"}, 400
+
+    rows = _db_get_picks_rows_raw(league, day)
+    if not rows:
+        return {"status": "not_found", "error": "No hay picks para ese dia"}, 404
+
+    home_key = _normalize_team(home)
+    away_key = _normalize_team(away)
+    matched = []
+    for row in rows:
+        if _normalize_team(row.get("home", "")) != home_key:
+            continue
+        if _normalize_team(row.get("away", "")) != away_key:
+            continue
+        if kickoff_utc:
+            if _kickoff_str(row.get("kickoff_utc")) != kickoff_utc:
+                continue
+        matched.append(row)
+
+    if not matched:
+        return {"status": "not_found", "error": "No se encontro el partido"}, 404
+
+    updated = 0
+    graded = 0
+    for row in matched:
+        res = _grade_pick(row.get("market", ""), row.get("pick", ""), row.get("line"), home_score, away_score)
+        if res is not None:
+            graded += 1
+        updated += _db_update_pick_score(
+            league,
+            day,
+            row.get("kickoff_utc"),
+            row.get("market"),
+            row.get("pick"),
+            row.get("line"),
+            home_score,
+            away_score,
+            res,
+        )
+
+    items = _db_get_picks_rows(league, day)
+    return (
+        {
+            "status": "ok",
+            "league": league,
+            "day": day,
+            "updated": updated,
+            "graded": graded,
+            "items": items,
+        },
+        200,
+    )
 
 
 def sync_results(league: str, day: str) -> tuple[dict, int]:

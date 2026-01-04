@@ -10,6 +10,7 @@ from services import (
     _normalize_day,
     _picks_path,
     _read_picks,
+    apply_score_for_match,
     queue_job,
     sync_results,
 )
@@ -213,4 +214,23 @@ def sync_picks_results():
     day_raw = payload.get("day")
     day = _normalize_day(day_raw) or day_raw
     resp, code = sync_results(league, day)
+    return jsonify(resp), code
+
+
+@picks_bp.post("/picks/result/score")
+def apply_score():
+    payload = request.get_json(silent=True) or {}
+    league = (payload.get("league") or "epl").lower()
+    day_raw = payload.get("day")
+    day = _normalize_day(day_raw) or day_raw
+    kickoff_utc = payload.get("kickoff_utc")
+    home = payload.get("home") or ""
+    away = payload.get("away") or ""
+    try:
+        home_score = int(payload.get("home_score"))
+        away_score = int(payload.get("away_score"))
+    except Exception:
+        return jsonify({"status": "error", "error": "Score invalido"}), 400
+
+    resp, code = apply_score_for_match(league, day, home, away, kickoff_utc, home_score, away_score)
     return jsonify(resp), code

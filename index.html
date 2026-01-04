@@ -299,6 +299,30 @@
       color: var(--text);
     }
 
+    .scoreWrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .scoreInput {
+      width: 38px;
+      padding: 6px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--stroke);
+      background: rgba(255, 255, 255, .05);
+      color: var(--text);
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .scoreBtn {
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+    }
+
     .match.bet {
       font-weight: 700;
     }
@@ -638,7 +662,7 @@
       leaguePathEl.textContent = p;
 
       routesPreviewEl.textContent =
-        `/${p}/picks?day=DD-MM · /${p}/status/<job_id> · /${p}/picks/result?day=DD-MM · /picks/result/sync ?? /picks/all`;
+        `/${p}/picks?day=DD-MM · /${p}/status/<job_id> · /${p}/picks/result?day=DD-MM · /picks/result/sync · /picks/result/score · /picks/all`;
 
       // al cambiar liga, invalidamos job previo
       jobIdEl.textContent = "--";
@@ -718,15 +742,77 @@
         tr.appendChild(tdEv);
 
         const tdScore = document.createElement("td");
-        if (it.score !== undefined) {
-          tdScore.textContent = it.score ?? "";
-        } else if (it.score_home !== undefined || it.score_away !== undefined) {
-          const sh = it.score_home ?? "";
-          const sa = it.score_away ?? "";
-          tdScore.textContent = (sh !== "" || sa !== "") ? `${sh}-${sa}` : "";
-        } else {
-          tdScore.textContent = "";
+        const scoreWrap = document.createElement("div");
+        scoreWrap.className = "scoreWrap";
+        const scoreHome = document.createElement("input");
+        scoreHome.type = "number";
+        scoreHome.min = "0";
+        scoreHome.placeholder = "H";
+        scoreHome.className = "scoreInput";
+        const scoreAway = document.createElement("input");
+        scoreAway.type = "number";
+        scoreAway.min = "0";
+        scoreAway.placeholder = "A";
+        scoreAway.className = "scoreInput";
+        const scoreBtn = document.createElement("button");
+        scoreBtn.textContent = "OK";
+        scoreBtn.className = "scoreBtn";
+
+        if (it.score_home !== undefined || it.score_away !== undefined) {
+          if (it.score_home !== "") scoreHome.value = it.score_home ?? "";
+          if (it.score_away !== "") scoreAway.value = it.score_away ?? "";
+        } else if (typeof it.score === "string" && it.score.includes("-")) {
+          const parts = it.score.split("-");
+          if (parts[0]) scoreHome.value = parts[0];
+          if (parts[1]) scoreAway.value = parts[1];
         }
+
+        scoreBtn.addEventListener("click", async () => {
+          const hs = scoreHome.value;
+          const as = scoreAway.value;
+          if (hs === "" || as === "") {
+            showToast("Falta score", "bad");
+            return;
+          }
+          const payload = {
+            league: getLeaguePath(),
+            day: dateEl.value,
+            kickoff_utc: it.kickoff_utc,
+            home: it.home ?? "",
+            away: it.away ?? "",
+            home_score: Number(hs),
+            away_score: Number(as)
+          };
+          try {
+            const res = await fetch(`${API_BASE}/picks/result/score`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+            const data = await safeJson(res);
+            showRaw(data);
+            if (!res.ok) {
+              setStatus(`HTTP ${res.status}`, "bad");
+              showToast("Error al guardar score", "bad");
+              return;
+            }
+            lastResult = data;
+            btnCopyTsv.disabled = !(data?.items?.length);
+            btnCopyTsvHdr.disabled = !(data?.items?.length);
+            if (Array.isArray(data.items)) renderTable(data.items);
+            setStatus("score ok", "ok");
+            showToast("Score aplicado", "ok");
+          } catch (err) {
+            setStatus("fetch error", "bad");
+            rawEl.textContent = String(err);
+            showToast("Error de conexion", "bad");
+          }
+        });
+
+        scoreWrap.appendChild(scoreHome);
+        scoreWrap.appendChild(scoreAway);
+        scoreWrap.appendChild(scoreBtn);
+        tdScore.appendChild(scoreWrap);
         tr.appendChild(tdScore);
 
         const tdRes = document.createElement("td");
@@ -773,7 +859,7 @@
           } catch (err) {
             setStatus("fetch error", "bad");
             rawEl.textContent = String(err);
-            showToast("Error de conexión", "bad");
+            showToast("Error de conexion", "bad");
           }
         });
         tdAct.appendChild(btnSave);
@@ -955,7 +1041,7 @@
       }
       const league = getLeaguePath();
       try {
-        setStatus("calling /picks/result/syncƒ?Ý", "warn");
+        setStatus("calling /picks/result/sync...", "warn");
         const res = await fetch(`${API_BASE}/picks/result/sync`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -995,8 +1081,8 @@
         return;
       }
       try {
-        setStatus("calling /picks/result/sync ?? /picks/all…", "warn");
-        const url = `${API_BASE}/picks/result/sync ?? /picks/all?day=${encodeURIComponent(dateEl.value)}`;
+        setStatus("calling /picks/all...", "warn");
+        const url = `${API_BASE}/picks/all?day=${encodeURIComponent(dateEl.value)}`;
         const res = await fetch(url);
         const data = await safeJson(res);
         showRaw(data);
