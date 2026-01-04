@@ -155,13 +155,15 @@ def _parse_picks_rows(tsv_text: str):
             return float(val) if val else None
 
         line_val = row.get("line") or ""
+        market = row.get("pick_market") or row.get("market") or "NO_PICK"
+        pick = row.get("pick") or "NO_PICK"
         rows.append(
             {
                 "kickoff_utc": row.get("kickoff_utc") or None,
                 "home": home,
                 "away": away,
-                "market": row.get("pick_market") or None,
-                "pick": row.get("pick") or None,
+                "market": market,
+                "pick": pick,
                 "line": float(line_val) if line_val else None,
                 "odds": to_float(row.get("odds", "")),
                 "p_hat": to_float(row.get("p_hat", "")),
