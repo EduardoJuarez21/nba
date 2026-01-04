@@ -270,7 +270,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                select kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result
+                select kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet
                 from picks_rows
                 where league = %s and day = %s
                 order by kickoff_utc asc, market asc
@@ -279,7 +279,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
             )
             rows = cur.fetchall()
     items = []
-    for kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result in rows:
+    for kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet in rows:
         if hasattr(kickoff_utc, "astimezone"):
             ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         else:
@@ -295,6 +295,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
                 "p_hat": "" if p_hat is None else str(p_hat),
                 "ev": "" if ev is None else str(ev),
                 "result": result or "",
+                "bet": 0 if bet in (None, "") else int(bet),
             }
         )
     return items
@@ -307,7 +308,7 @@ def _db_get_all_picks_rows(day: str) -> list:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result
+                select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet
                 from picks_rows
                 where day = %s
                 order by day desc, kickoff_utc desc, league asc, market asc
@@ -316,7 +317,7 @@ def _db_get_all_picks_rows(day: str) -> list:
             )
             rows = cur.fetchall()
     items = []
-    for league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result in rows:
+    for league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet in rows:
         if hasattr(kickoff_utc, "astimezone"):
             ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         else:
@@ -334,6 +335,7 @@ def _db_get_all_picks_rows(day: str) -> list:
                 "p_hat": "" if p_hat is None else str(p_hat),
                 "ev": "" if ev is None else str(ev),
                 "result": result or "",
+                "bet": 0 if bet in (None, "") else int(bet),
             }
         )
     return items

@@ -298,6 +298,12 @@
       color: var(--text);
     }
 
+    .badge.bet {
+      background: rgba(47, 226, 143, .20);
+      border-color: rgba(47, 226, 143, .55);
+      color: #c7ffe2;
+    }
+
     .tabs {
       display: flex;
       gap: 8px;
@@ -680,7 +686,10 @@
         tr.appendChild(tdMatch);
 
         const tdMarket = document.createElement("td");
-        tdMarket.innerHTML = `<span class="badge">${(it.pick_market ?? "").toUpperCase()}</span>`;
+        const marketText = (it.pick_market ?? "").toUpperCase();
+        const betVal = String(it.bet ?? "").trim();
+        const betClass = betVal === "1" ? " bet" : "";
+        tdMarket.innerHTML = `<span class="badge${betClass}">${marketText}</span>`;
         tr.appendChild(tdMarket);
 
         const tdPick = document.createElement("td");
