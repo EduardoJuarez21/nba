@@ -193,14 +193,16 @@ def update_pick_result():
     pick = payload.get("pick")
     line = payload.get("line")
     result = payload.get("result")
+    home = payload.get("home")
+    away = payload.get("away")
 
-    if not (day and kickoff_utc and market and pick):
+    if not (day and kickoff_utc and market and pick and home and away):
         return jsonify({"status": "error", "error": "Faltan campos requeridos"}), 400
 
     if result not in (None, "", "G", "P", "N"):
         return jsonify({"status": "error", "error": "Resultado invalido. Usa G/P/N o vacio."}), 400
 
-    updated = _db_update_pick_result(league, day, kickoff_utc, market, pick, line, result)
+    updated = _db_update_pick_result(league, day, kickoff_utc, market, pick, line, result, home, away)
 
     if not updated:
         return jsonify({"status": "not_found"}), 404

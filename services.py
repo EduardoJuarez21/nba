@@ -259,6 +259,8 @@ def _db_update_pick_result(
     pick: str,
     line: float | None,
     result: str | None,
+    home: str,
+    away: str,
 ) -> int:
     with _db_conn() as conn:
         if conn is None:
@@ -271,12 +273,24 @@ def _db_update_pick_result(
                 where league = %s
                   and day = %s
                   and kickoff_utc = %s
+                  and home = %s
+                  and away = %s
                   and market = %s
                   and pick = %s
                   and line is not distinct from %s
                 returning id
                 """,
-                (result if result not in ("", None) else None, league, day, kickoff_utc, market, pick, line),
+                (
+                    result if result not in ("", None) else None,
+                    league,
+                    day,
+                    kickoff_utc,
+                    home,
+                    away,
+                    market,
+                    pick,
+                    line,
+                ),
             )
             row = cur.fetchone()
             conn.commit()
@@ -290,6 +304,8 @@ def _db_update_pick_score(
     market: str,
     pick: str,
     line: float | None,
+    home: str,
+    away: str,
     home_score: int | None,
     away_score: int | None,
     result: str | None = None,
@@ -307,6 +323,8 @@ def _db_update_pick_score(
                 where league = %s
                   and day = %s
                   and kickoff_utc = %s
+                  and home = %s
+                  and away = %s
                   and market = %s
                   and pick = %s
                   and line is not distinct from %s
@@ -319,6 +337,8 @@ def _db_update_pick_score(
                     league,
                     day,
                     kickoff_utc,
+                    home,
+                    away,
                     market,
                     pick,
                     line,
@@ -758,6 +778,8 @@ def apply_score_for_match(
             row.get("market"),
             row.get("pick"),
             row.get("line"),
+            row.get("home", ""),
+            row.get("away", ""),
             home_score,
             away_score,
             res,
@@ -815,6 +837,8 @@ def sync_results(league: str, day: str) -> tuple[dict, int]:
             row.get("market"),
             row.get("pick"),
             row.get("line"),
+            row.get("home", ""),
+            row.get("away", ""),
             fx["home_score"],
             fx["away_score"],
             res,

@@ -836,6 +836,8 @@
             league: getLeaguePath(),
             day: dateEl.value,
             kickoff_utc: it.kickoff_utc,
+            home: it.home ?? "",
+            away: it.away ?? "",
             market: it.pick_market,
             pick: it.pick,
             line: it.line === "" ? null : it.line,
