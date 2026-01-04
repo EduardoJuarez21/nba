@@ -310,11 +310,18 @@ def main() -> None:
         away = fx.get("away") or ""
 
         best_event = None
+        swapped = False
         for ev in odds_events:
             if _norm_team(ev.get("home")) != _norm_team(home):
-                continue
+                if _norm_team(ev.get("home")) == _norm_team(away) and _norm_team(ev.get("away")) == _norm_team(home):
+                    swapped = True
+                else:
+                    continue
             if _norm_team(ev.get("away")) != _norm_team(away):
-                continue
+                if _norm_team(ev.get("home")) == _norm_team(away) and _norm_team(ev.get("away")) == _norm_team(home):
+                    swapped = True
+                else:
+                    continue
             if not day:
                 best_event = ev
                 break
@@ -338,9 +345,13 @@ def main() -> None:
             continue
 
         bookmakers = best_event.get("bookmakers") or []
-        best_ml = _best_price_h2h(bookmakers, home, away)
+        if swapped:
+            best_ml = _best_price_h2h(bookmakers, away, home)
+            best_spreads = _best_price_spreads(bookmakers, away, home)
+        else:
+            best_ml = _best_price_h2h(bookmakers, home, away)
+            best_spreads = _best_price_spreads(bookmakers, home, away)
         best_totals = _best_price_totals(bookmakers)
-        best_spreads = _best_price_spreads(bookmakers, home, away)
 
         out.append(
             {
