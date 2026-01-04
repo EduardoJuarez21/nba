@@ -1,5 +1,7 @@
 import os
+import re
 import threading
+import unicodedata
 import uuid
 from datetime import timezone
 from contextlib import contextmanager
@@ -249,6 +251,121 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
     return len(rows)
 
 
+def _db_update_pick_result(
+    league: str,
+    day: str,
+    kickoff_utc: str | None,
+    market: str,
+    pick: str,
+    line: float | None,
+    result: str | None,
+) -> int:
+    with _db_conn() as conn:
+        if conn is None:
+            return 0
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                update picks_rows
+                set result = %s
+                where league = %s
+                  and day = %s
+                  and kickoff_utc = %s
+                  and market = %s
+                  and pick = %s
+                  and line is not distinct from %s
+                returning id
+                """,
+                (result if result not in ("", None) else None, league, day, kickoff_utc, market, pick, line),
+            )
+            row = cur.fetchone()
+            conn.commit()
+    return 1 if row else 0
+
+
+def _db_update_pick_score(
+    league: str,
+    day: str,
+    kickoff_utc: str | None,
+    market: str,
+    pick: str,
+    line: float | None,
+    home_score: int | None,
+    away_score: int | None,
+    result: str | None = None,
+) -> int:
+    with _db_conn() as conn:
+        if conn is None:
+            return 0
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                update picks_rows
+                set result = coalesce(%s, result),
+                    home_score = %s,
+                    away_score = %s
+                where league = %s
+                  and day = %s
+                  and kickoff_utc = %s
+                  and market = %s
+                  and pick = %s
+                  and line is not distinct from %s
+                returning id
+                """,
+                (
+                    result if result not in ("", None) else None,
+                    home_score,
+                    away_score,
+                    league,
+                    day,
+                    kickoff_utc,
+                    market,
+                    pick,
+                    line,
+                ),
+            )
+            row = cur.fetchone()
+            conn.commit()
+    return 1 if row else 0
+
+
+def _db_get_picks_rows_raw(league: str, day: str) -> list:
+    with _db_conn() as conn:
+        if conn is None:
+            return []
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                select kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
+                from picks_rows
+                where league = %s and day = %s
+                order by kickoff_utc asc, market asc
+                """,
+                (league, day),
+            )
+            rows = cur.fetchall()
+    items = []
+    for kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
+        items.append(
+            {
+                "kickoff_utc": kickoff_utc,
+                "home": home or "",
+                "away": away or "",
+                "market": market or "",
+                "pick": pick or "",
+                "line": line,
+                "odds": odds,
+                "p_hat": p_hat,
+                "ev": ev,
+                "result": result or "",
+                "bet": 0 if bet in (None, "") else int(bet),
+                "home_score": home_score,
+                "away_score": away_score,
+            }
+        )
+    return items
+
+
 def _parse_tsv(tsv_text: str):
     lines = [ln.rstrip("\n") for ln in tsv_text.splitlines() if ln.strip()]
     if not lines:
@@ -270,7 +387,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                select kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet
+                select kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
                 from picks_rows
                 where league = %s and day = %s
                 order by kickoff_utc asc, market asc
@@ -279,15 +396,20 @@ def _db_get_picks_rows(league: str, day: str) -> list:
             )
             rows = cur.fetchall()
     items = []
-    for kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet in rows:
+    for kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
         if hasattr(kickoff_utc, "astimezone"):
             ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         else:
             ko = str(kickoff_utc)
+        score = ""
+        if home_score is not None and away_score is not None:
+            score = f"{home_score}-{away_score}"
         items.append(
             {
                 "kickoff_utc": ko,
                 "match": f"{home} vs {away}",
+                "home": home,
+                "away": away,
                 "pick_market": market,
                 "pick": pick,
                 "line": "" if line is None else str(line),
@@ -296,6 +418,9 @@ def _db_get_picks_rows(league: str, day: str) -> list:
                 "ev": "" if ev is None else str(ev),
                 "result": result or "",
                 "bet": 0 if bet in (None, "") else int(bet),
+                "score_home": "" if home_score is None else str(home_score),
+                "score_away": "" if away_score is None else str(away_score),
+                "score": score,
             }
         )
     return items
@@ -308,7 +433,7 @@ def _db_get_all_picks_rows(day: str) -> list:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet
+                select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
                 from picks_rows
                 where day = %s
                 order by day desc, kickoff_utc desc, league asc, market asc
@@ -317,17 +442,22 @@ def _db_get_all_picks_rows(day: str) -> list:
             )
             rows = cur.fetchall()
     items = []
-    for league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet in rows:
+    for league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
         if hasattr(kickoff_utc, "astimezone"):
             ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         else:
             ko = str(kickoff_utc)
+        score = ""
+        if home_score is not None and away_score is not None:
+            score = f"{home_score}-{away_score}"
         items.append(
             {
                 "league": league,
                 "day": day,
                 "kickoff_utc": ko,
                 "match": f"{home} vs {away}",
+                "home": home,
+                "away": away,
                 "pick_market": market,
                 "pick": pick,
                 "line": "" if line is None else str(line),
@@ -336,6 +466,9 @@ def _db_get_all_picks_rows(day: str) -> list:
                 "ev": "" if ev is None else str(ev),
                 "result": result or "",
                 "bet": 0 if bet in (None, "") else int(bet),
+                "score_home": "" if home_score is None else str(home_score),
+                "score_away": "" if away_score is None else str(away_score),
+                "score": score,
             }
         )
     return items
@@ -350,6 +483,295 @@ def _read_picks(path: str, league: str | None = None, day: str | None = None):
         return jsonify({"status": "not_found", "path": path}), 404
     with open(path, "r", encoding="utf-8") as f:
         return _parse_tsv(f.read())
+
+
+def _normalize_team(name: str) -> str:
+    raw = unicodedata.normalize("NFKD", name or "")
+    raw = raw.encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "", raw.casefold())
+
+
+def _date_from_kickoff(kickoff: object) -> str | None:
+    if kickoff is None:
+        return None
+    if hasattr(kickoff, "date") and not isinstance(kickoff, str):
+        try:
+            return kickoff.date().isoformat()
+        except Exception:
+            pass
+    raw = str(kickoff)
+    if len(raw) >= 10 and raw[4] == "-" and raw[7] == "-":
+        return raw[:10]
+    return None
+
+
+def _score_key(day: str, home: str, away: str) -> str:
+    return f"{day}|{_normalize_team(home)}|{_normalize_team(away)}"
+
+
+def _safe_int(val: object) -> int | None:
+    try:
+        if val is None or val == "":
+            return None
+        return int(float(val))
+    except Exception:
+        return None
+
+
+def _fetch_scores_soccer(league: str, day: str) -> list:
+    token = os.getenv("FOOTBALL_DATA_TOKEN")
+    if not token:
+        raise ValueError("Falta FOOTBALL_DATA_TOKEN en .env")
+
+    defaults = {"epl": "PL", "laliga": "PD", "ligamx": "LMX", "seriea": "SA"}
+    comp = os.getenv(f"{league.upper()}_COMPETITION_CODE") or defaults.get(league)
+    if not comp:
+        raise ValueError(f"Missing competition code for league '{league}'")
+
+    base = "https://api.football-data.org/v4"
+    headers = {"X-Auth-Token": token}
+    r = requests.get(
+        f"{base}/competitions/{comp}/matches",
+        headers=headers,
+        params={"dateFrom": day, "dateTo": day},
+        timeout=25,
+    )
+    r.raise_for_status()
+    payload = r.json()
+
+    fixtures = []
+    for m in payload.get("matches", []):
+        home = (m.get("homeTeam") or {}).get("name") or ""
+        away = (m.get("awayTeam") or {}).get("name") or ""
+        ft = (m.get("score") or {}).get("fullTime") or {}
+        home_score = _safe_int(ft.get("home"))
+        away_score = _safe_int(ft.get("away"))
+        if home_score is None or away_score is None:
+            continue
+        fixtures.append(
+            {
+                "utc_kickoff": m.get("utcDate"),
+                "home": home,
+                "away": away,
+                "home_score": home_score,
+                "away_score": away_score,
+            }
+        )
+    return fixtures
+
+
+def _team_name_nba(team: dict) -> str:
+    city = team.get("TEAM_CITY_NAME") or ""
+    name = team.get("TEAM_NICKNAME") or ""
+    if city and name:
+        return f"{city} {name}".strip()
+    return team.get("TEAM_NAME") or team.get("TEAM_ABBREVIATION") or ""
+
+
+def _fetch_scores_nba(day: str) -> list:
+    try:
+        from nba_api.stats.endpoints import scoreboardv2
+    except Exception as exc:
+        raise ValueError(f"nba_api not available: {exc}") from exc
+
+    data = scoreboardv2.ScoreboardV2(game_date=day).get_dict()
+    result_sets = data.get("resultSets") or []
+    sets_by_name = {rs.get("name"): rs for rs in result_sets if isinstance(rs, dict)}
+    game_header = sets_by_name.get("GameHeader") or {}
+    line_score = sets_by_name.get("LineScore") or {}
+
+    gh_headers = game_header.get("headers") or []
+    gh_rows = game_header.get("rowSet") or []
+    ls_headers = line_score.get("headers") or []
+    ls_rows = line_score.get("rowSet") or []
+
+    teams_by_id = {}
+    for row in ls_rows:
+        row_map = {ls_headers[i]: row[i] for i in range(len(ls_headers))}
+        tid = row_map.get("TEAM_ID")
+        if tid is not None:
+            teams_by_id[int(tid)] = row_map
+
+    fixtures = []
+    for row in gh_rows:
+        g = {gh_headers[i]: row[i] for i in range(len(gh_headers))}
+        home_id = g.get("HOME_TEAM_ID")
+        away_id = g.get("VISITOR_TEAM_ID")
+        home = teams_by_id.get(int(home_id)) if home_id is not None else {}
+        away = teams_by_id.get(int(away_id)) if away_id is not None else {}
+        home_score = _safe_int(home.get("PTS"))
+        away_score = _safe_int(away.get("PTS"))
+        if home_score is None or away_score is None:
+            continue
+        fixtures.append(
+            {
+                "utc_kickoff": g.get("GAME_DATE_EST") or day,
+                "home": _team_name_nba(home),
+                "away": _team_name_nba(away),
+                "home_score": home_score,
+                "away_score": away_score,
+            }
+        )
+    return fixtures
+
+
+def _fetch_scores_nfl(day: str) -> list:
+    dates = day.replace("-", "")
+    url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
+    r = requests.get(url, params={"dates": dates}, timeout=30)
+    if r.status_code >= 400:
+        raise ValueError(f"Error ESPN scoreboard: {r.status_code} {r.text[:200]}")
+    data = r.json()
+
+    fixtures = []
+    for ev in data.get("events") or []:
+        comps = ev.get("competitions") or []
+        if not comps:
+            continue
+        comp = comps[0]
+        competitors = comp.get("competitors") or []
+        home = next((c for c in competitors if c.get("homeAway") == "home"), {}) or {}
+        away = next((c for c in competitors if c.get("homeAway") == "away"), {}) or {}
+        home_team = (home.get("team") or {}).get("displayName") or ""
+        away_team = (away.get("team") or {}).get("displayName") or ""
+        home_score = _safe_int(home.get("score"))
+        away_score = _safe_int(away.get("score"))
+        if home_score is None or away_score is None:
+            continue
+        fixtures.append(
+            {
+                "utc_kickoff": ev.get("date") or day,
+                "home": home_team,
+                "away": away_team,
+                "home_score": home_score,
+                "away_score": away_score,
+            }
+        )
+    return fixtures
+
+
+def _fetch_scores(league: str, day: str) -> list:
+    league = league.lower().strip()
+    if league == "nba":
+        return _fetch_scores_nba(day)
+    if league == "nfl":
+        return _fetch_scores_nfl(day)
+    return _fetch_scores_soccer(league, day)
+
+
+def _grade_pick(market: str, pick: str, line: float | None, home: int, away: int) -> str | None:
+    market_up = (market or "").upper()
+    pick_up = (pick or "").upper()
+    if market_up == "ML":
+        if pick_up == "HOME":
+            return "G" if home > away else "P"
+        if pick_up == "AWAY":
+            return "G" if away > home else "P"
+        if pick_up == "DRAW":
+            return "G" if home == away else "P"
+        return None
+    if market_up in ("OU", "TOTAL"):
+        if line is None:
+            return None
+        total = home + away
+        if total == line:
+            return "N"
+        if pick_up == "OVER":
+            return "G" if total > line else "P"
+        if pick_up == "UNDER":
+            return "G" if total < line else "P"
+        return None
+    if market_up == "SPREAD":
+        if line is None:
+            return None
+        if pick_up == "HOME":
+            adj = home + float(line)
+            if adj == away:
+                return "N"
+            return "G" if adj > away else "P"
+        if pick_up == "AWAY":
+            adj = away + float(line)
+            if adj == home:
+                return "N"
+            return "G" if adj > home else "P"
+        return None
+    return None
+
+
+def _split_match_label(match: str) -> tuple[str, str]:
+    if " vs " in (match or ""):
+        return match.split(" vs ", 1)
+    return match or "", ""
+
+
+def sync_results(league: str, day: str) -> tuple[dict, int]:
+    if not day:
+        return {"status": "error", "error": "Falta day"}, 400
+
+    try:
+        fixtures = _fetch_scores(league, day)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}, 400
+
+    score_map = {}
+    for fx in fixtures:
+        ko_day = _date_from_kickoff(fx.get("utc_kickoff")) or day
+        key = _score_key(ko_day, fx.get("home", ""), fx.get("away", ""))
+        score_map[key] = fx
+
+    rows = _db_get_picks_rows_raw(league, day)
+    updated = 0
+    graded = 0
+    missing = 0
+
+    for row in rows:
+        ko_day = _date_from_kickoff(row.get("kickoff_utc")) or day
+        key = _score_key(ko_day, row.get("home", ""), row.get("away", ""))
+        fx = score_map.get(key)
+        if not fx:
+            missing += 1
+            continue
+        res = _grade_pick(row.get("market", ""), row.get("pick", ""), row.get("line"), fx["home_score"], fx["away_score"])
+        if res is None:
+            continue
+        graded += 1
+        updated += _db_update_pick_score(
+            league,
+            day,
+            row.get("kickoff_utc"),
+            row.get("market"),
+            row.get("pick"),
+            row.get("line"),
+            fx["home_score"],
+            fx["away_score"],
+            res,
+        )
+
+    items = _db_get_picks_rows(league, day)
+    for it in items:
+        home, away = _split_match_label(it.get("match", ""))
+        item_day = _date_from_kickoff(it.get("kickoff_utc")) or day
+        key = _score_key(item_day, home, away)
+        fx = score_map.get(key)
+        if fx:
+            it["score_home"] = fx["home_score"]
+            it["score_away"] = fx["away_score"]
+            it["score"] = f'{fx["home_score"]}-{fx["away_score"]}'
+        else:
+            it["score"] = ""
+
+    return (
+        {
+            "status": "ok",
+            "league": league,
+            "day": day,
+            "updated": updated,
+            "graded": graded,
+            "missing": missing,
+            "items": items,
+        },
+        200,
+    )
 
 
 def queue_job(league: str, payload: dict | None):

@@ -5,7 +5,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Picks</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b0f17'/%3E%3Cpath d='M14 20h36v6H14zm0 18h36v6H14z' fill='%237aa7ff'/%3E%3C/svg%3E">
+  <link rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b0f17'/%3E%3Cpath d='M14 20h36v6H14zm0 18h36v6H14z' fill='%237aa7ff'/%3E%3C/svg%3E">
   <style>
     :root {
       --bg: #0b0f17;
@@ -298,10 +299,8 @@
       color: var(--text);
     }
 
-    .badge.bet {
-      background: rgba(47, 226, 143, .20);
-      border-color: rgba(47, 226, 143, .55);
-      color: #c7ffe2;
+    .match.bet {
+      font-weight: 700;
     }
 
     .tabs {
@@ -467,7 +466,6 @@
     <header>
       <div>
         <h1>Picks</h1>
-        <div class="sub">Selecciona liga + fecha → generar → estatus → consultar → copiar a Excel</div>
       </div>
     </header>
 
@@ -495,6 +493,7 @@
             <button class="primary" id="btnGenerate">Generar picks</button>
             <button id="btnStatus" disabled>Estatus de picks</button>
             <button id="btnFetch">Consulta de picks</button>
+            <button id="btnSyncResults">Resultado</button>
             <button id="btnFetchAll">Todos los picks</button>
 
             <button id="btnCopyTsv" disabled>Copiar</button>
@@ -528,6 +527,7 @@
                 <th class="num">Odds</th>
                 <th class="num">p̂</th>
                 <th class="num">EV</th>
+                <th>Score</th>
                 <th>Resultado</th>
                 <th>Acción</th>
               </tr>
@@ -572,6 +572,7 @@
     const btnGenerate = el("btnGenerate");
     const btnStatus = el("btnStatus");
     const btnFetch = el("btnFetch");
+    const btnSyncResults = el("btnSyncResults");
     const btnFetchAll = el("btnFetchAll");
 
     const btnCopyTsv = el("btnCopyTsv");
@@ -637,7 +638,7 @@
       leaguePathEl.textContent = p;
 
       routesPreviewEl.textContent =
-        `/${p}/picks?day=DD-MM · /${p}/status/<job_id> · /${p}/picks/result?day=DD-MM · /picks/all`;
+        `/${p}/picks?day=DD-MM · /${p}/status/<job_id> · /${p}/picks/result?day=DD-MM · /picks/result/sync ?? /picks/all`;
 
       // al cambiar liga, invalidamos job previo
       jobIdEl.textContent = "--";
@@ -682,14 +683,14 @@
         const metaParts = [];
         if (it.league) metaParts.push(it.league);
         if (it.day) metaParts.push(it.day);
-        tdMatch.textContent = metaParts.length ? `${matchText} (${metaParts.join(" ")})` : matchText;
+        const betVal = String(it.bet ?? "").trim();
+        const betClass = betVal === "1" ? "match bet" : "match";
+        tdMatch.innerHTML = `<span class="${betClass}">${metaParts.length ? `${matchText} (${metaParts.join(" ")})` : matchText}</span>`;
         tr.appendChild(tdMatch);
 
         const tdMarket = document.createElement("td");
         const marketText = (it.pick_market ?? "").toUpperCase();
-        const betVal = String(it.bet ?? "").trim();
-        const betClass = betVal === "1" ? " bet" : "";
-        tdMarket.innerHTML = `<span class="badge${betClass}">${marketText}</span>`;
+        tdMarket.innerHTML = `<span class="badge">${marketText}</span>`;
         tr.appendChild(tdMarket);
 
         const tdPick = document.createElement("td");
@@ -716,13 +717,25 @@
         tdEv.textContent = Number.isFinite(Number(it.ev)) ? Number(it.ev).toFixed(4) : "";
         tr.appendChild(tdEv);
 
+        const tdScore = document.createElement("td");
+        if (it.score !== undefined) {
+          tdScore.textContent = it.score ?? "";
+        } else if (it.score_home !== undefined || it.score_away !== undefined) {
+          const sh = it.score_home ?? "";
+          const sa = it.score_away ?? "";
+          tdScore.textContent = (sh !== "" || sa !== "") ? `${sh}-${sa}` : "";
+        } else {
+          tdScore.textContent = "";
+        }
+        tr.appendChild(tdScore);
+
         const tdRes = document.createElement("td");
         const sel = document.createElement("select");
         sel.innerHTML = `
           <option value="">--</option>
-          <option value="V">V</option>
-          <option value="E">E</option>
-          <option value="D">D</option>
+          <option value="G">G</option>
+          <option value="P">P</option>
+          <option value="N">N</option>
         `;
         if (it.result) sel.value = it.result;
         tdRes.appendChild(sel);
@@ -792,7 +805,7 @@
 
     // Copiar TSV
     function toTSV(items, withHeaders = false) {
-      const headers = ["day", "league", "match", "pick_market", "pick", "line", "p_hat", "ev", "result"];
+      const headers = ["day", "league", "match", "pick_market", "pick", "line", "p_hat", "ev", "score", "result"];
       const league = getLeaguePath();
       const dayISO = lastResult?.day ?? "";
 
@@ -805,6 +818,7 @@
         it.line ?? "",
         it.p_hat ?? "",
         it.ev ?? "",
+        it.score ?? "",
         it.result ?? ""
       ].map(v => String(v).replace(/\t/g, " ").replace(/\r?\n/g, " ")).join("\t")));
 
@@ -933,6 +947,47 @@
       }
     });
 
+    // 3.5) Resultados (sincroniza y asigna G/P/N)
+    btnSyncResults.addEventListener("click", async () => {
+      if (!dateEl.value) {
+        showToast("Selecciona una fecha primero", "bad");
+        return;
+      }
+      const league = getLeaguePath();
+      try {
+        setStatus("calling /picks/result/syncƒ?Ý", "warn");
+        const res = await fetch(`${API_BASE}/picks/result/sync`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ league, day: dateEl.value })
+        });
+        const data = await safeJson(res);
+        showRaw(data);
+
+        lastResult = data;
+        btnCopyTsv.disabled = !(data?.items?.length);
+        btnCopyTsvHdr.disabled = !(data?.items?.length);
+
+        if (!res.ok) {
+          setStatus(`HTTP ${res.status}`, "bad");
+          tableWrap.classList.add("hidden");
+          disableCopy();
+          return;
+        }
+
+        setStatus("synced", "ok");
+        if (Array.isArray(data.items)) renderTable(data.items);
+        else tableWrap.classList.add("hidden");
+        setTab(Array.isArray(data.items) && data.items.length ? "picks" : "raw");
+      } catch (err) {
+        setStatus("fetch error", "bad");
+        rawEl.textContent = String(err);
+        tableWrap.classList.add("hidden");
+        disableCopy();
+        setTab("raw");
+      }
+    });
+
     // 4) Todos los picks (sin filtro)
     btnFetchAll.addEventListener("click", async () => {
       if (!dateEl.value) {
@@ -940,8 +995,8 @@
         return;
       }
       try {
-        setStatus("calling /picks/all…", "warn");
-        const url = `${API_BASE}/picks/all?day=${encodeURIComponent(dateEl.value)}`;
+        setStatus("calling /picks/result/sync ?? /picks/all…", "warn");
+        const url = `${API_BASE}/picks/result/sync ?? /picks/all?day=${encodeURIComponent(dateEl.value)}`;
         const res = await fetch(url);
         const data = await safeJson(res);
         showRaw(data);
@@ -975,3 +1030,4 @@
 </body>
 
 </html>
+

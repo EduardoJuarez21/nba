@@ -4,13 +4,14 @@ import uuid
 from flask import Blueprint, jsonify, request
 
 from services import (
-    _db_conn,
     _db_get_all_picks_rows,
     _db_get_picks_rows,
+    _db_update_pick_result,
     _normalize_day,
     _picks_path,
     _read_picks,
     queue_job,
+    sync_results,
 )
 
 picks_bp = Blueprint("picks", __name__)
@@ -195,30 +196,21 @@ def update_pick_result():
     if not (day and kickoff_utc and market and pick):
         return jsonify({"status": "error", "error": "Faltan campos requeridos"}), 400
 
-    if result not in (None, "", "V", "E", "D"):
-        return jsonify({"status": "error", "error": "Resultado invalido. Usa V/E/D o vacio."}), 400
+    if result not in (None, "", "G", "P", "N"):
+        return jsonify({"status": "error", "error": "Resultado invalido. Usa G/P/N o vacio."}), 400
 
-    with _db_conn() as conn:
-        if conn is None:
-            return jsonify({"status": "error", "error": "DATABASE_URL not set"}), 500
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                update picks_rows
-                set result = %s
-                where league = %s
-                  and day = %s
-                  and kickoff_utc = %s
-                  and market = %s
-                  and pick = %s
-                  and line is not distinct from %s
-                returning id
-                """,
-                (result if result not in ("", None) else None, league, day, kickoff_utc, market, pick, line),
-            )
-            row = cur.fetchone()
-            conn.commit()
+    updated = _db_update_pick_result(league, day, kickoff_utc, market, pick, line, result)
 
-    if not row:
+    if not updated:
         return jsonify({"status": "not_found"}), 404
-    return jsonify({"status": "ok", "id": row[0], "result": result})
+    return jsonify({"status": "ok", "result": result})
+
+
+@picks_bp.post("/picks/result/sync")
+def sync_picks_results():
+    payload = request.get_json(silent=True) or {}
+    league = (payload.get("league") or "epl").lower()
+    day_raw = payload.get("day")
+    day = _normalize_day(day_raw) or day_raw
+    resp, code = sync_results(league, day)
+    return jsonify(resp), code
