@@ -70,7 +70,7 @@ def _normalize_day(raw: str | None) -> str | None:
 
 def _apply_league_env(league: str) -> None:
     league = league.lower().strip()
-    if league == "nba":
+    if league in ("nba", "nfl"):
         os.environ["LEAGUE"] = league
         return
     env_prefix = league.upper()

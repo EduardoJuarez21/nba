@@ -151,6 +151,25 @@ def get_nba_picks_for_day():
     return jsonify(data)
 
 
+@picks_bp.get("/nfl/picks/result")
+def get_nfl_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("nfl", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "nfl", "day": day, "items": items}), 200
+    path = _picks_path("nfl", day)
+    resp, code = _read_picks(path, league="nfl", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "nfl"
+    return jsonify(data)
+
+
 @picks_bp.get("/predictions")
 def get_predictions():
     league = request.args.get("league", os.getenv("LEAGUE", "epl")).lower()

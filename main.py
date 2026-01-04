@@ -12,12 +12,13 @@ LEAGUE_DEFAULTS = {
     "ligamx": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
     "seriea": {"competition_code": "SA", "odds_sport": "soccer_italy_serie_a"},
     "nba": {},
+    "nfl": {},
 }
 
 
 def _apply_league(league: str) -> None:
     league = league.lower().strip()
-    if league == "nba":
+    if league in ("nba", "nfl"):
         os.environ["LEAGUE"] = league
         return
     defaults = LEAGUE_DEFAULTS.get(league, {})
@@ -59,6 +60,19 @@ def _set_versioned_paths_nba(day: str, league: str) -> None:
     os.environ["OUT_TSV"] = str(Path("out") / league / f"picks_{safe_day}.tsv")
 
 
+def _set_versioned_paths_nfl(day: str, league: str) -> None:
+    safe_day = day.replace("/", "-")
+    def out(subdir: str, name: str, ext: str) -> str:
+        return str(Path("fuente") / league / subdir / f"{name}_{safe_day}.{ext}")
+
+    os.environ["FIXTURES_PATH"] = out("fixtures", "fixtures", "json")
+    os.environ["OUT_PATH_TEAM_STRENGTH"] = out("team_strength", "team_strength", "json")
+    os.environ["OUT_PATH_INJURIES"] = out("injuries", "injuries", "json")
+    os.environ["OUT_PATH_FEATURES"] = out("features", "ready_context", "json")
+    os.environ["OUT_PATH_ODDS"] = out("odds", "odds", "json")
+    os.environ["OUT_PATH_PRED"] = out("predictions", "predictions", "json")
+    os.environ["OUT_TSV"] = str(Path("out") / league / f"picks_{safe_day}.tsv")
+
 def run_step(label: str, args: list[str], output_path: str | None, skip_if_exists: bool) -> None:
     if skip_if_exists and output_path and Path(output_path).is_file():
         print(f"[skip] {label}: {output_path} exists")
@@ -92,6 +106,8 @@ def main() -> str:
     if day:
         if league == "nba":
             _set_versioned_paths_nba(day, league)
+        elif league == "nfl":
+            _set_versioned_paths_nfl(day, league)
         else:
             _set_versioned_paths(day, league)
 
@@ -105,6 +121,15 @@ def main() -> str:
             ("injuries", [python, "nba_injuries_pdf.py"], os.getenv("OUT_PATH_INJURIES"), skip_if_exists),
             ("features", [python, "nba_build_ready_context.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
             ("pred", [python, "predicciones_nba.py"], os.getenv("OUT_TSV"), skip_if_exists),
+        ]
+    elif league == "nfl":
+        steps = [
+            ("fixtures", [python, "nfl_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
+            ("odds", [python, "nfl_fetch_odds.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+            ("team_strength", [python, "nfl_team_strength.py"], os.getenv("OUT_PATH_TEAM_STRENGTH"), skip_if_exists),
+            ("injuries", [python, "nfl_injuries.py"], os.getenv("OUT_PATH_INJURIES"), skip_if_exists),
+            ("features", [python, "nfl_build_ready_context.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
+            ("pred", [python, "predicciones_nfl.py"], os.getenv("OUT_TSV"), skip_if_exists),
         ]
     else:
         steps = [

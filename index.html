@@ -47,7 +47,7 @@
     }
 
     .wrap {
-      max-width: 1050px;
+      max-width: 980px;
       margin: 44px auto;
       padding: 0 16px;
     }
@@ -209,7 +209,7 @@
     }
 
     .content {
-      padding: 14px 16px 18px;
+      padding: 12px 14px 16px;
     }
 
     .raw {
@@ -241,17 +241,17 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 780px;
+      min-width: 720px;
     }
 
     th,
     td {
-      padding: 11px 12px;
+      padding: 9px 10px;
       border-bottom: 1px solid var(--stroke);
     }
 
     th {
-      font-size: 11px;
+      font-size: 10px;
       text-transform: uppercase;
       letter-spacing: .08em;
       color: var(--muted);
@@ -267,6 +267,7 @@
 
     td {
       color: rgba(255, 255, 255, .90);
+      font-size: 12px;
     }
 
     @media (prefers-color-scheme: light) {
@@ -290,8 +291,31 @@
       border: 1px solid var(--stroke);
       background: rgba(255, 255, 255, .05);
       font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      padding: 0 0 10px;
+      border-bottom: 1px solid var(--stroke);
+      margin-bottom: 10px;
+    }
+
+    .tab {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--stroke);
+      background: rgba(255, 255, 255, .05);
       font-size: 12px;
       color: var(--text);
+      cursor: pointer;
+    }
+
+    .tab.active {
+      background: rgba(122, 167, 255, .25);
+      border-color: rgba(122, 167, 255, .45);
     }
 
     .hidden {
@@ -408,7 +432,7 @@
       }
 
       table {
-        min-width: 640px;
+        min-width: 600px;
       }
 
       th,
@@ -447,6 +471,7 @@
               <option value="ligamx">Liga MX</option>
               <option value="seriea">Serie A</option>
               <option value="nba">NBA</option>
+              <option value="nfl">NFL</option>
             </select>
           </label>
 
@@ -477,6 +502,10 @@
       </div>
 
       <div class="content">
+        <div class="tabs">
+          <button class="tab active" id="tabPicks">Picks</button>
+          <button class="tab" id="tabRaw">Raw</button>
+        </div>
         <div class="tableWrap hidden" id="tableWrap">
           <table>
             <thead>
@@ -495,7 +524,7 @@
           </table>
         </div>
 
-        <pre class="raw" id="raw">(sin respuesta)</pre>
+        <pre class="raw hidden" id="raw">(sin respuesta)</pre>
       </div>
 
       <div class="footer">
@@ -544,6 +573,8 @@
     const tbody = el("tbody");
     const tableWrap = el("tableWrap");
     const toastEl = el("toast");
+    const tabPicks = el("tabPicks");
+    const tabRaw = el("tabRaw");
 
     apiBaseEl.textContent = API_BASE;
     apiLink.href = API_BASE;
@@ -602,6 +633,7 @@
       setStatus("idle", "warn");
       tableWrap.classList.add("hidden");
       rawEl.textContent = "(sin respuesta)";
+      setTab("raw");
       disableCopy();
     }
 
@@ -614,6 +646,7 @@
       setStatus("idle", "warn");
       rawEl.textContent = "(sin respuesta)";
       tableWrap.classList.add("hidden");
+      setTab("raw");
       disableCopy();
     });
 
@@ -718,6 +751,25 @@
       tableWrap.classList.remove("hidden");
     }
 
+    function setTab(tab) {
+      if (tab === "raw") {
+        tabPicks.classList.remove("active");
+        tabRaw.classList.add("active");
+        tableWrap.classList.add("hidden");
+        rawEl.classList.remove("hidden");
+        return;
+      }
+      tabRaw.classList.remove("active");
+      tabPicks.classList.add("active");
+      rawEl.classList.add("hidden");
+      if (lastResult?.items?.length) {
+        tableWrap.classList.remove("hidden");
+      }
+    }
+
+    tabPicks.addEventListener("click", () => setTab("picks"));
+    tabRaw.addEventListener("click", () => setTab("raw"));
+
     // Copiar TSV
     function toTSV(items, withHeaders = false) {
       const headers = ["day", "league", "match", "pick_market", "pick", "line", "p_hat", "ev", "result"];
@@ -789,9 +841,11 @@
         setStatus(st, st === "ok" ? "ok" : "warn");
 
         btnStatus.disabled = !jobId;
+        setTab("raw");
       } catch (err) {
         setStatus("fetch error", "bad");
         rawEl.textContent = String(err);
+        setTab("raw");
       }
     });
 
@@ -812,9 +866,11 @@
 
         const st = data.status ?? "unknown";
         setStatus(st, st === "ok" ? "ok" : "warn");
+        setTab("raw");
       } catch (err) {
         setStatus("fetch error", "bad");
         rawEl.textContent = String(err);
+        setTab("raw");
       }
     });
 
@@ -847,11 +903,13 @@
 
         if (Array.isArray(data.items)) renderTable(data.items);
         else tableWrap.classList.add("hidden");
+        setTab(Array.isArray(data.items) && data.items.length ? "picks" : "raw");
       } catch (err) {
         setStatus("fetch error", "bad");
         rawEl.textContent = String(err);
         tableWrap.classList.add("hidden");
         disableCopy();
+        setTab("raw");
       }
     });
 
@@ -884,11 +942,13 @@
 
         if (Array.isArray(data.items)) renderTable(data.items);
         else tableWrap.classList.add("hidden");
+        setTab(Array.isArray(data.items) && data.items.length ? "picks" : "raw");
       } catch (err) {
         setStatus("fetch error", "bad");
         rawEl.textContent = String(err);
         tableWrap.classList.add("hidden");
         disableCopy();
+        setTab("raw");
       }
     });
   </script>
