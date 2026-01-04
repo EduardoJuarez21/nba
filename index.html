@@ -299,6 +299,16 @@
       color: var(--text);
     }
 
+    .resultSelect {
+      padding: 4px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--stroke);
+      background: rgba(255, 255, 255, .05);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
     .scoreWrap {
       display: inline-flex;
       align-items: center;
@@ -517,7 +527,6 @@
             <button class="primary" id="btnGenerate">Generar picks</button>
             <button id="btnStatus" disabled>Estatus de picks</button>
             <button id="btnFetch">Consulta de picks</button>
-            <button id="btnSyncResults">Resultado</button>
             <button id="btnFetchAll">Todos los picks</button>
 
             <button id="btnCopyTsv" disabled>Copiar</button>
@@ -553,7 +562,6 @@
                 <th class="num">EV</th>
                 <th>Score</th>
                 <th>Resultado</th>
-                <th>Acción</th>
               </tr>
             </thead>
             <tbody id="tbody"></tbody>
@@ -596,7 +604,6 @@
     const btnGenerate = el("btnGenerate");
     const btnStatus = el("btnStatus");
     const btnFetch = el("btnFetch");
-    const btnSyncResults = el("btnSyncResults");
     const btnFetchAll = el("btnFetchAll");
 
     const btnCopyTsv = el("btnCopyTsv");
@@ -662,7 +669,7 @@
       leaguePathEl.textContent = p;
 
       routesPreviewEl.textContent =
-        `/${p}/picks?day=DD-MM · /${p}/status/<job_id> · /${p}/picks/result?day=DD-MM · /picks/result/sync · /picks/result/score · /picks/all`;
+        `/${p}/picks?day=DD-MM · /${p}/status/<job_id> · /${p}/picks/result?day=DD-MM · /picks/result/score · /picks/all`;
 
       // al cambiar liga, invalidamos job previo
       jobIdEl.textContent = "--";
@@ -699,7 +706,16 @@
 
     function renderTable(items) {
       tbody.innerHTML = "";
-      for (const it of items) {
+      const sorted = [...items].sort((a, b) => {
+        const ma = (a.match ?? "").localeCompare(b.match ?? "");
+        if (ma !== 0) return ma;
+        const ka = a.kickoff_utc ?? "";
+        const kb = b.kickoff_utc ?? "";
+        if (ka < kb) return -1;
+        if (ka > kb) return 1;
+        return String(a.pick_market ?? "").localeCompare(String(b.pick_market ?? ""));
+      });
+      for (const it of sorted) {
         const tr = document.createElement("tr");
 
         const tdMatch = document.createElement("td");
@@ -817,6 +833,7 @@
 
         const tdRes = document.createElement("td");
         const sel = document.createElement("select");
+        sel.className = "resultSelect";
         sel.innerHTML = `
           <option value="">--</option>
           <option value="G">G</option>
@@ -824,13 +841,7 @@
           <option value="N">N</option>
         `;
         if (it.result) sel.value = it.result;
-        tdRes.appendChild(sel);
-        tr.appendChild(tdRes);
-
-        const tdAct = document.createElement("td");
-        const btnSave = document.createElement("button");
-        btnSave.textContent = "Guardar";
-        btnSave.addEventListener("click", async () => {
+        sel.addEventListener("change", async () => {
           const resultVal = sel.value;
           const payload = {
             league: getLeaguePath(),
@@ -864,8 +875,8 @@
             showToast("Error de conexion", "bad");
           }
         });
-        tdAct.appendChild(btnSave);
-        tr.appendChild(tdAct);
+        tdRes.appendChild(sel);
+        tr.appendChild(tdRes);
 
         tbody.appendChild(tr);
       }
@@ -1023,47 +1034,6 @@
         const st = data.status ?? "ok";
         setStatus(st, st === "ok" ? "ok" : "warn");
 
-        if (Array.isArray(data.items)) renderTable(data.items);
-        else tableWrap.classList.add("hidden");
-        setTab(Array.isArray(data.items) && data.items.length ? "picks" : "raw");
-      } catch (err) {
-        setStatus("fetch error", "bad");
-        rawEl.textContent = String(err);
-        tableWrap.classList.add("hidden");
-        disableCopy();
-        setTab("raw");
-      }
-    });
-
-    // 3.5) Resultados (sincroniza y asigna G/P/N)
-    btnSyncResults.addEventListener("click", async () => {
-      if (!dateEl.value) {
-        showToast("Selecciona una fecha primero", "bad");
-        return;
-      }
-      const league = getLeaguePath();
-      try {
-        setStatus("calling /picks/result/sync...", "warn");
-        const res = await fetch(`${API_BASE}/picks/result/sync`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ league, day: dateEl.value })
-        });
-        const data = await safeJson(res);
-        showRaw(data);
-
-        lastResult = data;
-        btnCopyTsv.disabled = !(data?.items?.length);
-        btnCopyTsvHdr.disabled = !(data?.items?.length);
-
-        if (!res.ok) {
-          setStatus(`HTTP ${res.status}`, "bad");
-          tableWrap.classList.add("hidden");
-          disableCopy();
-          return;
-        }
-
-        setStatus("synced", "ok");
         if (Array.isArray(data.items)) renderTable(data.items);
         else tableWrap.classList.add("hidden");
         setTab(Array.isArray(data.items) && data.items.length ? "picks" : "raw");
