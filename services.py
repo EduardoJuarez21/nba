@@ -5,6 +5,7 @@ from datetime import timezone
 from contextlib import contextmanager
 
 import psycopg2
+import requests
 from flask import jsonify
 
 import main
@@ -37,7 +38,10 @@ def _run_job(job_id: str, day_value: str | None, league: str) -> None:
             if os.path.exists(tsv_path):
                 tsv_text = open(tsv_path, "r", encoding="utf-8").read()
                 _db_put_picks(league, day, tsv_text)
-                _db_put_picks_rows(league, day, tsv_text)
+                rows_saved = _db_put_picks_rows(league, day, tsv_text)
+                if rows_saved:
+                    msg = f"Picks guardados | liga={league} | dia={day} | filas={rows_saved}"
+                    _send_telegram_message(msg)
     except Exception as exc:
         with _lock:
             _jobs[job_id] = {"status": "error", "error": str(exc), "day": day_value or os.getenv("DAY"), "league": league}
@@ -173,13 +177,36 @@ def _parse_picks_rows(tsv_text: str):
     return rows
 
 
-def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> None:
+def _telegram_config() -> tuple[str, str] | None:
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        return None
+    return token, chat_id
+
+
+def _send_telegram_message(text: str) -> bool:
+    config = _telegram_config()
+    if not config:
+        return False
+    token, chat_id = config
+    try:
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        payload = {"chat_id": chat_id, "text": text}
+        resp = requests.post(url, json=payload, timeout=10)
+        resp.raise_for_status()
+        return True
+    except Exception:
+        return False
+
+
+def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
     rows = _parse_picks_rows(tsv_text)
     if not rows:
-        return
+        return 0
     with _db_conn() as conn:
         if conn is None:
-            return
+            return 0
         with conn.cursor() as cur:
             values = [
                 (
@@ -214,6 +241,7 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> None:
                 values,
             )
             conn.commit()
+    return len(rows)
 
 
 def _parse_tsv(tsv_text: str):
