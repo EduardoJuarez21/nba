@@ -152,13 +152,17 @@ def _parse_picks_rows(tsv_text: str):
         parts = line.split("\t")
         row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
         match = row.get("match", "")
-        if " vs " in match:
+        home = row.get("home") or ""
+        away = row.get("away") or ""
+        if (not home or not away) and " vs " in match:
             home, away = match.split(" vs ", 1)
-        else:
+        if not home or not away:
             home, away = match, ""
 
         def to_float(val: str):
             return float(val) if val else None
+        def to_int(val: str):
+            return int(float(val)) if val else None
 
         decision = (row.get("decision") or "").strip().upper()
         bet_flag = 1 if decision.startswith("BET") else 0
@@ -167,6 +171,8 @@ def _parse_picks_rows(tsv_text: str):
         pick = row.get("pick") or "NO_PICK"
         rows.append(
             {
+                "run_id": row.get("run_id") or None,
+                "created_at_utc": row.get("created_at_utc") or None,
                 "kickoff_utc": row.get("kickoff_utc") or None,
                 "home": home,
                 "away": away,
@@ -174,8 +180,22 @@ def _parse_picks_rows(tsv_text: str):
                 "pick": pick,
                 "line": float(line_val) if line_val else None,
                 "odds": to_float(row.get("odds", "")),
+                "book": row.get("book") or None,
+                "books_count": to_int(row.get("books_count", "")),
+                "lambda_home": to_float(row.get("lambda_home", "")),
+                "lambda_away": to_float(row.get("lambda_away", "")),
+                "p_home": to_float(row.get("p_home", "")),
+                "p_draw": to_float(row.get("p_draw", "")),
+                "p_away": to_float(row.get("p_away", "")),
                 "p_hat": to_float(row.get("p_hat", "")),
+                "p_implied": to_float(row.get("p_implied", "")),
+                "edge": to_float(row.get("edge", "")),
                 "ev": to_float(row.get("ev", "")),
+                "hh_games": to_int(row.get("hh_games", "")),
+                "aa_games": to_int(row.get("aa_games", "")),
+                "decision": row.get("decision") or None,
+                "flags": row.get("flags") or None,
+                "result": row.get("result") or None,
                 "bet": bet_flag,
             }
         )
@@ -217,6 +237,8 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
                 (
                     league,
                     day,
+                    r["run_id"],
+                    r["created_at_utc"],
                     r["kickoff_utc"],
                     r["home"],
                     r["away"],
@@ -224,8 +246,22 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
                     r["pick"],
                     r["line"],
                     r["odds"],
+                    r["book"],
+                    r["books_count"],
+                    r["lambda_home"],
+                    r["lambda_away"],
+                    r["p_home"],
+                    r["p_draw"],
+                    r["p_away"],
                     r["p_hat"],
+                    r["p_implied"],
+                    r["edge"],
                     r["ev"],
+                    r["hh_games"],
+                    r["aa_games"],
+                    r["decision"],
+                    r["flags"],
+                    r["result"],
                     r["bet"],
                 )
                 for r in rows
@@ -233,15 +269,30 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
             cur.executemany(
                 """
                 insert into picks_rows
-                (league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, bet)
-                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                (league, day, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 on conflict (league, day, kickoff_utc, market, pick, line)
                 do update set
                   home = excluded.home,
                   away = excluded.away,
+                  run_id = excluded.run_id,
+                  created_at_utc = excluded.created_at_utc,
                   odds = excluded.odds,
+                  book = excluded.book,
+                  books_count = excluded.books_count,
+                  lambda_home = excluded.lambda_home,
+                  lambda_away = excluded.lambda_away,
+                  p_home = excluded.p_home,
+                  p_draw = excluded.p_draw,
+                  p_away = excluded.p_away,
                   p_hat = excluded.p_hat,
+                  p_implied = excluded.p_implied,
+                  edge = excluded.edge,
                   ev = excluded.ev,
+                  hh_games = excluded.hh_games,
+                  aa_games = excluded.aa_games,
+                  decision = excluded.decision,
+                  flags = excluded.flags,
                   bet = excluded.bet,
                   created_at = now()
                 """,

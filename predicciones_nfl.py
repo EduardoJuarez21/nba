@@ -1,6 +1,8 @@
 import json
 import math
 import os
+import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -69,13 +71,21 @@ def main() -> None:
         Path(OUT_PATH).parent.mkdir(parents=True, exist_ok=True)
         Path(OUT_TSV).parent.mkdir(parents=True, exist_ok=True)
         Path(OUT_PATH).write_text(json.dumps([], ensure_ascii=False, indent=2), encoding="utf-8")
-        Path(OUT_TSV).write_text("kickoff_utc\tmatch\tpick_market\tpick\tline\tp_hat\todds\tbook\tev\tdecision\n", encoding="utf-8")
+        Path(OUT_TSV).write_text(
+            "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult\n",
+            encoding="utf-8",
+        )
         print(f"OK -> {OUT_PATH} (items=0)")
         print(f"OK -> {OUT_TSV}")
         return
 
+    run_id = uuid.uuid4().hex
+    created_at_utc = datetime.utcnow().isoformat() + "Z"
+
     out: List[Dict[str, Any]] = []
-    tsv_lines = ["kickoff_utc\tmatch\tpick_market\tpick\tline\tp_hat\todds\tbook\tev\tdecision"]
+    tsv_lines = [
+        "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult"
+    ]
 
     for item in ctx:
         match = item.get("match") or {}
@@ -214,16 +224,32 @@ def main() -> None:
         tsv_lines.append(
             "\t".join(
                 [
+                    run_id,
+                    created_at_utc,
                     kickoff,
+                    home,
+                    away,
                     match_label,
                     best_pick.get("market", ""),
                     str(best_pick.get("pick", "")),
                     "" if best_pick.get("line") is None else str(best_pick.get("line")),
-                    f'{best_pick.get("p_hat", 0.0):.4f}' if best_pick else "",
                     "" if best_pick.get("odds") is None else f'{best_pick.get("odds"):.3f}',
                     "" if best_pick.get("book") is None else str(best_pick.get("book")),
+                    "",
+                    f"{exp_home:.4f}",
+                    f"{exp_away:.4f}",
+                    "",
+                    "",
+                    "",
+                    f'{best_pick.get("p_hat", 0.0):.4f}' if best_pick else "",
+                    "",
+                    "",
                     "" if best_pick.get("ev") is None else f'{best_pick.get("ev"):.4f}',
+                    "",
+                    "",
                     decision,
+                    "",
+                    "",
                 ]
             )
         )

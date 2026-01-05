@@ -3,6 +3,7 @@ import math
 import os
 import re
 import unicodedata
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple, List
 from pathlib import Path
@@ -369,18 +370,32 @@ def main() -> None:
         Path(OUT_PATH).write_text(json.dumps([], ensure_ascii=False, indent=2), encoding="utf-8")
         tsv_lines: List[str] = []
         tsv_lines.append("\t".join([
+            "run_id",
+            "created_at_utc",
             "kickoff_utc",
+            "home",
+            "away",
             "match",
             "pick_market",
             "pick",
             "line",
-            "p_hat",
             "odds",
             "book",
-            "ev",
+            "books_count",
             "lambda_home",
             "lambda_away",
+            "p_home",
+            "p_draw",
+            "p_away",
+            "p_hat",
+            "p_implied",
+            "edge",
+            "ev",
+            "hh_games",
+            "aa_games",
             "decision",
+            "flags",
+            "result",
         ]))
         Path(OUT_TSV).write_text("\n".join(tsv_lines), encoding="utf-8")
         print(f"OK -> {OUT_PATH} (items=0)")
@@ -398,21 +413,38 @@ def main() -> None:
 
     odds_by_day = build_odds_index(odds_data or [])
 
+    run_id = uuid.uuid4().hex
+    created_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
     out: List[Dict[str, Any]] = []
     tsv_lines: List[str] = []
     tsv_lines.append("\t".join([
+        "run_id",
+        "created_at_utc",
         "kickoff_utc",
+        "home",
+        "away",
         "match",
         "pick_market",
         "pick",
         "line",
-        "p_hat",
         "odds",
         "book",
-        "ev",
+        "books_count",
         "lambda_home",
         "lambda_away",
+        "p_home",
+        "p_draw",
+        "p_away",
+        "p_hat",
+        "p_implied",
+        "edge",
+        "ev",
+        "hh_games",
+        "aa_games",
         "decision",
+        "flags",
+        "result",
     ]))
 
     for m in ctx_data:
@@ -782,18 +814,32 @@ def main() -> None:
             tsv_lines.append(
                 "	".join(
                     [
+                        run_id,
+                        created_at_utc,
                         kickoff_utc,
+                        home,
+                        away,
                         match_label,
                         best_pick["market"],
                         str(best_pick["pick"]),
                         "" if best_pick.get("line") is None else str(best_pick["line"]),
-                        f'{best_pick["p_hat"]:.4f}' if best_pick.get("p_hat") is not None else "",
                         "" if best_pick.get("odds") is None else f'{best_pick["odds"]:.3f}',
                         "" if best_pick.get("book") is None else str(best_pick["book"]),
-                        "" if best_pick.get("ev") is None else f'{best_pick["ev"]:.4f}',
+                        "",
                         f"{lam_home:.4f}",
                         f"{lam_away:.4f}",
+                        f'{probs["p_home"]:.4f}',
+                        f'{probs["p_draw"]:.4f}',
+                        f'{probs["p_away"]:.4f}',
+                        f'{best_pick["p_hat"]:.4f}' if best_pick.get("p_hat") is not None else "",
+                        f'{best_pick["p_implied"]:.4f}' if best_pick.get("p_implied") is not None else "",
+                        f'{best_pick["edge"]:.4f}' if best_pick.get("edge") is not None else "",
+                        "" if best_pick.get("ev") is None else f'{best_pick["ev"]:.4f}',
+                        str(hh_games),
+                        str(aa_games),
                         decision,
+                        "",
+                        "",
                     ]
                 )
             )
