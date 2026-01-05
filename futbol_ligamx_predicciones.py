@@ -32,84 +32,75 @@ OUT_TSV = os.getenv(
 )
 
 # =========================
-# Config (modelo + betting rules)
+# Config (Liga MX hardcoded)
 # =========================
-def _env_float(key: str, default: float) -> float:
-    raw = os.getenv(key)
-    return float(raw) if raw else default
+# Nota:
+# - Tokens/URLs (Odds API, Football-Data, DB, Telegram) siguen viniendo de .env por seguridad.
+# - Reglas/modelo para Liga MX se configuran aquí (sin depender de variables de entorno).
 
+LIGAMX_CONFIG = {
+    "MAX_GOALS": 10,
+    "SHRINK_K": 10.0,
+    "OU_LINES": [2.0, 2.5, 3.0],
+    "ALLOWED_STATUS": {"SCHEDULED", "TIMED"},
 
-def _env_int(key: str, default: int) -> int:
-    raw = os.getenv(key)
-    return int(raw) if raw else default
+    # betting rules (para etiquetar; en piloto no filtras)
+    "ODDS_MIN": 1.30,
+    "P_MIN_ML": 0.50,
+    "EV_MIN_ML": 0.03,
+    "P_MIN_OU": 0.54,
+    "EV_MIN_OU": 0.02,
 
+    # guardrails (en piloto: flags; en producción: filtros)
+    "ODDS_MAX_ML": 4.50,
+    "EDGE_MAX": 0.20,
+    "EV_MAX": 0.60,
+    "MIN_GAMES_SPLIT": 6,
 
-def _env_str(key: str, default: str) -> str:
-    raw = os.getenv(key)
-    return raw if raw else default
+    "ANCHOR_TO_MARKET": True,
+    "ANCHOR_K": 20.0,
 
+    # output (piloto: todo)
+    "ONE_PICK_PER_MATCH": False,
+    "BETS_ONLY": False,
+    "WRITE_NO_BET": True,
 
-def _league_float(suffix: str, default: float) -> float:
-    raw = os.getenv(f"{LEAGUE.upper()}_{suffix}")
-    return float(raw) if raw else _env_float(suffix, default)
+    # matching odds
+    "MATCH_TIME_TOL_MIN": 180,
+}
 
+# modelo
+MAX_GOALS = int(LIGAMX_CONFIG["MAX_GOALS"])
+SHRINK_K = float(LIGAMX_CONFIG["SHRINK_K"])
+OU_LINES = list(LIGAMX_CONFIG["OU_LINES"])
+ALLOWED_STATUS = set(LIGAMX_CONFIG["ALLOWED_STATUS"])
 
-def _league_int(suffix: str, default: int) -> int:
-    raw = os.getenv(f"{LEAGUE.upper()}_{suffix}")
-    return int(raw) if raw else _env_int(suffix, default)
-
-
-def _league_str(suffix: str, default: str) -> str:
-    raw = os.getenv(f"{LEAGUE.upper()}_{suffix}")
-    return raw if raw else _env_str(suffix, default)
-
-
-def _parse_float_list(raw: str) -> List[float]:
-    return [float(x.strip()) for x in raw.split(",") if x.strip()]
-
-
-MAX_GOALS = _league_int("MAX_GOALS", 10)
-SHRINK_K = _league_float("SHRINK_K", 10.0)
-H2H_WEIGHT = _league_float("H2H_WEIGHT", 0.20)
-H2H_MIN_N = _league_int("H2H_MIN_N", 6)
-
-# lineas OU evaluadas por el modelo (aunque para odds tipicamente usaras 2.5 o lo disponible)
-OU_LINES_STR = _league_str("OU_LINES", "2.0,2.5,3.0")
-OU_LINES = _parse_float_list(OU_LINES_STR)
-
-ALLOWED_STATUS_STR = _league_str("ALLOWED_STATUS", "SCHEDULED,TIMED")
-ALLOWED_STATUS = {s.strip() for s in ALLOWED_STATUS_STR.split(",") if s.strip()}
-
-# reglas para decidir BET/NO BET
-ODDS_MIN = _league_float("ODDS_MIN", 1.30)
-P_MIN = _league_float("P_MIN", 0.50)
-EV_MIN = _league_float("EV_MIN", 0.02)
-
-P_MIN_ML = _league_float("P_MIN_ML", P_MIN)
-EV_MIN_ML = _league_float("EV_MIN_ML", max(EV_MIN, 0.03))
-
-P_MIN_OU = _league_float("P_MIN_OU", max(P_MIN, 0.54))
-EV_MIN_OU = _league_float("EV_MIN_OU", EV_MIN)
+# reglas para decidir BET/NO BET (etiquetado)
+ODDS_MIN = float(LIGAMX_CONFIG["ODDS_MIN"])
+P_MIN_ML = float(LIGAMX_CONFIG["P_MIN_ML"])
+EV_MIN_ML = float(LIGAMX_CONFIG["EV_MIN_ML"])
+P_MIN_OU = float(LIGAMX_CONFIG["P_MIN_OU"])
+EV_MIN_OU = float(LIGAMX_CONFIG["EV_MIN_OU"])
 
 # guardrails anti-longshot / anti-outlier
-ODDS_MAX_ML = _league_float("ODDS_MAX_ML", 4.50)
-EDGE_MAX = _league_float("EDGE_MAX", 0.20)
-EV_MAX = _league_float("EV_MAX", 0.60)
+ODDS_MAX_ML = float(LIGAMX_CONFIG["ODDS_MAX_ML"])
+EDGE_MAX = float(LIGAMX_CONFIG["EDGE_MAX"])
+EV_MAX = float(LIGAMX_CONFIG["EV_MAX"])
 
 # calidad minima de sample home/away (para permitir ML)
-MIN_GAMES_SPLIT = _league_int("MIN_GAMES_SPLIT", 6)
+MIN_GAMES_SPLIT = int(LIGAMX_CONFIG["MIN_GAMES_SPLIT"])
 
 # anclaje opcional a mercado (reduce falsos value cuando el sample es bajo)
-ANCHOR_TO_MARKET = _league_str("ANCHOR_TO_MARKET", "1") == "1"
-ANCHOR_K = _league_float("ANCHOR_K", 20.0)
+ANCHOR_TO_MARKET = bool(LIGAMX_CONFIG["ANCHOR_TO_MARKET"])
+ANCHOR_K = float(LIGAMX_CONFIG["ANCHOR_K"])
 
 # salida
-ONE_PICK_PER_MATCH = _league_str("ONE_PICK_PER_MATCH", "0") == "1"
-BETS_ONLY = _league_str("BETS_ONLY", "0") == "1"
-WRITE_NO_BET = _league_str("WRITE_NO_BET", "1") == "1"
+ONE_PICK_PER_MATCH = bool(LIGAMX_CONFIG["ONE_PICK_PER_MATCH"])
+BETS_ONLY = bool(LIGAMX_CONFIG["BETS_ONLY"])
+WRITE_NO_BET = bool(LIGAMX_CONFIG["WRITE_NO_BET"])
 
 # matching odds
-MATCH_TIME_TOL_MIN = _league_int("MATCH_TIME_TOL_MIN", 180)  # 3h tolerancia
+MATCH_TIME_TOL_MIN = int(LIGAMX_CONFIG["MATCH_TIME_TOL_MIN"])
 
 # =========================
 # Team normalize (igual estilo que tu fetch)
