@@ -300,13 +300,14 @@
     }
 
     .resultSelect {
-      padding: 4px 6px;
+      padding: 2px 6px;
       border-radius: 8px;
       border: 1px solid var(--stroke);
       background: rgba(255, 255, 255, .05);
       color: var(--text);
       font-family: var(--mono);
-      font-size: 11px;
+      font-size: 10px;
+      min-width: 64px;
     }
 
     .scoreWrap {
@@ -316,20 +317,20 @@
     }
 
     .scoreInput {
-      width: 38px;
-      padding: 6px 6px;
-      border-radius: 8px;
+      width: 54px;
+      padding: 8px 8px;
+      border-radius: 10px;
       border: 1px solid var(--stroke);
       background: rgba(255, 255, 255, .05);
       color: var(--text);
       text-align: center;
       font-family: var(--mono);
-      font-size: 11px;
+      font-size: 12px;
     }
 
     .scoreBtn {
-      padding: 6px 8px;
-      border-radius: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
       font-size: 11px;
     }
 
@@ -527,7 +528,7 @@
             <button class="primary" id="btnGenerate">Generar picks</button>
             <button id="btnStatus" disabled>Estatus de picks</button>
             <button id="btnFetch">Consulta de picks</button>
-            <button id="btnFetchAll">Todos los picks</button>
+            <button id="btnFetchAll" class="hidden">Todos los picks</button>
 
             <button id="btnCopyTsv" disabled>Copiar</button>
             <button id="btnCopyTsvHdr" class="hidden" disabled>Copiar (con headers)</button>
