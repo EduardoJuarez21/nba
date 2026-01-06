@@ -21,8 +21,8 @@ OUT_TSV = os.getenv("OUT_TSV", f"./out/{LEAGUE}/picks_{DAY}.tsv")
 P_MIN = float(os.getenv("P_MIN", "0.00"))
 ODDS_MIN = float(os.getenv("ODDS_MIN", "1.30"))
 EV_MIN = float(os.getenv("EV_MIN", "0.00"))
-MARGIN_SCALE = float(os.getenv("NBA_MARGIN_SCALE", "10.0"))
-TOTAL_SCALE = float(os.getenv("NBA_TOTAL_SCALE", "12.0"))
+MARGIN_SCALE = float(os.getenv("NBA_MARGIN_SCALE", "13.0"))
+TOTAL_SCALE = float(os.getenv("NBA_TOTAL_SCALE", "15.0"))
 
 
 def _read_json(path: str) -> Any:
@@ -328,6 +328,11 @@ def main() -> None:
 
         best_pick, decision = _pick_best(candidates)
 
+        # auditoría: cuántos books participaron en este juego (entre candidatos)
+        books_count = len({c.get("book") for c in candidates if c.get("book")})
+        hh_games = home_strength.get("games")
+        aa_games = away_strength.get("games")
+
         flags: List[str] = []
         if data_quality == "LOW":
             flags.append("DATA_LOW")
@@ -363,6 +368,13 @@ def main() -> None:
         if injuries_suspect and decision == "BET":
             decision = "LEAN"
 
+        # Spreads grandes (alta varianza por garbage time/backdoor): degrada BET -> LEAN
+        if best_pick.get("market") == "SPREAD":
+            lv = best_pick.get("line")
+            if isinstance(lv, (int, float)) and abs(lv) >= 12 and decision == "BET":
+                decision = "LEAN"
+                flags.append("BIG_SPREAD_DEGRADE")
+
         if not best_pick:
             best_pick = {
                 "market": "NO_PICK",
@@ -397,7 +409,7 @@ def main() -> None:
                     "" if best_pick.get("line") is None else str(best_pick.get("line")),
                     "" if odds_val is None else f"{odds_val:.3f}",
                     "" if best_pick.get("book") is None else str(best_pick.get("book")),
-                    "",
+                    str(books_count),
                     f"{exp_home:.4f}",
                     f"{exp_away:.4f}",
                     "",
@@ -407,8 +419,8 @@ def main() -> None:
                     f"{p_implied:.4f}" if isinstance(p_implied, (int, float)) else "",
                     f"{edge:.4f}" if isinstance(edge, (int, float)) else "",
                     "" if ev_val is None else f"{ev_val:.4f}",
-                    "",
-                    "",
+                    "" if hh_games is None else str(hh_games),
+                    "" if aa_games is None else str(aa_games),
                     decision,
                     ";".join(flags),
                     "",
