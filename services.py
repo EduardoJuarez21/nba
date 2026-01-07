@@ -42,8 +42,7 @@ def _run_job(job_id: str, day_value: str | None, league: str) -> None:
                 _db_put_picks(league, day, tsv_text)
                 rows_saved = _db_put_picks_rows(league, day, tsv_text)
                 if rows_saved:
-                    msg = f"Picks guardados | liga={league} | dia={day} | filas={rows_saved}"
-                    _send_telegram_message(msg)
+                    _send_telegram_picks(tsv_text, league, day, max_chars=3500, single_message=True)
     except Exception as exc:
         with _lock:
             _jobs[job_id] = {"status": "error", "error": str(exc), "day": day_value or os.getenv("DAY"), "league": league}
@@ -223,6 +222,80 @@ def _send_telegram_message(text: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def _telegram_chunk_lines(lines: list[str], max_chars: int = 3500) -> list[str]:
+    chunks: list[str] = []
+    buf: list[str] = []
+    size = 0
+    for line in lines:
+        line_len = len(line) + (1 if buf else 0)
+        if size + line_len > max_chars and buf:
+            chunks.append("\n".join(buf))
+            buf = [line]
+            size = len(line)
+            continue
+        buf.append(line)
+        size += line_len
+    if buf:
+        chunks.append("\n".join(buf))
+    return chunks
+
+
+def _send_telegram_picks(
+    tsv_text: str,
+    league: str,
+    day: str,
+    max_chars: int = 3500,
+    single_message: bool = False,
+) -> int:
+    lines = [ln.rstrip("\n") for ln in tsv_text.splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return 0
+    headers = lines[0].split("\t")
+    items: list[str] = []
+    for line in lines[1:]:
+        parts = line.split("\t")
+        row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
+        match = row.get("match", "")
+        if not match:
+            home = row.get("home", "")
+            away = row.get("away", "")
+            match = f"{home} vs {away}".strip()
+        market = (row.get("pick_market") or row.get("market") or "").upper()
+        pick = (row.get("pick") or "").upper()
+        line_val = row.get("line") or ""
+        odds = row.get("odds") or ""
+        decision = row.get("decision") or ""
+        bits = [match]
+        if market:
+            bits.append(market)
+        if pick:
+            bits.append(pick)
+        if line_val:
+            bits.append(f"line {line_val}")
+        if odds:
+            bits.append(f"odds {odds}")
+        if decision:
+            bits.append(decision)
+        items.append(" | ".join(bits))
+    if not items:
+        return 0
+    header = f"Picks {league} {day} ({len(items)})"
+    if single_message:
+        body = "\n".join(items)
+        text = f"{header}\n{body}"
+        if len(text) > max_chars:
+            text = text[: max_chars - 20].rstrip() + "\n...(truncado)"
+        return 1 if _send_telegram_message(text) else 0
+
+    chunks = _telegram_chunk_lines(items, max_chars=max_chars)
+    sent = 0
+    for i, chunk in enumerate(chunks):
+        prefix = f"{header}\n" if i == 0 else f"{header} (cont.)\n"
+        if _send_telegram_message(prefix + chunk):
+            sent += 1
+    return sent
 
 
 def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
