@@ -524,6 +524,14 @@
             <input id="date" type="date" />
           </label>
 
+          <label>
+            Filtro
+            <select id="betFilter">
+              <option value="">Todos</option>
+              <option value="bet">BET</option>
+            </select>
+          </label>
+
           <div class="btns">
             <button class="primary" id="btnGenerate">Generar picks</button>
             <button id="btnStatus" disabled>Estatus de picks</button>
@@ -601,6 +609,7 @@
 
     const dateEl = el("date");
     const dayEl = el("dayDDMM");
+    const betFilterEl = el("betFilter");
 
     const btnGenerate = el("btnGenerate");
     const btnStatus = el("btnStatus");
@@ -707,7 +716,10 @@
 
     function renderTable(items) {
       tbody.innerHTML = "";
-      const sorted = [...items].sort((a, b) => {
+      const filtered = !betFilterEl.value
+        ? items
+        : items.filter((it) => String(it.bet ?? "").trim() === "1");
+      const sorted = [...filtered].sort((a, b) => {
         const ma = (a.match ?? "").localeCompare(b.match ?? "");
         if (ma !== 0) return ma;
         const ka = a.kickoff_utc ?? "";
@@ -902,6 +914,11 @@
 
     tabPicks.addEventListener("click", () => setTab("picks"));
     tabRaw.addEventListener("click", () => setTab("raw"));
+    betFilterEl.addEventListener("change", () => {
+      if (Array.isArray(lastResult?.items)) {
+        renderTable(lastResult.items);
+      }
+    });
 
     // Copiar TSV
     function toTSV(items, withHeaders = false) {
