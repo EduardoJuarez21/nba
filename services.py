@@ -257,27 +257,28 @@ def _send_telegram_picks(
     for line in lines[1:]:
         parts = line.split("\t")
         row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
+        kickoff = row.get("kickoff_utc") or ""
         match = row.get("match", "")
         if not match:
             home = row.get("home", "")
             away = row.get("away", "")
             match = f"{home} vs {away}".strip()
         market = (row.get("pick_market") or row.get("market") or "").upper()
-        pick = (row.get("pick") or "").upper()
-        line_val = row.get("line") or ""
         odds = row.get("odds") or ""
         decision = row.get("decision") or ""
-        bits = [match]
+        if decision:
+            bet_label = "BET" if decision.upper().startswith("BET") else "NO_BET"
+        else:
+            bet_label = "BET" if str(row.get("bet") or "").strip() == "1" else "NO_BET"
+
+        bits = []
+        bits.append(kickoff[:10] if kickoff else day)
+        bits.append(match)
         if market:
             bits.append(market)
-        if pick:
-            bits.append(pick)
-        if line_val:
-            bits.append(f"line {line_val}")
         if odds:
             bits.append(f"odds {odds}")
-        if decision:
-            bits.append(decision)
+        bits.append(bet_label)
         items.append(" | ".join(bits))
     if not items:
         return 0
