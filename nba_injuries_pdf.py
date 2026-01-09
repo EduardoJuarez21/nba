@@ -71,6 +71,30 @@ def _normalize(s: str) -> str:
     return re.sub(r"\s+", " ", (s or "").strip().lower())
 
 
+def _tokenize_lines(lines: List[str]) -> List[str]:
+    return [ln.strip() for ln in lines if ln and ln.strip()]
+
+
+def _split_team_tokens(team: str) -> List[str]:
+    return [t for t in _normalize(team).split(" ") if t]
+
+
+def _match_team_at(
+    tokens_norm: List[str],
+    idx: int,
+    team_tokens: List[List[str]],
+    team_map: Dict[str, str],
+) -> Tuple[str | None, int]:
+    for tks in team_tokens:
+        end = idx + len(tks)
+        if end > len(tokens_norm):
+            continue
+        if tokens_norm[idx:end] == tks:
+            key = " ".join(tks)
+            return team_map.get(key), end
+    return None, idx
+
+
 def _parse_pdf(pdf_path: Path, team_names: List[str]) -> Dict[str, List[Dict[str, Any]]]:
     reader = PdfReader(str(pdf_path))
     lines: List[str] = []
@@ -84,40 +108,78 @@ def _parse_pdf(pdf_path: Path, team_names: List[str]) -> Dict[str, List[Dict[str
         for idx, line in enumerate(lines[:DEBUG_MAX_LINES], 1):
             print(f"[injury_debug] {idx:03d} {line}")
 
-    team_map = { _normalize(t): t for t in team_names }
-    team_keys = sorted(team_map.keys(), key=len, reverse=True)
+    team_map = {_normalize(t): t for t in team_names}
+    team_token_lists = sorted(
+        [_split_team_tokens(t) for t in team_names],
+        key=len,
+        reverse=True,
+    )
 
     injuries: Dict[str, List[Dict[str, Any]]] = {t: [] for t in team_names}
 
-    for raw in lines:
-        line = _normalize(raw)
-        if not line:
+    tokens = _tokenize_lines(lines)
+    tokens_norm = [_normalize(t) for t in tokens]
+    status_set = {s.lower() for s in STATUSES}
+    matchup_re = re.compile(r"^[A-Z]{2,4}@{1}[A-Z]{2,4}$")
+
+    cur_team = None
+    i = 0
+    while i < len(tokens):
+        team_match, new_idx = _match_team_at(tokens_norm, i, team_token_lists, team_map)
+        if team_match:
+            cur_team = team_match
+            i = new_idx
             continue
-        status = None
-        for st in STATUSES:
-            if line.endswith(st.lower()):
-                status = st
+
+        tok = tokens[i]
+        tok_norm = tokens_norm[i]
+
+        if not cur_team:
+            i += 1
+            continue
+
+        if matchup_re.match(tok):
+            i += 1
+            continue
+
+        starts_player = False
+        if "," in tok:
+            starts_player = True
+        elif i + 1 < len(tokens) and tokens[i + 1].endswith(","):
+            starts_player = True
+
+        if not starts_player:
+            i += 1
+            continue
+
+        name_parts = [tok]
+        i += 1
+        while i < len(tokens) and tokens_norm[i] not in status_set:
+            name_parts.append(tokens[i])
+            i += 1
+        if i >= len(tokens):
+            break
+
+        status = tokens[i].upper()
+        i += 1
+
+        reason_parts: List[str] = []
+        while i < len(tokens):
+            team_match, new_idx = _match_team_at(tokens_norm, i, team_token_lists, team_map)
+            if team_match:
                 break
-        if not status:
-            continue
-
-        team_match = None
-        for key in team_keys:
-            if line.startswith(key + " "):
-                team_match = team_map[key]
-                rest = raw[len(team_match):].strip()
+            if tokens_norm[i] in status_set:
                 break
-        if not team_match:
-            continue
+            if "," in tokens[i] or (i + 1 < len(tokens) and tokens[i + 1].endswith(",")):
+                break
+            if matchup_re.match(tokens[i]):
+                break
+            reason_parts.append(tokens[i])
+            i += 1
 
-        parts = re.split(r"\s{2,}", rest)
-        parts = [p.strip() for p in parts if p.strip()]
-        if len(parts) < 2:
-            continue
-
-        player = parts[0]
-        reason = " ".join(parts[1:-1]).strip()
-        injuries[team_match].append(
+        player = " ".join(name_parts).strip()
+        reason = " ".join(reason_parts).strip()
+        injuries[cur_team].append(
             {
                 "player": player,
                 "status": status,
