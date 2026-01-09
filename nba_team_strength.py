@@ -44,6 +44,8 @@ def main() -> None:
         season=SEASON,
         per_mode_detailed="PerGame",
     ).get_dict()
+    # Debug: imprime todo el payload de stats en consola.
+    print(json.dumps(stats, ensure_ascii=False, indent=2))
     result = (stats.get("resultSets") or [])[0] if stats else {}
     headers = result.get("headers") or []
     rows = result.get("rowSet") or []
