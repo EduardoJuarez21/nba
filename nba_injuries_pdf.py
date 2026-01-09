@@ -27,6 +27,8 @@ CACHE_DIR = Path(os.getenv("NBA_INJURY_CACHE_DIR", "./cache/nba_injuries"))
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 STATUSES = {"OUT", "DOUBTFUL", "QUESTIONABLE", "PROBABLE", "AVAILABLE"}
+DEBUG_INJ = True
+DEBUG_MAX_LINES = int(os.getenv("NBA_INJURY_DEBUG_LINES", "80"))
 
 
 def _read_fixtures(path: str) -> List[Dict[str, Any]]:
@@ -75,6 +77,12 @@ def _parse_pdf(pdf_path: Path, team_names: List[str]) -> Dict[str, List[Dict[str
     for page in reader.pages:
         text = page.extract_text() or ""
         lines.extend(text.splitlines())
+    if DEBUG_INJ:
+        dump_path = CACHE_DIR / f"{pdf_path.stem}_text.txt"
+        dump_path.write_text("\n".join(lines), encoding="utf-8")
+        print(f"[injury_debug] pdf={pdf_path.name} lines={len(lines)} dump={dump_path}")
+        for idx, line in enumerate(lines[:DEBUG_MAX_LINES], 1):
+            print(f"[injury_debug] {idx:03d} {line}")
 
     team_map = { _normalize(t): t for t in team_names }
     team_keys = sorted(team_map.keys(), key=len, reverse=True)
@@ -116,6 +124,10 @@ def _parse_pdf(pdf_path: Path, team_names: List[str]) -> Dict[str, List[Dict[str
                 "reason": reason,
             }
         )
+
+    if DEBUG_INJ:
+        total = sum(len(v) for v in injuries.values())
+        print(f"[injury_debug] parsed_items={total}")
 
     return injuries
 
