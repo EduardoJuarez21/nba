@@ -19,8 +19,8 @@ OUT_PATH = os.getenv("OUT_PATH_PRED", versioned_path(LEAGUE, "predictions", "pre
 OUT_TSV = os.getenv("OUT_TSV", f"./out/{LEAGUE}/picks_{DAY}.tsv")
 
 # ===== thresholds =====
-# Por defecto p>=0.65 (tu regla)
-P_MIN = float(os.getenv("P_MIN", "0.00"))
+# P-only defaults (puedes override con .env)
+P_MIN = float(os.getenv("P_MIN", "0.60"))
 ODDS_MIN = float(os.getenv("ODDS_MIN", "1.30"))
 EV_MIN = float(os.getenv("EV_MIN", "0.00"))
 
@@ -30,6 +30,49 @@ EV_MIN = float(os.getenv("EV_MIN", "0.00"))
 # total esperado  ~ Normal(mu=exp_total,  sigma=TOTAL_SIGMA)
 MARGIN_SIGMA = float(os.getenv("NBA_MARGIN_SIGMA", "12.5"))
 TOTAL_SIGMA = float(os.getenv("NBA_TOTAL_SIGMA", "15.0"))
+
+# ===== TSV columns =====
+TSV_COLS = [
+    "run_id",
+    "created_at_utc",
+    "kickoff_utc",
+    "home",
+    "away",
+    "match",
+    "market",
+    "pick",
+    "line",
+    "odds",
+    "book",
+    "books_count",
+    "exp_home",
+    "exp_away",
+    "exp_total",
+    "exp_margin",
+    "stake_u",
+    "p_hat",
+    "p_implied",
+    "edge",
+    "ev",
+    "hh_games",
+    "aa_games",
+    "decision",
+    "flags",
+    "result",
+]
+TSV_HEADER = "\t".join(TSV_COLS)
+
+def _stake_units(p_hat: float | None) -> float:
+    if not isinstance(p_hat, (int, float)):
+        return 0.0
+    if p_hat >= 0.68:
+        return 0.20
+    if p_hat >= 0.64:
+        return 0.15
+    if p_hat >= 0.60:
+        return 0.10
+    return 0.0
+
 
 # Para compatibilidad (ya no se usan, pero los dejo por si tu .env los trae)
 _ = float(os.getenv("NBA_MARGIN_SCALE", "13.0"))
@@ -120,7 +163,7 @@ def _expected_points(home: Dict[str, Any], away: Dict[str, Any]) -> Tuple[float,
 
 def _pick_best(candidates: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
     """
-    - BET: pasa thresholds (odds, p_hat, ev)
+    - BET: pasa thresholds (odds, p_hat)  # EV es informativo
     - si no hay BET, NO_BET con el "mejor" candidato
     desempate por EV.
     """
@@ -134,8 +177,6 @@ def _pick_best(candidates: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
         and c["odds"] >= ODDS_MIN
         and c.get("p_hat") is not None
         and c["p_hat"] >= P_MIN
-        and c.get("ev") is not None
-        and c["ev"] >= EV_MIN
     ]
     if bettable:
         return max(bettable, key=lambda x: (x["p_hat"], x.get("ev", -9999.0))), "BET"
@@ -190,10 +231,7 @@ def main() -> None:
         Path(OUT_PATH).parent.mkdir(parents=True, exist_ok=True)
         Path(OUT_TSV).parent.mkdir(parents=True, exist_ok=True)
         Path(OUT_PATH).write_text(json.dumps([], ensure_ascii=False, indent=2), encoding="utf-8")
-        Path(OUT_TSV).write_text(
-            "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult\n",
-            encoding="utf-8",
-        )
+        Path(OUT_TSV).write_text(TSV_HEADER + "\n", encoding="utf-8")
         print(f"OK -> {OUT_PATH} (items=0)")
         print(f"OK -> {OUT_TSV}")
         return
@@ -202,9 +240,7 @@ def main() -> None:
     created_at_utc = datetime.utcnow().isoformat() + "Z"
 
     out: List[Dict[str, Any]] = []
-    tsv_lines = [
-        "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult"
-    ]
+    tsv_lines = [TSV_HEADER]
 
     for item in ctx:
         match = item.get("match") or {}
@@ -409,8 +445,11 @@ def main() -> None:
 
         # Mantén tu lógica principal:
         if injuries_unknown:
-            decision = "NO_PICK"
+            flags.append("INJ_UNKNOWN")
+            if decision == "BET":
+                decision = "LEAN"
         elif has_out and decision == "BET":
+            flags.append("INJ_OUT_OR_DOUBT")
             decision = "LEAN"
 
         # Guard rails:
@@ -455,6 +494,16 @@ def main() -> None:
         p_implied = best_pick.get("p_implied")
         edge = best_pick.get("edge")
 
+        stake_u = 0.0
+        if decision in ("BET", "LEAN"):
+            stake_u = _stake_units(p_hat)
+            if decision == "LEAN":
+                stake_u = min(stake_u, 0.10)
+
+        # añade stake al pick final (útil para el JSON)
+        if isinstance(best_pick, dict):
+            best_pick["stake_u"] = stake_u
+
         tsv_lines.append(
             "\t".join(
                 [
@@ -472,9 +521,9 @@ def main() -> None:
                     str(books_count),
                     f"{exp_home:.4f}",
                     f"{exp_away:.4f}",
-                    "",
-                    "",
-                    "",
+                    f"{exp_total:.4f}",
+                    f"{exp_margin:.4f}",
+                    f"{stake_u:.2f}",
                     f"{p_hat:.4f}" if isinstance(p_hat, (int, float)) else "",
                     f"{p_implied:.4f}" if isinstance(p_implied, (int, float)) else "",
                     f"{edge:.4f}" if isinstance(edge, (int, float)) else "",

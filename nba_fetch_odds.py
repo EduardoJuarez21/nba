@@ -312,16 +312,17 @@ def main() -> None:
         best_event = None
         swapped = False
         for ev in odds_events:
-            if _norm_team(ev.get("home")) != _norm_team(home):
-                if _norm_team(ev.get("home")) == _norm_team(away) and _norm_team(ev.get("away")) == _norm_team(home):
-                    swapped = True
-                else:
-                    continue
-            if _norm_team(ev.get("away")) != _norm_team(away):
-                if _norm_team(ev.get("home")) == _norm_team(away) and _norm_team(ev.get("away")) == _norm_team(home):
-                    swapped = True
-                else:
-                    continue
+            ev_home = _norm_team(ev.get("home"))
+            ev_away = _norm_team(ev.get("away"))
+            fx_home = _norm_team(home)
+            fx_away = _norm_team(away)
+
+            direct = (ev_home == fx_home and ev_away == fx_away)
+            invert = (ev_home == fx_away and ev_away == fx_home)
+            if not direct and not invert:
+                continue
+
+            swapped = invert
             if not day:
                 best_event = ev
                 break
