@@ -677,7 +677,7 @@ def _fetch_scores_soccer(league: str, day: str) -> list:
     if not token:
         raise ValueError("Falta FOOTBALL_DATA_TOKEN en .env")
 
-    defaults = {"epl": "PL", "laliga": "PD", "ligamx": "LMX", "seriea": "SA"}
+    defaults = {"epl": "PL", "laliga": "PD", "ligamx": "LMX", "seriea": "SA", "bundesliga": "BL1"}
     comp = os.getenv(f"{league.upper()}_COMPETITION_CODE") or defaults.get(league)
     if not comp:
         raise ValueError(f"Missing competition code for league '{league}'")

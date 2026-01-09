@@ -11,6 +11,7 @@ LEAGUE_DEFAULTS = {
     "laliga": {"competition_code": "PD", "odds_sport": "soccer_spain_la_liga"},
     "ligamx": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
     "seriea": {"competition_code": "SA", "odds_sport": "soccer_italy_serie_a"},
+    "bundesliga": {"competition_code": "BL1", "odds_sport": "soccer_germany_bundesliga"},
     "nba": {},
     "nfl": {},
 }
@@ -137,6 +138,7 @@ def main() -> str:
             "laliga": "futbol_laliga_predicciones.py",
             "ligamx": "futbol_ligamx_predicciones.py",
             "seriea": "futbol_seriea_predicciones.py",
+            "bundesliga": "futbol_bundesliga_predicciones.py",
         }.get(league, "futbol_predicciones.py")
         steps = [
             ("fixtures", [python, "futbol_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
