@@ -18,11 +18,22 @@ CONTEXT_PATH = os.getenv("OUT_PATH_FEATURES", versioned_path(LEAGUE, "features",
 OUT_PATH = os.getenv("OUT_PATH_PRED", versioned_path(LEAGUE, "predictions", "predictions", DAY))
 OUT_TSV = os.getenv("OUT_TSV", f"./out/{LEAGUE}/picks_{DAY}.tsv")
 
+# ===== thresholds =====
+# Por defecto p>=0.65 (tu regla)
 P_MIN = float(os.getenv("P_MIN", "0.00"))
 ODDS_MIN = float(os.getenv("ODDS_MIN", "1.30"))
 EV_MIN = float(os.getenv("EV_MIN", "0.00"))
-MARGIN_SCALE = float(os.getenv("NBA_MARGIN_SCALE", "13.0"))
-TOTAL_SCALE = float(os.getenv("NBA_TOTAL_SCALE", "15.0"))
+
+# ===== calibration params =====
+# Sustituyen el "scale" de la logística con algo más interpretable:
+# margen esperado ~ Normal(mu=exp_margin, sigma=MARGIN_SIGMA)
+# total esperado  ~ Normal(mu=exp_total,  sigma=TOTAL_SIGMA)
+MARGIN_SIGMA = float(os.getenv("NBA_MARGIN_SIGMA", "12.5"))
+TOTAL_SIGMA = float(os.getenv("NBA_TOTAL_SIGMA", "15.0"))
+
+# Para compatibilidad (ya no se usan, pero los dejo por si tu .env los trae)
+_ = float(os.getenv("NBA_MARGIN_SCALE", "13.0"))
+_ = float(os.getenv("NBA_TOTAL_SCALE", "15.0"))
 
 
 def _read_json(path: str) -> Any:
@@ -31,8 +42,9 @@ def _read_json(path: str) -> Any:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def _logistic(x: float) -> float:
-    return 1.0 / (1.0 + math.exp(-x))
+def _norm_cdf(z: float) -> float:
+    # CDF Normal estándar usando erf (sin dependencias externas)
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
 
 
 def _ev_decimal(p_win: float, odds: float) -> float:
@@ -47,6 +59,22 @@ def _p_implied_decimal(odds: float) -> float:
     return 1.0 / odds
 
 
+def _p_implied_pair(odds_a: float | None, odds_b: float | None) -> Tuple[float | None, float | None]:
+    """
+    Quita vig normalizando el par:
+      pA = (1/oddsA) / ((1/oddsA)+(1/oddsB))
+      pB = (1/oddsB) / ((1/oddsA)+(1/oddsB))
+    """
+    if not odds_a or not odds_b or odds_a <= 0 or odds_b <= 0:
+        return None, None
+    ia = 1.0 / odds_a
+    ib = 1.0 / odds_b
+    s = ia + ib
+    if s <= 0:
+        return None, None
+    return ia / s, ib / s
+
+
 def _as_float(x: Any) -> float | None:
     try:
         if x is None:
@@ -56,9 +84,7 @@ def _as_float(x: Any) -> float | None:
         return None
 
 
-def _expected_points(
-    home: Dict[str, Any], away: Dict[str, Any]
-) -> Tuple[float, float, str, List[str]]:
+def _expected_points(home: Dict[str, Any], away: Dict[str, Any]) -> Tuple[float, float, str, List[str]]:
     """
     Retorna:
       exp_home, exp_away,
@@ -94,10 +120,9 @@ def _expected_points(
 
 def _pick_best(candidates: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
     """
-    Mantiene tu lógica:
     - BET: pasa thresholds (odds, p_hat, ev)
     - si no hay BET, NO_BET con el "mejor" candidato
-    Mejora: desempate por EV (sin volverte EV-first).
+    desempate por EV.
     """
     if not candidates:
         return {}, "NO_PICK"
@@ -105,26 +130,25 @@ def _pick_best(candidates: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
     bettable = [
         c
         for c in candidates
-        if c["odds"] is not None
+        if c.get("odds") is not None
         and c["odds"] >= ODDS_MIN
+        and c.get("p_hat") is not None
         and c["p_hat"] >= P_MIN
+        and c.get("ev") is not None
         and c["ev"] >= EV_MIN
     ]
     if bettable:
-        # p_hat desc, ev desc (desempate)
         return max(bettable, key=lambda x: (x["p_hat"], x.get("ev", -9999.0))), "BET"
 
-    # NO_BET: igual, pero desempata por EV
-    return max(candidates, key=lambda x: (x["p_hat"], x.get("ev", -9999.0))), "NO_BET"
+    return max(candidates, key=lambda x: (x.get("p_hat", 0.0), x.get("ev", -9999.0))), "NO_BET"
 
 
 def _injuries_suspect(context: Dict[str, Any]) -> bool:
     """
-    Heurística segura:
     Si injuries_unknown=False pero:
       - home_injuries y away_injuries están vacíos
-      - y counts (OUT/DOUBTFUL/QUESTIONABLE/PROBABLE/AVAILABLE) están en 0
-    entonces probablemente NO se parseó nada (no “cero lesiones real”).
+      - y counts están en 0 o faltan
+    => probablemente no se parseó (sospechoso).
     """
     if bool(context.get("injuries_unknown")):
         return False
@@ -137,12 +161,27 @@ def _injuries_suspect(context: Dict[str, Any]) -> bool:
     def _all_zero(flags: Dict[str, Any]) -> bool:
         counts = (flags or {}).get("counts") or {}
         if not isinstance(counts, dict) or not counts:
-            return True  # si no hay counts, también es sospechoso
+            return True
         return all((_as_float(v) or 0.0) == 0.0 for v in counts.values())
 
     hf = context.get("home_injury_flags") or {}
     af = context.get("away_injury_flags") or {}
     return _all_zero(hf) and _all_zero(af)
+
+
+def _books_count_for_pick(candidates: List[Dict[str, Any]], best_pick: Dict[str, Any]) -> int:
+    mkt = best_pick.get("market")
+    line = best_pick.get("line")
+
+    def same_bucket(c: Dict[str, Any]) -> bool:
+        if c.get("market") != mkt:
+            return False
+        if mkt in ("TOTAL", "SPREAD"):
+            return c.get("line") == line
+        # ML (sin line)
+        return True
+
+    return len({c.get("book") for c in candidates if same_bucket(c) and c.get("book")})
 
 
 def main() -> None:
@@ -185,84 +224,105 @@ def main() -> None:
 
         candidates: List[Dict[str, Any]] = []
 
+        # ======================
+        # ML (HOME/AWAY) — p̂ via Normal CDF, p_implied sin vig si hay ambos lados
+        # ======================
         ml = (odds.get("best") or {}).get("ml") or {}
-        if ml.get("HOME"):
-            odds_val = float(ml["HOME"]["odds"])
-            p_hat = _logistic(exp_margin / MARGIN_SCALE)
-            p_imp = _p_implied_decimal(odds_val)
+        odds_home = float(ml["HOME"]["odds"]) if ml.get("HOME") else None
+        odds_away = float(ml["AWAY"]["odds"]) if ml.get("AWAY") else None
+
+        p_imp_home, p_imp_away = _p_implied_pair(odds_home, odds_away)
+        # fallback si falta un lado
+        if p_imp_home is None and odds_home:
+            p_imp_home = _p_implied_decimal(odds_home)
+        if p_imp_away is None and odds_away:
+            p_imp_away = _p_implied_decimal(odds_away)
+
+        if ml.get("HOME") and odds_home:
+            p_hat = _norm_cdf(exp_margin / MARGIN_SIGMA)
             candidates.append(
                 {
                     "market": "ML",
                     "pick": "HOME",
                     "line": None,
                     "p_hat": p_hat,
-                    "odds": odds_val,
+                    "odds": odds_home,
                     "book": ml["HOME"].get("book"),
-                    "p_implied": p_imp,
-                    "edge": p_hat - p_imp,
-                    "ev": _ev_decimal(p_hat, odds_val),
+                    "p_implied": p_imp_home,
+                    "edge": (p_hat - p_imp_home) if p_imp_home is not None else None,
+                    "ev": _ev_decimal(p_hat, odds_home),
                 }
             )
-        if ml.get("AWAY"):
-            odds_val = float(ml["AWAY"]["odds"])
-            p_hat = _logistic(-exp_margin / MARGIN_SCALE)
-            p_imp = _p_implied_decimal(odds_val)
+
+        if ml.get("AWAY") and odds_away:
+            p_hat = _norm_cdf((-exp_margin) / MARGIN_SIGMA)
             candidates.append(
                 {
                     "market": "ML",
                     "pick": "AWAY",
                     "line": None,
                     "p_hat": p_hat,
-                    "odds": odds_val,
+                    "odds": odds_away,
                     "book": ml["AWAY"].get("book"),
-                    "p_implied": p_imp,
-                    "edge": p_hat - p_imp,
-                    "ev": _ev_decimal(p_hat, odds_val),
+                    "p_implied": p_imp_away,
+                    "edge": (p_hat - p_imp_away) if p_imp_away is not None else None,
+                    "ev": _ev_decimal(p_hat, odds_away),
                 }
             )
 
+        # ======================
+        # TOTAL — p̂ via Normal CDF, p_implied sin vig por línea
+        # ======================
         totals = (odds.get("best") or {}).get("totals_by_line") or {}
         for line_str, sides in totals.items():
             line = _as_float(line_str)
             if line is None:
                 continue
 
-            if sides.get("over"):
-                odds_val = float(sides["over"]["odds"])
-                p_hat = _logistic((exp_total - line) / TOTAL_SCALE)
-                p_imp = _p_implied_decimal(odds_val)
+            odds_over = float(sides["over"]["odds"]) if sides.get("over") else None
+            odds_under = float(sides["under"]["odds"]) if sides.get("under") else None
+
+            p_imp_over, p_imp_under = _p_implied_pair(odds_over, odds_under)
+            if p_imp_over is None and odds_over:
+                p_imp_over = _p_implied_decimal(odds_over)
+            if p_imp_under is None and odds_under:
+                p_imp_under = _p_implied_decimal(odds_under)
+
+            if sides.get("over") and odds_over:
+                p_hat = _norm_cdf((exp_total - line) / TOTAL_SIGMA)
                 candidates.append(
                     {
                         "market": "TOTAL",
                         "pick": "OVER",
                         "line": line,
                         "p_hat": p_hat,
-                        "odds": odds_val,
+                        "odds": odds_over,
                         "book": sides["over"].get("book"),
-                        "p_implied": p_imp,
-                        "edge": p_hat - p_imp,
-                        "ev": _ev_decimal(p_hat, odds_val),
+                        "p_implied": p_imp_over,
+                        "edge": (p_hat - p_imp_over) if p_imp_over is not None else None,
+                        "ev": _ev_decimal(p_hat, odds_over),
                     }
                 )
 
-            if sides.get("under"):
-                odds_val = float(sides["under"]["odds"])
-                p_hat = _logistic((line - exp_total) / TOTAL_SCALE)
-                p_imp = _p_implied_decimal(odds_val)
+            if sides.get("under") and odds_under:
+                p_hat = _norm_cdf((line - exp_total) / TOTAL_SIGMA)
                 candidates.append(
                     {
                         "market": "TOTAL",
                         "pick": "UNDER",
                         "line": line,
                         "p_hat": p_hat,
-                        "odds": odds_val,
+                        "odds": odds_under,
                         "book": sides["under"].get("book"),
-                        "p_implied": p_imp,
-                        "edge": p_hat - p_imp,
-                        "ev": _ev_decimal(p_hat, odds_val),
+                        "p_implied": p_imp_under,
+                        "edge": (p_hat - p_imp_under) if p_imp_under is not None else None,
+                        "ev": _ev_decimal(p_hat, odds_under),
                     }
                 )
 
+        # ======================
+        # SPREAD — p̂ via Normal CDF, p_implied sin vig por línea
+        # ======================
         spreads = (odds.get("best") or {}).get("spreads_by_line") or {}
         for line_str, sides in spreads.items():
             line = _as_float(line_str)
@@ -272,53 +332,55 @@ def main() -> None:
             home_side = sides.get("home")
             away_side = sides.get("away")
 
-            if home_side:
-                # line_val YA trae el signo (ej HOME -5.5)
+            # odds para normalizar sin vig si existen ambos lados
+            odds_home_sp = float(home_side["odds"]) if home_side and home_side.get("odds") is not None else None
+            odds_away_sp = float(away_side["odds"]) if away_side and away_side.get("odds") is not None else None
+            p_imp_home_sp, p_imp_away_sp = _p_implied_pair(odds_home_sp, odds_away_sp)
+            if p_imp_home_sp is None and odds_home_sp:
+                p_imp_home_sp = _p_implied_decimal(odds_home_sp)
+            if p_imp_away_sp is None and odds_away_sp:
+                p_imp_away_sp = _p_implied_decimal(odds_away_sp)
+
+            if home_side and odds_home_sp:
+                # line_val YA trae el signo (ej HOME -5.5). fallback -line si viene raro.
                 line_val = float(home_side.get("line", -line))
-                odds_val = float(home_side["odds"])
-
-                # ✅ FIX: HOME spread correcto con convención con signo
-                # cubre si exp_margin + line_val > 0
-                p_hat = _logistic((exp_margin + line_val) / MARGIN_SCALE)
-
-                p_imp = _p_implied_decimal(odds_val)
+                # HOME cubre si exp_margin + line_val > 0
+                p_hat = _norm_cdf((exp_margin + line_val) / MARGIN_SIGMA)
                 candidates.append(
                     {
                         "market": "SPREAD",
                         "pick": "HOME",
                         "line": line_val,
                         "p_hat": p_hat,
-                        "odds": odds_val,
+                        "odds": odds_home_sp,
                         "book": home_side.get("book"),
-                        "p_implied": p_imp,
-                        "edge": p_hat - p_imp,
-                        "ev": _ev_decimal(p_hat, odds_val),
+                        "p_implied": p_imp_home_sp,
+                        "edge": (p_hat - p_imp_home_sp) if p_imp_home_sp is not None else None,
+                        "ev": _ev_decimal(p_hat, odds_home_sp),
                     }
                 )
 
-            if away_side:
+            if away_side and odds_away_sp:
                 line_val = float(away_side.get("line", line))
-                odds_val = float(away_side["odds"])
-
-                # (se mantiene como estaba)
-                p_hat = _logistic((line_val - exp_margin) / MARGIN_SCALE)
-
-                p_imp = _p_implied_decimal(odds_val)
+                # AWAY cubre si line_val - exp_margin > 0
+                p_hat = _norm_cdf((line_val - exp_margin) / MARGIN_SIGMA)
                 candidates.append(
                     {
                         "market": "SPREAD",
                         "pick": "AWAY",
                         "line": line_val,
                         "p_hat": p_hat,
-                        "odds": odds_val,
+                        "odds": odds_away_sp,
                         "book": away_side.get("book"),
-                        "p_implied": p_imp,
-                        "edge": p_hat - p_imp,
-                        "ev": _ev_decimal(p_hat, odds_val),
+                        "p_implied": p_imp_away_sp,
+                        "edge": (p_hat - p_imp_away_sp) if p_imp_away_sp is not None else None,
+                        "ev": _ev_decimal(p_hat, odds_away_sp),
                     }
                 )
 
+        # ======================
         # Injuries gates + flags
+        # ======================
         injuries_unknown = bool(context.get("injuries_unknown"))
         injuries_suspect = _injuries_suspect(context)
 
@@ -328,8 +390,6 @@ def main() -> None:
 
         best_pick, decision = _pick_best(candidates)
 
-        # auditoría: cuántos books participaron en este juego (entre candidatos)
-        books_count = len({c.get("book") for c in candidates if c.get("book")})
         hh_games = home_strength.get("games")
         aa_games = away_strength.get("games")
 
@@ -337,7 +397,6 @@ def main() -> None:
         if data_quality == "LOW":
             flags.append("DATA_LOW")
             if missing_stats:
-                # opcional: deja huella de qué faltó (corto)
                 flags.append("MISSING_" + ",".join(missing_stats))
 
         if injuries_unknown:
@@ -354,9 +413,7 @@ def main() -> None:
         elif has_out and decision == "BET":
             decision = "LEAN"
 
-        # Guard rails (sin romper flujo):
-        # - Si data está LOW, no quiero BET "confiado" (degrada)
-        # - Si data está LOW y EV<0, mejor NO_PICK
+        # Guard rails:
         best_ev = best_pick.get("ev")
         if data_quality == "LOW":
             if isinstance(best_ev, (int, float)) and best_ev < 0:
@@ -364,16 +421,16 @@ def main() -> None:
             elif decision == "BET":
                 decision = "LEAN"
 
-        # Injuries sospechosas: degrada BET->LEAN (sin matarlo todo)
         if injuries_suspect and decision == "BET":
             decision = "LEAN"
 
-        # Spreads grandes (alta varianza por garbage time/backdoor): degrada BET -> LEAN
+        # Spreads grandes => alta varianza por backdoor/garbage time
         if best_pick.get("market") == "SPREAD":
             lv = best_pick.get("line")
-            if isinstance(lv, (int, float)) and abs(lv) >= 12 and decision == "BET":
-                decision = "LEAN"
-                flags.append("BIG_SPREAD_DEGRADE")
+            if isinstance(lv, (int, float)) and abs(lv) >= 12:
+                flags.append("BIG_SPREAD")
+                if decision == "BET":
+                    decision = "LEAN"
 
         if not best_pick:
             best_pick = {
@@ -387,6 +444,9 @@ def main() -> None:
                 "edge": None,
                 "ev": None,
             }
+
+        # books_count ahora por pick (market+line)
+        books_count = _books_count_for_pick(candidates, best_pick)
 
         match_label = f"{home} vs {away}"
         p_hat = best_pick.get("p_hat")
@@ -438,11 +498,16 @@ def main() -> None:
                     "expected_margin": exp_margin,
                     "data_quality": data_quality,
                     "missing_stats": missing_stats,
+                    "params": {
+                        "margin_sigma": MARGIN_SIGMA,
+                        "total_sigma": TOTAL_SIGMA,
+                    },
                 },
                 "best_pick": {
                     "decision": decision,
                     "pick": best_pick,
                     "flags": flags,
+                    "books_count_pick": books_count,
                 },
                 "candidates": candidates,
             }
