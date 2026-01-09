@@ -22,14 +22,19 @@ OUT_TSV = os.getenv("OUT_TSV", f"./out/{LEAGUE}/picks_{DAY}.tsv")
 # P-only defaults (puedes override con .env)
 P_MIN = float(os.getenv("P_MIN", "0.60"))
 ODDS_MIN = float(os.getenv("ODDS_MIN", "1.30"))
-EV_MIN = float(os.getenv("EV_MIN", "0.00"))
+EV_MIN = float(os.getenv("EV_MIN", "0.00"))  # informativo
+RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
 
 # ===== calibration params =====
-# Sustituyen el "scale" de la logística con algo más interpretable:
 # margen esperado ~ Normal(mu=exp_margin, sigma=MARGIN_SIGMA)
 # total esperado  ~ Normal(mu=exp_total,  sigma=TOTAL_SIGMA)
 MARGIN_SIGMA = float(os.getenv("NBA_MARGIN_SIGMA", "12.5"))
 TOTAL_SIGMA = float(os.getenv("NBA_TOTAL_SIGMA", "15.0"))
+PACE_BASELINE = float(os.getenv("NBA_PACE_BASELINE", "100.0"))
+SIGMA_MIN_MARGIN = float(os.getenv("NBA_SIGMA_MIN_MARGIN", "10.0"))
+SIGMA_MAX_MARGIN = float(os.getenv("NBA_SIGMA_MAX_MARGIN", "15.0"))
+SIGMA_MIN_TOTAL = float(os.getenv("NBA_SIGMA_MIN_TOTAL", "13.0"))
+SIGMA_MAX_TOTAL = float(os.getenv("NBA_SIGMA_MAX_TOTAL", "19.0"))
 
 # ===== TSV columns =====
 TSV_COLS = [
@@ -61,6 +66,7 @@ TSV_COLS = [
     "result",
 ]
 TSV_HEADER = "\t".join(TSV_COLS)
+
 
 def _stake_units(p_hat: float | None) -> float:
     if not isinstance(p_hat, (int, float)):
@@ -104,7 +110,7 @@ def _p_implied_decimal(odds: float) -> float:
 
 def _p_implied_pair(odds_a: float | None, odds_b: float | None) -> Tuple[float | None, float | None]:
     """
-    Quita vig normalizando el par:
+    Quita vig normalizando el par (solo si el par representa el MISMO mercado):
       pA = (1/oddsA) / ((1/oddsA)+(1/oddsB))
       pB = (1/oddsB) / ((1/oddsA)+(1/oddsB))
     """
@@ -127,10 +133,39 @@ def _as_float(x: Any) -> float | None:
         return None
 
 
-def _expected_points(home: Dict[str, Any], away: Dict[str, Any]) -> Tuple[float, float, str, List[str]]:
+def _rest_adjust(rest_flags: Dict[str, Any] | None) -> float:
+    if not rest_flags:
+        return 0.0
+    adj = 0.0
+    if rest_flags.get("b2b"):
+        adj -= 1.5
+    if rest_flags.get("three_in_four"):
+        adj -= 1.0
+    return adj
+
+
+def _injury_penalty(inj_flags: Dict[str, Any] | None) -> float:
+    if not inj_flags:
+        return 0.0
+    counts = inj_flags.get("counts") or {}
+    out_cnt = int(counts.get("OUT") or 0)
+    doubtful_cnt = int(counts.get("DOUBTFUL") or 0)
+    questionable_cnt = int(counts.get("QUESTIONABLE") or 0)
+    penalty = (0.6 * out_cnt) + (0.4 * doubtful_cnt) + (0.2 * questionable_cnt)
+    return min(3.0, penalty)
+
+
+def _expected_points(
+    home: Dict[str, Any],
+    away: Dict[str, Any],
+    home_rest: Dict[str, Any] | None = None,
+    away_rest: Dict[str, Any] | None = None,
+    home_inj_flags: Dict[str, Any] | None = None,
+    away_inj_flags: Dict[str, Any] | None = None,
+) -> Tuple[float, float, float, str, List[str]]:
     """
     Retorna:
-      exp_home, exp_away,
+      exp_home, exp_away, exp_pos,
       data_quality: "OK" | "LOW",
       missing: lista de campos faltantes (para flags)
     """
@@ -141,24 +176,94 @@ def _expected_points(home: Dict[str, Any], away: Dict[str, Any]) -> Tuple[float,
     away_pf = _as_float(away.get("pf_pg"))
     away_pa = _as_float(away.get("pa_pg"))
 
-    if home_pf is None:
-        missing.append("HOME_PF")
-        home_pf = 110.0
-    if home_pa is None:
-        missing.append("HOME_PA")
-        home_pa = 110.0
-    if away_pf is None:
-        missing.append("AWAY_PF")
-        away_pf = 110.0
-    if away_pa is None:
-        missing.append("AWAY_PA")
-        away_pa = 110.0
+    home_ortg = _as_float(home.get("ortg"))
+    home_drtg = _as_float(home.get("drtg"))
+    home_pace = _as_float(home.get("pace"))
+    away_ortg = _as_float(away.get("ortg"))
+    away_drtg = _as_float(away.get("drtg"))
+    away_pace = _as_float(away.get("pace"))
 
-    exp_home = (home_pf + away_pa) / 2.0
-    exp_away = (away_pf + home_pa) / 2.0
+    home_ortg_h = _as_float(home.get("home_ortg"))
+    home_drtg_h = _as_float(home.get("home_drtg"))
+    home_pace_h = _as_float(home.get("home_pace"))
+    away_ortg_a = _as_float(away.get("away_ortg"))
+    away_drtg_a = _as_float(away.get("away_drtg"))
+    away_pace_a = _as_float(away.get("away_pace"))
+
+    use_split_adv = all(
+        v is not None
+        for v in (home_ortg_h, home_drtg_h, home_pace_h, away_ortg_a, away_drtg_a, away_pace_a)
+    )
+    use_adv = all(
+        v is not None
+        for v in (home_ortg, home_drtg, home_pace, away_ortg, away_drtg, away_pace)
+    )
+
+    if use_split_adv:
+        exp_pos = (home_pace_h + away_pace_a) / 2.0
+        exp_home = ((home_ortg_h + away_drtg_a) / 2.0) * exp_pos / 100.0
+        exp_away = ((away_ortg_a + home_drtg_h) / 2.0) * exp_pos / 100.0
+    elif use_adv:
+        exp_pos = (home_pace + away_pace) / 2.0
+        exp_home = ((home_ortg + away_drtg) / 2.0) * exp_pos / 100.0
+        exp_away = ((away_ortg + home_drtg) / 2.0) * exp_pos / 100.0
+    else:
+        if home_pf is None:
+            missing.append("HOME_PF")
+            home_pf = 110.0
+        if home_pa is None:
+            missing.append("HOME_PA")
+            home_pa = 110.0
+        if away_pf is None:
+            missing.append("AWAY_PF")
+            away_pf = 110.0
+        if away_pa is None:
+            missing.append("AWAY_PA")
+            away_pa = 110.0
+
+        for key, val in (
+            ("HOME_ORTG", home_ortg),
+            ("HOME_DRTG", home_drtg),
+            ("HOME_PACE", home_pace),
+            ("AWAY_ORTG", away_ortg),
+            ("AWAY_DRTG", away_drtg),
+            ("AWAY_PACE", away_pace),
+        ):
+            if val is None:
+                missing.append(key)
+
+        exp_home = (home_pf + away_pa) / 2.0
+        exp_away = (away_pf + home_pa) / 2.0
+        exp_pos = (home_pace or away_pace or PACE_BASELINE)
+
+    last10_ortg = _as_float(home.get("last10_ortg"))
+    last10_drtg = _as_float(home.get("last10_drtg"))
+    last10_pace = _as_float(home.get("last10_pace"))
+    last10_ortg_a = _as_float(away.get("last10_ortg"))
+    last10_drtg_a = _as_float(away.get("last10_drtg"))
+    last10_pace_a = _as_float(away.get("last10_pace"))
+    if all(
+        v is not None
+        for v in (last10_ortg, last10_drtg, last10_pace, last10_ortg_a, last10_drtg_a, last10_pace_a)
+    ):
+        exp_pos_l10 = (last10_pace + last10_pace_a) / 2.0
+        exp_home_l10 = ((last10_ortg + last10_drtg_a) / 2.0) * exp_pos_l10 / 100.0
+        exp_away_l10 = ((last10_ortg_a + last10_drtg) / 2.0) * exp_pos_l10 / 100.0
+        exp_home = (1.0 - RECENT_WEIGHT) * exp_home + RECENT_WEIGHT * exp_home_l10
+        exp_away = (1.0 - RECENT_WEIGHT) * exp_away + RECENT_WEIGHT * exp_away_l10
+        exp_pos = (1.0 - RECENT_WEIGHT) * exp_pos + RECENT_WEIGHT * exp_pos_l10
+
+    exp_home += _rest_adjust(home_rest)
+    exp_away += _rest_adjust(away_rest)
+
+    exp_home -= _injury_penalty(home_inj_flags)
+    exp_away -= _injury_penalty(away_inj_flags)
+
+    exp_home = max(70.0, exp_home)
+    exp_away = max(70.0, exp_away)
 
     data_quality = "LOW" if missing else "OK"
-    return exp_home, exp_away, data_quality, missing
+    return exp_home, exp_away, exp_pos, data_quality, missing
 
 
 def _pick_best(candidates: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
@@ -211,18 +316,41 @@ def _injuries_suspect(context: Dict[str, Any]) -> bool:
 
 
 def _books_count_for_pick(candidates: List[Dict[str, Any]], best_pick: Dict[str, Any]) -> int:
+    """
+    Cuenta books SOLO para el mismo market+pick y (si aplica) la misma línea.
+    Fix: antes contaba ambos lados (OVER+UNDER / HOME+AWAY) y lo inflaba.
+    """
     mkt = best_pick.get("market")
     line = best_pick.get("line")
+    pick = best_pick.get("pick")
 
     def same_bucket(c: Dict[str, Any]) -> bool:
         if c.get("market") != mkt:
             return False
+        if c.get("pick") != pick:
+            return False
         if mkt in ("TOTAL", "SPREAD"):
             return c.get("line") == line
-        # ML (sin line)
-        return True
+        return True  # ML (sin line)
 
     return len({c.get("book") for c in candidates if same_bucket(c) and c.get("book")})
+
+
+def _p_implied_pair_if_same_book(
+    odds_a: float | None,
+    odds_b: float | None,
+    book_a: Any | None,
+    book_b: Any | None,
+) -> Tuple[float | None, float | None]:
+    """
+    Solo quitamos vig si ambos lados vienen del MISMO book; si no, devuelve (None, None)
+    para que caiga al fallback 1/odds individual.
+    """
+    if not book_a or not book_b:
+        return None, None
+    if str(book_a) != str(book_b):
+        return None, None
+    return _p_implied_pair(odds_a, odds_b)
 
 
 def main() -> None:
@@ -253,29 +381,46 @@ def main() -> None:
 
         home_strength = context.get("home_strength") or {}
         away_strength = context.get("away_strength") or {}
+        home_rest = context.get("home_rest") or {}
+        away_rest = context.get("away_rest") or {}
+        home_inj_flags = context.get("home_injury_flags") or {}
+        away_inj_flags = context.get("away_injury_flags") or {}
 
-        exp_home, exp_away, data_quality, missing_stats = _expected_points(home_strength, away_strength)
+        exp_home, exp_away, exp_pos, data_quality, missing_stats = _expected_points(
+            home_strength,
+            away_strength,
+            home_rest,
+            away_rest,
+            home_inj_flags,
+            away_inj_flags,
+        )
         exp_total = exp_home + exp_away
         exp_margin = exp_home - exp_away
+        pace_factor = (exp_pos / PACE_BASELINE) if exp_pos else 1.0
+        sigma_margin = min(max(MARGIN_SIGMA * pace_factor, SIGMA_MIN_MARGIN), SIGMA_MAX_MARGIN)
+        sigma_total = min(max(TOTAL_SIGMA * pace_factor, SIGMA_MIN_TOTAL), SIGMA_MAX_TOTAL)
 
         candidates: List[Dict[str, Any]] = []
 
         # ======================
-        # ML (HOME/AWAY) — p̂ via Normal CDF, p_implied sin vig si hay ambos lados
+        # ML (HOME/AWAY) — p̂ via Normal CDF, p_implied sin vig SOLO si ambos lados son del mismo book
         # ======================
         ml = (odds.get("best") or {}).get("ml") or {}
         odds_home = float(ml["HOME"]["odds"]) if ml.get("HOME") else None
         odds_away = float(ml["AWAY"]["odds"]) if ml.get("AWAY") else None
+        book_home = ml["HOME"].get("book") if ml.get("HOME") else None
+        book_away = ml["AWAY"].get("book") if ml.get("AWAY") else None
 
-        p_imp_home, p_imp_away = _p_implied_pair(odds_home, odds_away)
-        # fallback si falta un lado
+        p_imp_home, p_imp_away = _p_implied_pair_if_same_book(odds_home, odds_away, book_home, book_away)
+
+        # fallback si falta un lado o no son del mismo book
         if p_imp_home is None and odds_home:
             p_imp_home = _p_implied_decimal(odds_home)
         if p_imp_away is None and odds_away:
             p_imp_away = _p_implied_decimal(odds_away)
 
         if ml.get("HOME") and odds_home:
-            p_hat = _norm_cdf(exp_margin / MARGIN_SIGMA)
+            p_hat = _norm_cdf(exp_margin / sigma_margin)
             candidates.append(
                 {
                     "market": "ML",
@@ -283,7 +428,7 @@ def main() -> None:
                     "line": None,
                     "p_hat": p_hat,
                     "odds": odds_home,
-                    "book": ml["HOME"].get("book"),
+                    "book": book_home,
                     "p_implied": p_imp_home,
                     "edge": (p_hat - p_imp_home) if p_imp_home is not None else None,
                     "ev": _ev_decimal(p_hat, odds_home),
@@ -291,7 +436,7 @@ def main() -> None:
             )
 
         if ml.get("AWAY") and odds_away:
-            p_hat = _norm_cdf((-exp_margin) / MARGIN_SIGMA)
+            p_hat = _norm_cdf((-exp_margin) / sigma_margin)
             candidates.append(
                 {
                     "market": "ML",
@@ -299,7 +444,7 @@ def main() -> None:
                     "line": None,
                     "p_hat": p_hat,
                     "odds": odds_away,
-                    "book": ml["AWAY"].get("book"),
+                    "book": book_away,
                     "p_implied": p_imp_away,
                     "edge": (p_hat - p_imp_away) if p_imp_away is not None else None,
                     "ev": _ev_decimal(p_hat, odds_away),
@@ -307,7 +452,7 @@ def main() -> None:
             )
 
         # ======================
-        # TOTAL — p̂ via Normal CDF, p_implied sin vig por línea
+        # TOTAL — p̂ via Normal CDF, p_implied sin vig SOLO si ambos lados son del mismo book (por línea)
         # ======================
         totals = (odds.get("best") or {}).get("totals_by_line") or {}
         for line_str, sides in totals.items():
@@ -315,17 +460,22 @@ def main() -> None:
             if line is None:
                 continue
 
-            odds_over = float(sides["over"]["odds"]) if sides.get("over") else None
-            odds_under = float(sides["under"]["odds"]) if sides.get("under") else None
+            over_side = sides.get("over")
+            under_side = sides.get("under")
 
-            p_imp_over, p_imp_under = _p_implied_pair(odds_over, odds_under)
+            odds_over = float(over_side["odds"]) if over_side and over_side.get("odds") is not None else None
+            odds_under = float(under_side["odds"]) if under_side and under_side.get("odds") is not None else None
+            book_over = over_side.get("book") if over_side else None
+            book_under = under_side.get("book") if under_side else None
+
+            p_imp_over, p_imp_under = _p_implied_pair_if_same_book(odds_over, odds_under, book_over, book_under)
             if p_imp_over is None and odds_over:
                 p_imp_over = _p_implied_decimal(odds_over)
             if p_imp_under is None and odds_under:
                 p_imp_under = _p_implied_decimal(odds_under)
 
-            if sides.get("over") and odds_over:
-                p_hat = _norm_cdf((exp_total - line) / TOTAL_SIGMA)
+            if over_side and odds_over:
+                p_hat = _norm_cdf((exp_total - line) / sigma_total)
                 candidates.append(
                     {
                         "market": "TOTAL",
@@ -333,15 +483,15 @@ def main() -> None:
                         "line": line,
                         "p_hat": p_hat,
                         "odds": odds_over,
-                        "book": sides["over"].get("book"),
+                        "book": book_over,
                         "p_implied": p_imp_over,
                         "edge": (p_hat - p_imp_over) if p_imp_over is not None else None,
                         "ev": _ev_decimal(p_hat, odds_over),
                     }
                 )
 
-            if sides.get("under") and odds_under:
-                p_hat = _norm_cdf((line - exp_total) / TOTAL_SIGMA)
+            if under_side and odds_under:
+                p_hat = _norm_cdf((line - exp_total) / sigma_total)
                 candidates.append(
                     {
                         "market": "TOTAL",
@@ -349,7 +499,7 @@ def main() -> None:
                         "line": line,
                         "p_hat": p_hat,
                         "odds": odds_under,
-                        "book": sides["under"].get("book"),
+                        "book": book_under,
                         "p_implied": p_imp_under,
                         "edge": (p_hat - p_imp_under) if p_imp_under is not None else None,
                         "ev": _ev_decimal(p_hat, odds_under),
@@ -357,62 +507,71 @@ def main() -> None:
                 )
 
         # ======================
-        # SPREAD — p̂ via Normal CDF, p_implied sin vig por línea
+        # SPREAD — p̂ via Normal CDF, cuidado con el signo (FIX: evitar -line cuando key ya viene con signo)
+        # p_implied sin vig SOLO si ambos lados son del mismo book (por línea)
         # ======================
         spreads = (odds.get("best") or {}).get("spreads_by_line") or {}
         for line_str, sides in spreads.items():
-            line = _as_float(line_str)
-            if line is None:
-                continue
+            key_line = _as_float(line_str)
+            abs_line = abs(key_line) if isinstance(key_line, (int, float)) else None
 
             home_side = sides.get("home")
             away_side = sides.get("away")
 
-            # odds para normalizar sin vig si existen ambos lados
             odds_home_sp = float(home_side["odds"]) if home_side and home_side.get("odds") is not None else None
             odds_away_sp = float(away_side["odds"]) if away_side and away_side.get("odds") is not None else None
-            p_imp_home_sp, p_imp_away_sp = _p_implied_pair(odds_home_sp, odds_away_sp)
+            book_home_sp = home_side.get("book") if home_side else None
+            book_away_sp = away_side.get("book") if away_side else None
+
+            p_imp_home_sp, p_imp_away_sp = _p_implied_pair_if_same_book(
+                odds_home_sp, odds_away_sp, book_home_sp, book_away_sp
+            )
             if p_imp_home_sp is None and odds_home_sp:
                 p_imp_home_sp = _p_implied_decimal(odds_home_sp)
             if p_imp_away_sp is None and odds_away_sp:
                 p_imp_away_sp = _p_implied_decimal(odds_away_sp)
 
             if home_side and odds_home_sp:
-                # line_val YA trae el signo (ej HOME -5.5). fallback -line si viene raro.
-                line_val = float(home_side.get("line", -line))
-                # HOME cubre si exp_margin + line_val > 0
-                p_hat = _norm_cdf((exp_margin + line_val) / MARGIN_SIGMA)
-                candidates.append(
-                    {
-                        "market": "SPREAD",
-                        "pick": "HOME",
-                        "line": line_val,
-                        "p_hat": p_hat,
-                        "odds": odds_home_sp,
-                        "book": home_side.get("book"),
-                        "p_implied": p_imp_home_sp,
-                        "edge": (p_hat - p_imp_home_sp) if p_imp_home_sp is not None else None,
-                        "ev": _ev_decimal(p_hat, odds_home_sp),
-                    }
-                )
+                line_val = _as_float(home_side.get("line"))
+                if line_val is None and abs_line is not None:
+                    line_val = -abs_line  # HOME favorito => negativo
+                if line_val is not None:
+                    # HOME cubre si exp_margin + line_val > 0  (ej line_val=-5.5)
+                    p_hat = _norm_cdf((exp_margin + float(line_val)) / sigma_margin)
+                    candidates.append(
+                        {
+                            "market": "SPREAD",
+                            "pick": "HOME",
+                            "line": float(line_val),
+                            "p_hat": p_hat,
+                            "odds": odds_home_sp,
+                            "book": book_home_sp,
+                            "p_implied": p_imp_home_sp,
+                            "edge": (p_hat - p_imp_home_sp) if p_imp_home_sp is not None else None,
+                            "ev": _ev_decimal(p_hat, odds_home_sp),
+                        }
+                    )
 
             if away_side and odds_away_sp:
-                line_val = float(away_side.get("line", line))
-                # AWAY cubre si line_val - exp_margin > 0
-                p_hat = _norm_cdf((line_val - exp_margin) / MARGIN_SIGMA)
-                candidates.append(
-                    {
-                        "market": "SPREAD",
-                        "pick": "AWAY",
-                        "line": line_val,
-                        "p_hat": p_hat,
-                        "odds": odds_away_sp,
-                        "book": away_side.get("book"),
-                        "p_implied": p_imp_away_sp,
-                        "edge": (p_hat - p_imp_away_sp) if p_imp_away_sp is not None else None,
-                        "ev": _ev_decimal(p_hat, odds_away_sp),
-                    }
-                )
+                line_val = _as_float(away_side.get("line"))
+                if line_val is None and abs_line is not None:
+                    line_val = abs_line  # AWAY +abs
+                if line_val is not None:
+                    # AWAY cubre si line_val - exp_margin > 0 (ej line_val=+5.5)
+                    p_hat = _norm_cdf((float(line_val) - exp_margin) / sigma_margin)
+                    candidates.append(
+                        {
+                            "market": "SPREAD",
+                            "pick": "AWAY",
+                            "line": float(line_val),
+                            "p_hat": p_hat,
+                            "odds": odds_away_sp,
+                            "book": book_away_sp,
+                            "p_implied": p_imp_away_sp,
+                            "edge": (p_hat - p_imp_away_sp) if p_imp_away_sp is not None else None,
+                            "ev": _ev_decimal(p_hat, odds_away_sp),
+                        }
+                    )
 
         # ======================
         # Injuries gates + flags
@@ -445,7 +604,6 @@ def main() -> None:
 
         # Mantén tu lógica principal:
         if injuries_unknown:
-            flags.append("INJ_UNKNOWN")
             if decision == "BET":
                 decision = "LEAN"
         elif has_out and decision == "BET":
@@ -484,7 +642,7 @@ def main() -> None:
                 "ev": None,
             }
 
-        # books_count ahora por pick (market+line)
+        # books_count ahora por pick (market+pick+line)
         books_count = _books_count_for_pick(candidates, best_pick)
 
         match_label = f"{home} vs {away}"
@@ -547,9 +705,10 @@ def main() -> None:
                     "expected_margin": exp_margin,
                     "data_quality": data_quality,
                     "missing_stats": missing_stats,
-                    "params": {
-                        "margin_sigma": MARGIN_SIGMA,
-                        "total_sigma": TOTAL_SIGMA,
+                "params": {
+                        "margin_sigma": sigma_margin,
+                        "total_sigma": sigma_total,
+                        "pace_used": exp_pos,
                     },
                 },
                 "best_pick": {
