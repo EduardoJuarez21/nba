@@ -44,19 +44,22 @@ def main() -> None:
         season=SEASON,
         per_mode_detailed="PerGame",
     ).get_dict()
-    # Debug: imprime todo el payload de stats en consola.
-    print(json.dumps(stats, ensure_ascii=False, indent=2))
     result = (stats.get("resultSets") or [])[0] if stats else {}
     headers = result.get("headers") or []
     rows = result.get("rowSet") or []
 
     by_team: Dict[int, Dict[str, Any]] = {}
+    row_maps: List[Dict[str, Any]] = []
     for row in rows:
         row_map = {headers[i]: row[i] for i in range(len(headers))}
+        row_maps.append(row_map)
         team_id = row_map.get("TEAM_ID")
         if team_id is None:
             continue
         by_team[int(team_id)] = row_map
+
+    # Debug: imprime headers y todas las filas con keys legibles.
+    print(json.dumps({"headers": headers, "rows": row_maps}, ensure_ascii=False, indent=2))
 
     out: List[Dict[str, Any]] = []
     for tid in sorted(team_ids):
