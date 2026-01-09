@@ -175,6 +175,8 @@ def _parse_picks_rows(tsv_text: str):
         bet_flag = 1 if decision.startswith("BET") else 0
         line_val = row.get("line") or ""
         market = row.get("pick_market") or row.get("market") or "NO_PICK"
+        if not line_val and str(market).upper() == "ML":
+            line_val = "0"
         pick = row.get("pick") or "NO_PICK"
         rows.append(
             {
@@ -395,6 +397,8 @@ def _db_update_pick_result(
     home: str,
     away: str,
 ) -> int:
+    if market and market.upper() == "ML" and line in (None, ""):
+        line = 0.0
     with _db_conn() as conn:
         if conn is None:
             return 0
