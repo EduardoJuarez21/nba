@@ -10,7 +10,7 @@ import psycopg2
 import requests
 from flask import jsonify
 
-import main
+from src import main
 
 _jobs = {}
 _lock = threading.Lock()

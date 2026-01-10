@@ -10,6 +10,7 @@ ASOF = os.getenv("ASOF", "2026-01-01")  # fecha "corte" para forma
 LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "90"))
 N = int(os.getenv("FORM_N", "5"))
 LEAGUE = os.getenv("LEAGUE", "epl")
+DATA_DIR = os.getenv("DATA_DIR", "data")
 COMP_CODE = os.getenv("COMPETITION_CODE", "PL")
 
 if not TOKEN:
@@ -63,7 +64,7 @@ for team, dq in games.items():
     ga = sum(g["ga"] for g in dq)
     form[team] = {"n": len(dq), "w": w, "d": d, "l": l, "gf": gf, "ga": ga, "seq": [g["res"] for g in dq]}
 
-out_path = os.getenv("OUT_PATH_FORM", f"./fuente/{LEAGUE}/form/team_form_{ASOF}.json")
+out_path = os.getenv("OUT_PATH_FORM", f"./{DATA_DIR}/fuente/{LEAGUE}/form/team_form_{ASOF}.json")
 os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
 with open(out_path, "w", encoding="utf-8") as f:
     json.dump(form, f, ensure_ascii=False, indent=2)

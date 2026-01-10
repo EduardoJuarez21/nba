@@ -77,6 +77,8 @@ def main() -> None:
     if not api_key:
         raise SystemExit("Falta API_FOOTBALL_KEY en .env")
 
+    DATA_DIR = os.getenv("DATA_DIR", "data")
+
     league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
     if not league_id:
         raise SystemExit("Falta API_FOOTBALL_LEAGUE_ID (o LIGAMX_LEAGUE_ID) en .env")
@@ -91,14 +93,14 @@ def main() -> None:
     base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
     headers = {"x-apisports-key": api_key}
 
-    fixtures_path = os.getenv("FIXTURES_PATH", f"./fuente/{league}/fixtures/fixtures_{day}.json")
+    fixtures_path = os.getenv("FIXTURES_PATH", f"./{DATA_DIR}/fuente/{league}/fixtures/fixtures_{day}.json")
     out_path = os.getenv(
         "OUT_PATH_FEATURES",
-        os.getenv("OUT_PATH", f"./fuente/{league}/features/ready_context_strong_{day}.json"),
+        os.getenv("OUT_PATH", f"./{DATA_DIR}/fuente/{league}/features/ready_context_strong_{day}.json"),
     )
 
-    standings_path = os.getenv("OUT_PATH_STANDINGS", f"./fuente/{league}/standings/standings_{day}.json")
-    team_stats_path = os.getenv("OUT_PATH_TEAM_STATS", f"./fuente/{league}/team_stats/team_stats_{day}.json")
+    standings_path = os.getenv("OUT_PATH_STANDINGS", f"./{DATA_DIR}/fuente/{league}/standings/standings_{day}.json")
+    team_stats_path = os.getenv("OUT_PATH_TEAM_STATS", f"./{DATA_DIR}/fuente/{league}/team_stats/team_stats_{day}.json")
 
     if not os.path.exists(fixtures_path):
         raise SystemExit(f"No existe {fixtures_path}. Ejecuta el script de fixtures.")

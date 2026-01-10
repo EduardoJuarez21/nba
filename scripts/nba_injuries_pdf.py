@@ -11,6 +11,7 @@ from PyPDF2 import PdfReader
 from nba_utils import versioned_path
 
 LEAGUE = os.getenv("LEAGUE", "nba")
+DATA_DIR = os.getenv("DATA_DIR", "data")
 DAY = os.getenv("DAY", "").strip()
 if not DAY:
     raise SystemExit("Falta DAY en .env (YYYY-MM-DD)")
@@ -23,7 +24,7 @@ FIXTURES_PATH = os.getenv("FIXTURES_PATH", versioned_path(LEAGUE, "fixtures", "f
 DEFAULT_PATH = versioned_path(LEAGUE, "injuries", "injuries", DAY)
 OUT_PATH = os.getenv("OUT_PATH_INJURIES", DEFAULT_PATH)
 
-CACHE_DIR = Path(os.getenv("NBA_INJURY_CACHE_DIR", "./cache/nba_injuries"))
+CACHE_DIR = Path(os.getenv("NBA_INJURY_CACHE_DIR", f"./{DATA_DIR}/cache/nba_injuries"))
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 STATUSES = {"OUT", "DOUBTFUL", "QUESTIONABLE", "PROBABLE", "AVAILABLE"}

@@ -14,6 +14,7 @@ if ENV_PATH.is_file():
     load_dotenv(ENV_PATH, override=False)
 
 LEAGUE = os.getenv("LEAGUE", "nfl")
+DATA_DIR = os.getenv("DATA_DIR", "data")
 DAY = os.getenv("DAY", "").strip()
 if not DAY:
     raise SystemExit("Falta DAY en .env (YYYY-MM-DD)")
@@ -22,7 +23,7 @@ FIXTURES_PATH = os.getenv("FIXTURES_PATH", versioned_path(LEAGUE, "fixtures", "f
 DEFAULT_PATH = versioned_path(LEAGUE, "injuries", "injuries", DAY)
 OUT_PATH = os.getenv("OUT_PATH_INJURIES", DEFAULT_PATH)
 
-CACHE_DIR = Path(os.getenv("NFL_INJURY_CACHE_DIR", "./cache/nfl_injuries"))
+CACHE_DIR = Path(os.getenv("NFL_INJURY_CACHE_DIR", f"./{DATA_DIR}/cache/nfl_injuries"))
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 CACHE_TTL_SECONDS = int(os.getenv("NFL_INJURY_CACHE_TTL_SECONDS", "86400"))
 FORCE_REFRESH = os.getenv("FORCE_REFRESH", "false").lower() == "true"

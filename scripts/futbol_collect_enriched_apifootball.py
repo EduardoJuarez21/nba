@@ -59,6 +59,8 @@ def main() -> None:
     if not api_key:
         raise SystemExit("Falta API_FOOTBALL_KEY en .env")
 
+    DATA_DIR = os.getenv("DATA_DIR", "data")
+
     league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
     if not league_id:
         raise SystemExit("Falta API_FOOTBALL_LEAGUE_ID (o LIGAMX_LEAGUE_ID) en .env")
@@ -69,21 +71,21 @@ def main() -> None:
 
     base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
     headers = {"x-apisports-key": api_key}
-    cache_dir = os.getenv("CACHE_DIR_API_FOOTBALL", "./cache/api_football")
+    cache_dir = os.getenv("CACHE_DIR_API_FOOTBALL", f"./{DATA_DIR}/cache/api_football")
 
-    default_fixtures = f"./fuente/{league}/fixtures/fixtures_{day}.json"
+    default_fixtures = f"./{DATA_DIR}/fuente/{league}/fixtures/fixtures_{day}.json"
     fixtures_path = os.getenv("FIXTURES_PATH", default_fixtures)
 
-    default_out = f"./fuente/{league}/enriched/enriched_{day}.json"
+    default_out = f"./{DATA_DIR}/fuente/{league}/enriched/enriched_{day}.json"
     out_path = os.getenv("OUT_PATH_ENRICHED", os.getenv("OUT_PATH", default_out))
 
     team_stats_path = os.getenv(
         "OUT_PATH_TEAM_STATS",
-        f"./fuente/{league}/team_stats/team_stats_{day}.json",
+        f"./{DATA_DIR}/fuente/{league}/team_stats/team_stats_{day}.json",
     )
     standings_path = os.getenv(
         "OUT_PATH_STANDINGS",
-        f"./fuente/{league}/standings/standings_{day}.json",
+        f"./{DATA_DIR}/fuente/{league}/standings/standings_{day}.json",
     )
 
     sleep_seconds = float(os.getenv("SLEEP_SECONDS", "0.2"))

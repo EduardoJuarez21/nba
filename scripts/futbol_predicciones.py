@@ -3,7 +3,6 @@ import math
 import os
 import re
 import unicodedata
-import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple, List
 from pathlib import Path
@@ -14,13 +13,14 @@ load_dotenv()
 # =========================
 # Paths
 # =========================
-LEAGUE = "seriea"
+LEAGUE = os.getenv("LEAGUE", "epl")
+DATA_DIR = os.getenv("DATA_DIR", "data")
 DAY = os.getenv("DAY", "")
 
 def _versioned_path(subdir: str, name: str) -> str:
     if DAY:
-        return f"./fuente/{LEAGUE}/{subdir}/{name}_{DAY}.json"
-    return f"./fuente/{LEAGUE}/{subdir}/{name}.json"
+        return f"./{DATA_DIR}/fuente/{LEAGUE}/{subdir}/{name}_{DAY}.json"
+    return f"./{DATA_DIR}/fuente/{LEAGUE}/{subdir}/{name}.json"
 
 CONTEXT_PATH = os.getenv("CONTEXT_PATH", _versioned_path("features", "ready_context_strong"))
 ENRICHED_PATH = os.getenv("ENRICHED_PATH", _versioned_path("enriched", "enriched"))
@@ -33,86 +33,89 @@ OUT_TSV = os.getenv(
 )
 
 # =========================
-# Config (Serie A hardcoded)
+# Config (modelo + betting rules)
 # =========================
-# Nota:
-# - Tokens/URLs (Odds API, Football-Data, DB, Telegram) siguen viniendo de .env por seguridad.
-# - Reglas/modelo para Serie A se configuran aquí (sin depender de variables de entorno).
+def _env_float(key: str, default: float) -> float:
+    raw = os.getenv(key)
+    return float(raw) if raw else default
 
-SERIEA_CONFIG = {
-    "MAX_GOALS": 10,
-    "SHRINK_K": 10.0,
-    "OU_LINES": [2.0, 2.5, 3.0],
-    "ALLOWED_STATUS": {"SCHEDULED", "TIMED"},
 
-    # betting rules (para etiquetar; en piloto no filtras)
-    "ODDS_MIN": 1.30,
-    "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.03,
-    "P_MIN_OU": 0.54,
-    "EV_MIN_OU": 0.02,
+def _env_int(key: str, default: int) -> int:
+    raw = os.getenv(key)
+    return int(raw) if raw else default
 
-    # guardrails (en piloto: flags; en producción: filtros)
-    "ODDS_MAX_ML": 4.50,
-    "EDGE_MAX": 0.20,
-    "EV_MAX": 0.60,
-    "MIN_GAMES_SPLIT": 6,
 
-    "ANCHOR_TO_MARKET": True,
-    "ANCHOR_K": 20.0,
-    # rest/injuries (soft adjustments)
-    "REST_SHORT_DAYS": 3.0,
-    "REST_PENALTY_PER_DAY": 0.06,
-    "REST_PENALTY_MAX": 0.25,
-    "INJURY_PENALTY_PER_PLAYER": 0.03,
-    "INJURY_PENALTY_MAX": 0.20,
+def _env_str(key: str, default: str) -> str:
+    raw = os.getenv(key)
+    return raw if raw else default
 
-    # output (piloto: todo)
-    "ONE_PICK_PER_MATCH": False,
-    "BETS_ONLY": False,
-    "WRITE_NO_BET": True,
 
-    # matching odds
-    "MATCH_TIME_TOL_MIN": 180,
-}
+def _league_float(suffix: str, default: float) -> float:
+    raw = os.getenv(f"{LEAGUE.upper()}_{suffix}")
+    return float(raw) if raw else _env_float(suffix, default)
 
-# modelo
-MAX_GOALS = int(SERIEA_CONFIG["MAX_GOALS"])
-SHRINK_K = float(SERIEA_CONFIG["SHRINK_K"])
-OU_LINES = list(SERIEA_CONFIG["OU_LINES"])
-ALLOWED_STATUS = set(SERIEA_CONFIG["ALLOWED_STATUS"])
 
-# reglas para decidir BET/NO BET (etiquetado)
-ODDS_MIN = float(SERIEA_CONFIG["ODDS_MIN"])
-P_MIN_ML = float(SERIEA_CONFIG["P_MIN_ML"])
-EV_MIN_ML = float(SERIEA_CONFIG["EV_MIN_ML"])
-P_MIN_OU = float(SERIEA_CONFIG["P_MIN_OU"])
-EV_MIN_OU = float(SERIEA_CONFIG["EV_MIN_OU"])
+def _league_int(suffix: str, default: int) -> int:
+    raw = os.getenv(f"{LEAGUE.upper()}_{suffix}")
+    return int(raw) if raw else _env_int(suffix, default)
+
+
+def _league_str(suffix: str, default: str) -> str:
+    raw = os.getenv(f"{LEAGUE.upper()}_{suffix}")
+    return raw if raw else _env_str(suffix, default)
+
+
+def _parse_float_list(raw: str) -> List[float]:
+    return [float(x.strip()) for x in raw.split(",") if x.strip()]
+
+
+MAX_GOALS = _league_int("MAX_GOALS", 10)
+SHRINK_K = _league_float("SHRINK_K", 10.0)
+H2H_WEIGHT = _league_float("H2H_WEIGHT", 0.20)
+H2H_MIN_N = _league_int("H2H_MIN_N", 6)
+
+# lineas OU evaluadas por el modelo (aunque para odds tipicamente usaras 2.5 o lo disponible)
+OU_LINES_STR = _league_str("OU_LINES", "2.0,2.5,3.0")
+OU_LINES = _parse_float_list(OU_LINES_STR)
+
+ALLOWED_STATUS_STR = _league_str("ALLOWED_STATUS", "SCHEDULED,TIMED")
+ALLOWED_STATUS = {s.strip() for s in ALLOWED_STATUS_STR.split(",") if s.strip()}
+
+# reglas para decidir BET/NO BET
+ODDS_MIN = _league_float("ODDS_MIN", 1.30)
+P_MIN = _league_float("P_MIN", 0.50)
+EV_MIN = _league_float("EV_MIN", 0.02)
+
+P_MIN_ML = _league_float("P_MIN_ML", P_MIN)
+EV_MIN_ML = _league_float("EV_MIN_ML", max(EV_MIN, 0.03))
+
+P_MIN_OU = _league_float("P_MIN_OU", max(P_MIN, 0.54))
+EV_MIN_OU = _league_float("EV_MIN_OU", EV_MIN)
 
 # guardrails anti-longshot / anti-outlier
-ODDS_MAX_ML = float(SERIEA_CONFIG["ODDS_MAX_ML"])
-EDGE_MAX = float(SERIEA_CONFIG["EDGE_MAX"])
-EV_MAX = float(SERIEA_CONFIG["EV_MAX"])
+ODDS_MAX_ML = _league_float("ODDS_MAX_ML", 4.50)
+EDGE_MAX = _league_float("EDGE_MAX", 0.20)
+EV_MAX = _league_float("EV_MAX", 0.60)
 
 # calidad minima de sample home/away (para permitir ML)
-MIN_GAMES_SPLIT = int(SERIEA_CONFIG["MIN_GAMES_SPLIT"])
+MIN_GAMES_SPLIT = _league_int("MIN_GAMES_SPLIT", 6)
 
 # anclaje opcional a mercado (reduce falsos value cuando el sample es bajo)
-ANCHOR_TO_MARKET = bool(SERIEA_CONFIG["ANCHOR_TO_MARKET"])
-ANCHOR_K = float(SERIEA_CONFIG["ANCHOR_K"])
+ANCHOR_TO_MARKET = _league_str("ANCHOR_TO_MARKET", "1") == "1"
+ANCHOR_K = _league_float("ANCHOR_K", 20.0)
+REST_SHORT_DAYS = _league_float("REST_SHORT_DAYS", 3.0)
+REST_PENALTY_PER_DAY = _league_float("REST_PENALTY_PER_DAY", 0.06)
+REST_PENALTY_MAX = _league_float("REST_PENALTY_MAX", 0.25)
+INJURY_PENALTY_PER_PLAYER = _league_float("INJURY_PENALTY_PER_PLAYER", 0.03)
+INJURY_PENALTY_MAX = _league_float("INJURY_PENALTY_MAX", 0.20)
 
 # salida
-ONE_PICK_PER_MATCH = bool(SERIEA_CONFIG["ONE_PICK_PER_MATCH"])
-BETS_ONLY = bool(SERIEA_CONFIG["BETS_ONLY"])
-WRITE_NO_BET = bool(SERIEA_CONFIG["WRITE_NO_BET"])
+ONE_PICK_PER_MATCH = _league_str("ONE_PICK_PER_MATCH", "0") == "1"
+BETS_ONLY = _league_str("BETS_ONLY", "0") == "1"
+WRITE_NO_BET = _league_str("WRITE_NO_BET", "1") == "1"
 
 # matching odds
-MATCH_TIME_TOL_MIN = int(SERIEA_CONFIG["MATCH_TIME_TOL_MIN"])
-REST_SHORT_DAYS = float(SERIEA_CONFIG["REST_SHORT_DAYS"])
-REST_PENALTY_PER_DAY = float(SERIEA_CONFIG["REST_PENALTY_PER_DAY"])
-REST_PENALTY_MAX = float(SERIEA_CONFIG["REST_PENALTY_MAX"])
-INJURY_PENALTY_PER_PLAYER = float(SERIEA_CONFIG["INJURY_PENALTY_PER_PLAYER"])
-INJURY_PENALTY_MAX = float(SERIEA_CONFIG["INJURY_PENALTY_MAX"])
+MATCH_TIME_TOL_MIN = _league_int("MATCH_TIME_TOL_MIN", 180)  # 3h tolerancia
 
 # =========================
 # Team normalize (igual estilo que tu fetch)
@@ -428,32 +431,18 @@ def main() -> None:
         Path(OUT_PATH).write_text(json.dumps([], ensure_ascii=False, indent=2), encoding="utf-8")
         tsv_lines: List[str] = []
         tsv_lines.append("\t".join([
-            "run_id",
-            "created_at_utc",
             "kickoff_utc",
-            "home",
-            "away",
             "match",
             "pick_market",
             "pick",
             "line",
+            "p_hat",
             "odds",
             "book",
-            "books_count",
+            "ev",
             "lambda_home",
             "lambda_away",
-            "p_home",
-            "p_draw",
-            "p_away",
-            "p_hat",
-            "p_implied",
-            "edge",
-            "ev",
-            "hh_games",
-            "aa_games",
             "decision",
-            "flags",
-            "result",
         ]))
         Path(OUT_TSV).write_text("\n".join(tsv_lines), encoding="utf-8")
         print(f"OK -> {OUT_PATH} (items=0)")
@@ -471,38 +460,21 @@ def main() -> None:
 
     odds_by_day = build_odds_index(odds_data or [])
 
-    run_id = uuid.uuid4().hex
-    created_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
     out: List[Dict[str, Any]] = []
     tsv_lines: List[str] = []
     tsv_lines.append("\t".join([
-        "run_id",
-        "created_at_utc",
         "kickoff_utc",
-        "home",
-        "away",
         "match",
         "pick_market",
         "pick",
         "line",
+        "p_hat",
         "odds",
         "book",
-        "books_count",
+        "ev",
         "lambda_home",
         "lambda_away",
-        "p_home",
-        "p_draw",
-        "p_away",
-        "p_hat",
-        "p_implied",
-        "edge",
-        "ev",
-        "hh_games",
-        "aa_games",
         "decision",
-        "flags",
-        "result",
     ]))
 
     for m in ctx_data:
@@ -877,32 +849,18 @@ def main() -> None:
             tsv_lines.append(
                 "	".join(
                     [
-                        run_id,
-                        created_at_utc,
                         kickoff_utc,
-                        home,
-                        away,
                         match_label,
                         best_pick["market"],
                         str(best_pick["pick"]),
                         "" if best_pick.get("line") is None else str(best_pick["line"]),
+                        f'{best_pick["p_hat"]:.4f}' if best_pick.get("p_hat") is not None else "",
                         "" if best_pick.get("odds") is None else f'{best_pick["odds"]:.3f}',
                         "" if best_pick.get("book") is None else str(best_pick["book"]),
-                        "",
+                        "" if best_pick.get("ev") is None else f'{best_pick["ev"]:.4f}',
                         f"{lam_home:.4f}",
                         f"{lam_away:.4f}",
-                        f'{probs["p_home"]:.4f}',
-                        f'{probs["p_draw"]:.4f}',
-                        f'{probs["p_away"]:.4f}',
-                        f'{best_pick["p_hat"]:.4f}' if best_pick.get("p_hat") is not None else "",
-                        f'{best_pick["p_implied"]:.4f}' if best_pick.get("p_implied") is not None else "",
-                        f'{best_pick["edge"]:.4f}' if best_pick.get("edge") is not None else "",
-                        "" if best_pick.get("ev") is None else f'{best_pick["ev"]:.4f}',
-                        str(hh_games),
-                        str(aa_games),
                         decision,
-                        "",
-                        "",
                     ]
                 )
             )

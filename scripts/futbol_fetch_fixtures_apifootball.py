@@ -61,6 +61,8 @@ def main() -> None:
     if not api_key:
         raise SystemExit("Falta API_FOOTBALL_KEY en .env")
 
+    DATA_DIR = os.getenv("DATA_DIR", "data")
+
     base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
     league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
     if not league_id:
@@ -72,10 +74,10 @@ def main() -> None:
     timezone_param = os.getenv("API_FOOTBALL_TIMEZONE", "")
 
     league = os.getenv("LEAGUE", "ligamx")
-    default_path = f"./fuente/{league}/fixtures/fixtures_{day}.json"
+    default_path = f"./{DATA_DIR}/fuente/{league}/fixtures/fixtures_{day}.json"
     fixtures_path = os.getenv("FIXTURES_PATH", default_path)
 
-    cache_dir = os.getenv("CACHE_DIR_API_FOOTBALL", "./cache/api_football")
+    cache_dir = os.getenv("CACHE_DIR_API_FOOTBALL", f"./{DATA_DIR}/cache/api_football")
     sleep_seconds = float(os.getenv("SLEEP_SECONDS", "0.2"))
 
     base_day = date.fromisoformat(day)

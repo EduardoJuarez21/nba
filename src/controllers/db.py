@@ -3,7 +3,7 @@ import uuid
 
 from flask import Blueprint, jsonify, request
 
-from services import _db_conn, _db_put_picks_rows, _normalize_day, _picks_path
+from src.services import _db_conn, _db_put_picks_rows, _normalize_day, _picks_path
 
 db_bp = Blueprint("db", __name__)
 

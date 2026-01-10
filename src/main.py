@@ -6,6 +6,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+ROOT_DIR = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = ROOT_DIR / "scripts"
+DATA_DIR = os.getenv("DATA_DIR", "data")
+
 LEAGUE_DEFAULTS = {
     "epl": {"competition_code": "PL", "odds_sport": "soccer_epl"},
     "laliga": {"competition_code": "PD", "odds_sport": "soccer_spain_la_liga"},
@@ -42,7 +46,7 @@ def _apply_league(league: str) -> None:
 def _set_versioned_paths(day: str, league: str) -> None:
     safe_day = day.replace("/", "-")
     def out(subdir: str, name: str, ext: str) -> str:
-        return str(Path("fuente") / league / subdir / f"{name}_{safe_day}.{ext}")
+        return str(Path(DATA_DIR) / "fuente" / league / subdir / f"{name}_{safe_day}.{ext}")
 
     os.environ["FIXTURES_PATH"] = out("fixtures", "fixtures", "json")
     os.environ["OUT_PATH_ENRICHED"] = out("enriched", "enriched", "json")
@@ -60,7 +64,7 @@ def _set_versioned_paths(day: str, league: str) -> None:
 def _set_versioned_paths_nba(day: str, league: str) -> None:
     safe_day = day.replace("/", "-")
     def out(subdir: str, name: str, ext: str) -> str:
-        return str(Path("fuente") / league / subdir / f"{name}_{safe_day}.{ext}")
+        return str(Path(DATA_DIR) / "fuente" / league / subdir / f"{name}_{safe_day}.{ext}")
 
     os.environ["FIXTURES_PATH"] = out("fixtures", "fixtures", "json")
     os.environ["OUT_PATH_TEAM_STRENGTH"] = out("team_strength", "team_strength", "json")
@@ -74,7 +78,7 @@ def _set_versioned_paths_nba(day: str, league: str) -> None:
 def _set_versioned_paths_nfl(day: str, league: str) -> None:
     safe_day = day.replace("/", "-")
     def out(subdir: str, name: str, ext: str) -> str:
-        return str(Path("fuente") / league / subdir / f"{name}_{safe_day}.{ext}")
+        return str(Path(DATA_DIR) / "fuente" / league / subdir / f"{name}_{safe_day}.{ext}")
 
     os.environ["FIXTURES_PATH"] = out("fixtures", "fixtures", "json")
     os.environ["OUT_PATH_TEAM_STRENGTH"] = out("team_strength", "team_strength", "json")
@@ -126,38 +130,38 @@ def main() -> str:
     python = sys.executable or "python"
     if league == "nba":
         steps = [
-            ("fixtures", [python, "nba_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
-            ("odds", [python, "nba_fetch_odds.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
-            ("team_strength", [python, "nba_team_strength.py"], os.getenv("OUT_PATH_TEAM_STRENGTH"), skip_if_exists),
-            ("injuries", [python, "nba_injuries_pdf.py"], os.getenv("OUT_PATH_INJURIES"), skip_if_exists),
-            ("features", [python, "nba_build_ready_context.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
-            ("pred", [python, "predicciones_nba.py"], os.getenv("OUT_TSV"), skip_if_exists),
+            ("fixtures", [python, str(SCRIPTS_DIR / "nba_fetch_fixtures.py")], os.getenv("FIXTURES_PATH"), skip_if_exists),
+            ("odds", [python, str(SCRIPTS_DIR / "nba_fetch_odds.py")], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+            ("team_strength", [python, str(SCRIPTS_DIR / "nba_team_strength.py")], os.getenv("OUT_PATH_TEAM_STRENGTH"), skip_if_exists),
+            ("injuries", [python, str(SCRIPTS_DIR / "nba_injuries_pdf.py")], os.getenv("OUT_PATH_INJURIES"), skip_if_exists),
+            ("features", [python, str(SCRIPTS_DIR / "nba_build_ready_context.py")], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
+            ("pred", [python, str(SCRIPTS_DIR / "predicciones_nba.py")], os.getenv("OUT_TSV"), skip_if_exists),
         ]
     elif league == "nfl":
         steps = [
-            ("fixtures", [python, "nfl_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
-            ("odds", [python, "nfl_fetch_odds.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
-            ("team_strength", [python, "nfl_team_strength.py"], os.getenv("OUT_PATH_TEAM_STRENGTH"), skip_if_exists),
-            ("injuries", [python, "nfl_injuries.py"], os.getenv("OUT_PATH_INJURIES"), skip_if_exists),
-            ("features", [python, "nfl_build_ready_context.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
-            ("pred", [python, "predicciones_nfl.py"], os.getenv("OUT_TSV"), skip_if_exists),
+            ("fixtures", [python, str(SCRIPTS_DIR / "nfl_fetch_fixtures.py")], os.getenv("FIXTURES_PATH"), skip_if_exists),
+            ("odds", [python, str(SCRIPTS_DIR / "nfl_fetch_odds.py")], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+            ("team_strength", [python, str(SCRIPTS_DIR / "nfl_team_strength.py")], os.getenv("OUT_PATH_TEAM_STRENGTH"), skip_if_exists),
+            ("injuries", [python, str(SCRIPTS_DIR / "nfl_injuries.py")], os.getenv("OUT_PATH_INJURIES"), skip_if_exists),
+            ("features", [python, str(SCRIPTS_DIR / "nfl_build_ready_context.py")], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
+            ("pred", [python, str(SCRIPTS_DIR / "predicciones_nfl.py")], os.getenv("OUT_TSV"), skip_if_exists),
         ]
     else:
         use_api_football = True
         futbol_pred = {
-            "epl": "futbol_epl_predicciones.py",
-            "laliga": "futbol_laliga_predicciones.py",
-            "ligamx": "futbol_ligamx_predicciones.py",
-            "seriea": "futbol_seriea_predicciones.py",
-            "bundesliga": "futbol_bundesliga_predicciones.py",
-            "ligue1": "futbol_ligue1_predicciones.py",
-        }.get(league, "futbol_predicciones.py")
+            "epl": str(SCRIPTS_DIR / "futbol_epl_predicciones.py"),
+            "laliga": str(SCRIPTS_DIR / "futbol_laliga_predicciones.py"),
+            "ligamx": str(SCRIPTS_DIR / "futbol_ligamx_predicciones.py"),
+            "seriea": str(SCRIPTS_DIR / "futbol_seriea_predicciones.py"),
+            "bundesliga": str(SCRIPTS_DIR / "futbol_bundesliga_predicciones.py"),
+            "ligue1": str(SCRIPTS_DIR / "futbol_ligue1_predicciones.py"),
+        }.get(league, str(SCRIPTS_DIR / "futbol_predicciones.py"))
         if use_api_football:
             steps = [
-                ("fixtures", [python, "futbol_fetch_fixtures_apifootball.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
-                ("enriched", [python, "futbol_collect_enriched_apifootball.py"], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
-                ("features", [python, "futbol_build_features_apifootball.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
-                ("odds", [python, "futbol_fetch_odds_apifootball.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+                ("fixtures", [python, str(SCRIPTS_DIR / "futbol_fetch_fixtures_apifootball.py")], os.getenv("FIXTURES_PATH"), skip_if_exists),
+                ("enriched", [python, str(SCRIPTS_DIR / "futbol_collect_enriched_apifootball.py")], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
+                ("features", [python, str(SCRIPTS_DIR / "futbol_build_features_apifootball.py")], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
+                ("odds", [python, str(SCRIPTS_DIR / "futbol_fetch_odds_apifootball.py")], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
                 ("pred", [python, futbol_pred], os.getenv("OUT_TSV"), skip_if_exists),
             ]
         else:

@@ -4,7 +4,7 @@ from flask import Flask
 from flask_cors import CORS
 from dotenv import load_dotenv
 
-from controllers import db_bp, jobs_bp, picks_bp
+from src.controllers import db_bp, jobs_bp, picks_bp
 
 load_dotenv()
 

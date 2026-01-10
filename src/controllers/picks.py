@@ -3,7 +3,9 @@ import uuid
 
 from flask import Blueprint, jsonify, request
 
-from services import (
+DATA_DIR = os.getenv("DATA_DIR", "data")
+
+from src.services import (
     _db_get_all_picks_rows,
     _db_get_picks_rows,
     _db_update_pick_result,
@@ -343,7 +345,7 @@ def get_nfl_picks_for_day():
 @picks_bp.get("/predictions")
 def get_predictions():
     league = request.args.get("league", os.getenv("LEAGUE", "epl")).lower()
-    path = os.getenv("OUT_PATH_PRED", f"./fuente/{league}/predictions/predictions_with_odds.json")
+    path = os.getenv("OUT_PATH_PRED", f"./{DATA_DIR}/fuente/{league}/predictions/predictions_with_odds.json")
     if not os.path.exists(path):
         return jsonify({"status": "not_found", "path": path}), 404
     with open(path, "r", encoding="utf-8") as f:

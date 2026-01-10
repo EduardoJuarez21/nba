@@ -14,13 +14,14 @@ load_dotenv()
 # =========================
 # Paths
 # =========================
-LEAGUE = "epl"
+LEAGUE = "seriea"
+DATA_DIR = os.getenv("DATA_DIR", "data")
 DAY = os.getenv("DAY", "")
 
 def _versioned_path(subdir: str, name: str) -> str:
     if DAY:
-        return f"./fuente/{LEAGUE}/{subdir}/{name}_{DAY}.json"
-    return f"./fuente/{LEAGUE}/{subdir}/{name}.json"
+        return f"./{DATA_DIR}/fuente/{LEAGUE}/{subdir}/{name}_{DAY}.json"
+    return f"./{DATA_DIR}/fuente/{LEAGUE}/{subdir}/{name}.json"
 
 CONTEXT_PATH = os.getenv("CONTEXT_PATH", _versioned_path("features", "ready_context_strong"))
 ENRICHED_PATH = os.getenv("ENRICHED_PATH", _versioned_path("enriched", "enriched"))
@@ -33,13 +34,13 @@ OUT_TSV = os.getenv(
 )
 
 # =========================
-# Config (EPL hardcoded)
+# Config (Serie A hardcoded)
 # =========================
 # Nota:
 # - Tokens/URLs (Odds API, Football-Data, DB, Telegram) siguen viniendo de .env por seguridad.
-# - Reglas/modelo para EPL se configuran aquí (sin depender de variables de entorno).
+# - Reglas/modelo para Serie A se configuran aquí (sin depender de variables de entorno).
 
-EPL_CONFIG = {
+SERIEA_CONFIG = {
     "MAX_GOALS": 10,
     "SHRINK_K": 10.0,
     "OU_LINES": [2.0, 2.5, 3.0],
@@ -77,42 +78,42 @@ EPL_CONFIG = {
 }
 
 # modelo
-MAX_GOALS = int(EPL_CONFIG["MAX_GOALS"])
-SHRINK_K = float(EPL_CONFIG["SHRINK_K"])
-OU_LINES = list(EPL_CONFIG["OU_LINES"])
-ALLOWED_STATUS = set(EPL_CONFIG["ALLOWED_STATUS"])
+MAX_GOALS = int(SERIEA_CONFIG["MAX_GOALS"])
+SHRINK_K = float(SERIEA_CONFIG["SHRINK_K"])
+OU_LINES = list(SERIEA_CONFIG["OU_LINES"])
+ALLOWED_STATUS = set(SERIEA_CONFIG["ALLOWED_STATUS"])
 
 # reglas para decidir BET/NO BET (etiquetado)
-ODDS_MIN = float(EPL_CONFIG["ODDS_MIN"])
-P_MIN_ML = float(EPL_CONFIG["P_MIN_ML"])
-EV_MIN_ML = float(EPL_CONFIG["EV_MIN_ML"])
-P_MIN_OU = float(EPL_CONFIG["P_MIN_OU"])
-EV_MIN_OU = float(EPL_CONFIG["EV_MIN_OU"])
+ODDS_MIN = float(SERIEA_CONFIG["ODDS_MIN"])
+P_MIN_ML = float(SERIEA_CONFIG["P_MIN_ML"])
+EV_MIN_ML = float(SERIEA_CONFIG["EV_MIN_ML"])
+P_MIN_OU = float(SERIEA_CONFIG["P_MIN_OU"])
+EV_MIN_OU = float(SERIEA_CONFIG["EV_MIN_OU"])
 
 # guardrails anti-longshot / anti-outlier
-ODDS_MAX_ML = float(EPL_CONFIG["ODDS_MAX_ML"])
-EDGE_MAX = float(EPL_CONFIG["EDGE_MAX"])
-EV_MAX = float(EPL_CONFIG["EV_MAX"])
+ODDS_MAX_ML = float(SERIEA_CONFIG["ODDS_MAX_ML"])
+EDGE_MAX = float(SERIEA_CONFIG["EDGE_MAX"])
+EV_MAX = float(SERIEA_CONFIG["EV_MAX"])
 
 # calidad minima de sample home/away (para permitir ML)
-MIN_GAMES_SPLIT = int(EPL_CONFIG["MIN_GAMES_SPLIT"])
+MIN_GAMES_SPLIT = int(SERIEA_CONFIG["MIN_GAMES_SPLIT"])
 
 # anclaje opcional a mercado (reduce falsos value cuando el sample es bajo)
-ANCHOR_TO_MARKET = bool(EPL_CONFIG["ANCHOR_TO_MARKET"])
-ANCHOR_K = float(EPL_CONFIG["ANCHOR_K"])
+ANCHOR_TO_MARKET = bool(SERIEA_CONFIG["ANCHOR_TO_MARKET"])
+ANCHOR_K = float(SERIEA_CONFIG["ANCHOR_K"])
 
 # salida
-ONE_PICK_PER_MATCH = bool(EPL_CONFIG["ONE_PICK_PER_MATCH"])
-BETS_ONLY = bool(EPL_CONFIG["BETS_ONLY"])
-WRITE_NO_BET = bool(EPL_CONFIG["WRITE_NO_BET"])
+ONE_PICK_PER_MATCH = bool(SERIEA_CONFIG["ONE_PICK_PER_MATCH"])
+BETS_ONLY = bool(SERIEA_CONFIG["BETS_ONLY"])
+WRITE_NO_BET = bool(SERIEA_CONFIG["WRITE_NO_BET"])
 
 # matching odds
-MATCH_TIME_TOL_MIN = int(EPL_CONFIG["MATCH_TIME_TOL_MIN"])
-REST_SHORT_DAYS = float(EPL_CONFIG["REST_SHORT_DAYS"])
-REST_PENALTY_PER_DAY = float(EPL_CONFIG["REST_PENALTY_PER_DAY"])
-REST_PENALTY_MAX = float(EPL_CONFIG["REST_PENALTY_MAX"])
-INJURY_PENALTY_PER_PLAYER = float(EPL_CONFIG["INJURY_PENALTY_PER_PLAYER"])
-INJURY_PENALTY_MAX = float(EPL_CONFIG["INJURY_PENALTY_MAX"])
+MATCH_TIME_TOL_MIN = int(SERIEA_CONFIG["MATCH_TIME_TOL_MIN"])
+REST_SHORT_DAYS = float(SERIEA_CONFIG["REST_SHORT_DAYS"])
+REST_PENALTY_PER_DAY = float(SERIEA_CONFIG["REST_PENALTY_PER_DAY"])
+REST_PENALTY_MAX = float(SERIEA_CONFIG["REST_PENALTY_MAX"])
+INJURY_PENALTY_PER_PLAYER = float(SERIEA_CONFIG["INJURY_PENALTY_PER_PLAYER"])
+INJURY_PENALTY_MAX = float(SERIEA_CONFIG["INJURY_PENALTY_MAX"])
 
 # =========================
 # Team normalize (igual estilo que tu fetch)

@@ -341,9 +341,11 @@ def main() -> None:
     if not api_key:
         raise SystemExit("Falta API_FOOTBALL_KEY en .env")
 
+    DATA_DIR = os.getenv("DATA_DIR", "data")
+
     base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
     headers = {"x-apisports-key": api_key}
-    cache_dir = os.getenv("CACHE_DIR_API_FOOTBALL", "./cache/api_football")
+    cache_dir = os.getenv("CACHE_DIR_API_FOOTBALL", f"./{DATA_DIR}/cache/api_football")
 
     league = os.getenv("LEAGUE", "ligamx")
     day = os.getenv("DAY", date.today().isoformat())
@@ -358,11 +360,11 @@ def main() -> None:
     bookmaker_id = os.getenv("API_FOOTBALL_BOOKMAKER_ID", "4").strip()
     odds_date = os.getenv("API_FOOTBALL_ODDS_DATE", day)
 
-    default_out = f"./fuente/{league}/odds/odds_ml_ou_bulk_{day}.json"
+    default_out = f"./{DATA_DIR}/fuente/{league}/odds/odds_ml_ou_bulk_{day}.json"
     out_path = Path(os.getenv("OUT_PATH_ODDS", os.getenv("OUT_PATH", default_out)))
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    fixtures_path = os.getenv("FIXTURES_PATH", f"./fuente/{league}/fixtures/fixtures_{day}.json")
+    fixtures_path = os.getenv("FIXTURES_PATH", f"./{DATA_DIR}/fuente/{league}/fixtures/fixtures_{day}.json")
     if not os.path.exists(fixtures_path):
         raise SystemExit(f"No existe FIXTURES_PATH: {fixtures_path}")
 

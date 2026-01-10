@@ -20,6 +20,7 @@ if not API_KEY:
     raise SystemExit("Falta ODDS_API_KEY en .env")
 
 LEAGUE = os.getenv("LEAGUE", "nfl")
+DATA_DIR = os.getenv("DATA_DIR", "data")
 DAY = os.getenv("DAY", "").strip()
 if not DAY:
     raise SystemExit("Falta DAY en .env (YYYY-MM-DD)")
@@ -34,7 +35,7 @@ ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/sc
 DEFAULT_PATH = versioned_path(LEAGUE, "fixtures", "fixtures", DAY)
 OUT_PATH = os.getenv("FIXTURES_PATH", DEFAULT_PATH)
 
-CACHE_DIR = Path(os.getenv("CACHE_DIR", "./cache/oddsapi"))
+CACHE_DIR = Path(os.getenv("CACHE_DIR", f"./{DATA_DIR}/cache/oddsapi"))
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "43200"))
 FORCE_REFRESH = os.getenv("FORCE_REFRESH", "false").lower() == "true"

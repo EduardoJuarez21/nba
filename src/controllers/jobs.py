@@ -1,6 +1,6 @@
 from flask import Blueprint, request
 
-from services import get_status, queue_job
+from src.services import get_status, queue_job
 
 jobs_bp = Blueprint("jobs", __name__)
 
