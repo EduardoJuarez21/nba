@@ -44,6 +44,47 @@ def run_bundesliga_picks():
     payload = {"day": request.args.get("day")} if request.args.get("day") else None
     return queue_job("bundesliga", payload)
 
+@jobs_bp.get("/championship/picks")
+def run_championship_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("championship", payload)
+
+
+@jobs_bp.get("/primeiraliga/picks")
+def run_primeiraliga_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("primeiraliga", payload)
+
+
+@jobs_bp.get("/eredivisie/picks")
+def run_eredivisie_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("eredivisie", payload)
+
+
+@jobs_bp.get("/brasileirao/picks")
+def run_brasileirao_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("brasileirao", payload)
+
+
+@jobs_bp.get("/championsleague/picks")
+def run_championsleague_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("championsleague", payload)
+
+
+@jobs_bp.get("/euro/picks")
+def run_euro_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("euro", payload)
+
+
+@jobs_bp.get("/worldcup/picks")
+def run_worldcup_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("worldcup", payload)
+
 
 @jobs_bp.get("/nba/picks")
 def run_nba_picks():
@@ -88,6 +129,40 @@ def get_status_ligue1(job_id: str):
 
 @jobs_bp.get("/bundesliga/status/<job_id>")
 def get_status_bundesliga(job_id: str):
+    return get_status(job_id)
+
+@jobs_bp.get("/championship/status/<job_id>")
+def get_status_championship(job_id: str):
+    return get_status(job_id)
+
+
+@jobs_bp.get("/primeiraliga/status/<job_id>")
+def get_status_primeiraliga(job_id: str):
+    return get_status(job_id)
+
+
+@jobs_bp.get("/eredivisie/status/<job_id>")
+def get_status_eredivisie(job_id: str):
+    return get_status(job_id)
+
+
+@jobs_bp.get("/brasileirao/status/<job_id>")
+def get_status_brasileirao(job_id: str):
+    return get_status(job_id)
+
+
+@jobs_bp.get("/championsleague/status/<job_id>")
+def get_status_championsleague(job_id: str):
+    return get_status(job_id)
+
+
+@jobs_bp.get("/euro/status/<job_id>")
+def get_status_euro(job_id: str):
+    return get_status(job_id)
+
+
+@jobs_bp.get("/worldcup/status/<job_id>")
+def get_status_worldcup(job_id: str):
     return get_status(job_id)
 
 

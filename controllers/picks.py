@@ -169,6 +169,138 @@ def get_bundesliga_picks_for_day():
     data["league"] = "bundesliga"
     return jsonify(data)
 
+@picks_bp.get("/championship/picks/result")
+def get_championship_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("championship", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "championship", "day": day, "items": items}), 200
+    path = _picks_path("championship", day)
+    resp, code = _read_picks(path, league="championship", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "championship"
+    return jsonify(data)
+
+
+@picks_bp.get("/primeiraliga/picks/result")
+def get_primeiraliga_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("primeiraliga", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "primeiraliga", "day": day, "items": items}), 200
+    path = _picks_path("primeiraliga", day)
+    resp, code = _read_picks(path, league="primeiraliga", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "primeiraliga"
+    return jsonify(data)
+
+
+@picks_bp.get("/eredivisie/picks/result")
+def get_eredivisie_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("eredivisie", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "eredivisie", "day": day, "items": items}), 200
+    path = _picks_path("eredivisie", day)
+    resp, code = _read_picks(path, league="eredivisie", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "eredivisie"
+    return jsonify(data)
+
+
+@picks_bp.get("/brasileirao/picks/result")
+def get_brasileirao_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("brasileirao", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "brasileirao", "day": day, "items": items}), 200
+    path = _picks_path("brasileirao", day)
+    resp, code = _read_picks(path, league="brasileirao", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "brasileirao"
+    return jsonify(data)
+
+
+@picks_bp.get("/championsleague/picks/result")
+def get_championsleague_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("championsleague", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "championsleague", "day": day, "items": items}), 200
+    path = _picks_path("championsleague", day)
+    resp, code = _read_picks(path, league="championsleague", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "championsleague"
+    return jsonify(data)
+
+
+@picks_bp.get("/euro/picks/result")
+def get_euro_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("euro", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "euro", "day": day, "items": items}), 200
+    path = _picks_path("euro", day)
+    resp, code = _read_picks(path, league="euro", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "euro"
+    return jsonify(data)
+
+
+@picks_bp.get("/worldcup/picks/result")
+def get_worldcup_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("worldcup", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "worldcup", "day": day, "items": items}), 200
+    path = _picks_path("worldcup", day)
+    resp, code = _read_picks(path, league="worldcup", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "worldcup"
+    return jsonify(data)
+
 
 @picks_bp.get("/nba/picks/result")
 def get_nba_picks_for_day():

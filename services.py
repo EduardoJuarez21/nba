@@ -86,6 +86,13 @@ def _apply_league_env(league: str) -> None:
         "seriea": {"competition_code": "SA", "odds_sport": "soccer_italy_serie_a"},
         "bundesliga": {"competition_code": "BL1", "odds_sport": "soccer_germany_bundesliga"},
         "ligue1": {"competition_code": "FL1", "odds_sport": "soccer_france_ligue_1"},
+        "championship": {"competition_code": "ELC", "odds_sport": "soccer_efl_champ"},
+        "primeiraliga": {"competition_code": "PPL", "odds_sport": "soccer_portugal_primeira_liga"},
+        "eredivisie": {"competition_code": "DED", "odds_sport": "soccer_netherlands_eredivisie"},
+        "brasileirao": {"competition_code": "BSA", "odds_sport": "soccer_brazil_campeonato"},
+        "championsleague": {"competition_code": "CL", "odds_sport": "soccer_uefa_champs_league"},
+        "euro": {"competition_code": "EC", "odds_sport": "soccer_uefa_euro"},
+        "worldcup": {"competition_code": "WC", "odds_sport": "soccer_fifa_world_cup"},
     }
     league_defaults = defaults.get(league, {})
     comp = os.getenv(f"{env_prefix}_COMPETITION_CODE") or league_defaults.get("competition_code")
@@ -697,6 +704,13 @@ def _fetch_scores_soccer(league: str, day: str) -> list:
         "seriea": "SA",
         "bundesliga": "BL1",
         "ligue1": "FL1",
+        "championship": "ELC",
+        "primeiraliga": "PPL",
+        "eredivisie": "DED",
+        "brasileirao": "BSA",
+        "championsleague": "CL",
+        "euro": "EC",
+        "worldcup": "WC",
     }
     comp = os.getenv(f"{league.upper()}_COMPETITION_CODE") or defaults.get(league)
     if not comp:

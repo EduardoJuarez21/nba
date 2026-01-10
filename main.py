@@ -13,6 +13,13 @@ LEAGUE_DEFAULTS = {
     "seriea": {"competition_code": "SA", "odds_sport": "soccer_italy_serie_a"},
     "bundesliga": {"competition_code": "BL1", "odds_sport": "soccer_germany_bundesliga"},
     "ligue1": {"competition_code": "FL1", "odds_sport": "soccer_france_ligue_1"},
+    "championship": {"competition_code": "ELC", "odds_sport": "soccer_efl_champ"},
+    "primeiraliga": {"competition_code": "PPL", "odds_sport": "soccer_portugal_primeira_liga"},
+    "eredivisie": {"competition_code": "DED", "odds_sport": "soccer_netherlands_eredivisie"},
+    "brasileirao": {"competition_code": "BSA", "odds_sport": "soccer_brazil_campeonato"},
+    "championsleague": {"competition_code": "CL", "odds_sport": "soccer_uefa_champs_league"},
+    "euro": {"competition_code": "EC", "odds_sport": "soccer_uefa_euro"},
+    "worldcup": {"competition_code": "WC", "odds_sport": "soccer_fifa_world_cup"},
     "nba": {},
     "nfl": {},
 }
