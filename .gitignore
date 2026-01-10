@@ -2,4 +2,7 @@
 !*/
 !*.py
 !*.html
+!Procfile
+!render.yaml
+!requirements.txt
 !.gitignore
