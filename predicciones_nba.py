@@ -22,8 +22,26 @@ OUT_TSV = os.getenv("OUT_TSV", f"./out/{LEAGUE}/picks_{DAY}.tsv")
 # P-only defaults (puedes override con .env)
 P_MIN = float(os.getenv("P_MIN", "0.60"))
 ODDS_MIN = float(os.getenv("ODDS_MIN", "1.30"))
-EV_MIN = float(os.getenv("EV_MIN", "0.00"))  # informativo
+EV_MIN = float(os.getenv("EV_MIN", "0.00"))  # informativo (fallback)
 RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
+
+# ===== market-specific thresholds (override con .env) =====
+P_MIN_ML = float(os.getenv("P_MIN_ML", str(P_MIN)))
+P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", str(P_MIN)))
+P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.75"))  # más estricto por leak (SPREAD)
+
+EV_MIN_ML = float(os.getenv("EV_MIN_ML", "0.00"))
+EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "0.00"))
+EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.05"))
+
+TOTAL_HIGH_LINE = float(os.getenv("TOTAL_HIGH_LINE", "238.0"))
+P_MIN_TOTAL_HIGH = float(os.getenv("P_MIN_TOTAL_HIGH", "0.72"))
+
+BIG_SPREAD_ABS = float(os.getenv("BIG_SPREAD_ABS", "12.0"))
+
+STAKE_CAP_TOTAL = float(os.getenv("STAKE_CAP_TOTAL", "0.15"))
+STAKE_CAP_SPREAD = float(os.getenv("STAKE_CAP_SPREAD", "0.10"))
+STAKE_CAP_LEAN = float(os.getenv("STAKE_CAP_LEAN", "0.10"))
 
 # ===== calibration params =====
 # margen esperado ~ Normal(mu=exp_margin, sigma=MARGIN_SIGMA)
@@ -194,10 +212,7 @@ def _expected_points(
         v is not None
         for v in (home_ortg_h, home_drtg_h, home_pace_h, away_ortg_a, away_drtg_a, away_pace_a)
     )
-    use_adv = all(
-        v is not None
-        for v in (home_ortg, home_drtg, home_pace, away_ortg, away_drtg, away_pace)
-    )
+    use_adv = all(v is not None for v in (home_ortg, home_drtg, home_pace, away_ortg, away_drtg, away_pace))
 
     if use_split_adv:
         exp_pos = (home_pace_h + away_pace_a) / 2.0
@@ -266,29 +281,6 @@ def _expected_points(
     return exp_home, exp_away, exp_pos, data_quality, missing
 
 
-def _pick_best(candidates: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], str]:
-    """
-    - BET: pasa thresholds (odds, p_hat)  # EV es informativo
-    - si no hay BET, NO_BET con el "mejor" candidato
-    desempate por EV.
-    """
-    if not candidates:
-        return {}, "NO_PICK"
-
-    bettable = [
-        c
-        for c in candidates
-        if c.get("odds") is not None
-        and c["odds"] >= ODDS_MIN
-        and c.get("p_hat") is not None
-        and c["p_hat"] >= P_MIN
-    ]
-    if bettable:
-        return max(bettable, key=lambda x: (x["p_hat"], x.get("ev", -9999.0))), "BET"
-
-    return max(candidates, key=lambda x: (x.get("p_hat", 0.0), x.get("ev", -9999.0))), "NO_BET"
-
-
 def _injuries_suspect(context: Dict[str, Any]) -> bool:
     """
     Si injuries_unknown=False pero:
@@ -353,6 +345,97 @@ def _p_implied_pair_if_same_book(
     return _p_implied_pair(odds_a, odds_b)
 
 
+def _market_thresholds(market: str, line: float | None) -> Tuple[float, float]:
+    """Devuelve (p_min, ev_min) por mercado y condiciones."""
+    if market == "ML":
+        return P_MIN_ML, EV_MIN_ML
+    if market == "SPREAD":
+        return P_MIN_SPREAD, EV_MIN_SPREAD
+    if market == "TOTAL":
+        if isinstance(line, (int, float)) and line >= TOTAL_HIGH_LINE:
+            return max(P_MIN_TOTAL, P_MIN_TOTAL_HIGH), EV_MIN_TOTAL
+        return P_MIN_TOTAL, EV_MIN_TOTAL
+    return P_MIN, EV_MIN
+
+
+def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
+    """
+    Decide BET/LEAN/NO_BET para un candidato, usando el análisis actual:
+      - SPREAD: cortar con INJ_OUT_OR_DOUBT y BIG_SPREAD
+      - TOTAL: umbral más alto si línea alta + LEAN por tail-risk
+      - EV usado como filtro mínimo (sobre todo SPREAD)
+    """
+    market = c.get("market")
+    p_hat = c.get("p_hat")
+    odds = c.get("odds")
+    ev = c.get("ev")
+    line = c.get("line")
+
+    if odds is None or odds < ODDS_MIN:
+        return "NO_BET"
+    if not isinstance(p_hat, (int, float)):
+        return "NO_BET"
+
+    # Guard rails específicos
+    if market == "SPREAD":
+        # Leak observado: lesiones = 0/4
+        if "INJ_OUT_OR_DOUBT" in flags:
+            return "NO_BET"
+        # Big spread = varianza alta; cortamos en vez de solo LEAN
+        if isinstance(line, (int, float)) and abs(line) >= BIG_SPREAD_ABS:
+            return "NO_BET"
+
+    p_min, ev_min = _market_thresholds(market, line)
+
+    if p_hat < p_min:
+        return "NO_BET"
+    if isinstance(ev, (int, float)) and ev < ev_min:
+        return "NO_BET"
+
+    # Si pasa filtros, puede ser BET; pero si hay señales de riesgo => LEAN
+    if market == "TOTAL":
+        # tail risk: línea alta aunque pase umbrales => LEAN
+        if isinstance(line, (int, float)) and line >= TOTAL_HIGH_LINE:
+            return "LEAN"
+
+    if "DATA_LOW" in flags or "INJ_UNKNOWN" in flags or "INJ_SUSPECT" in flags:
+        return "LEAN"
+
+    return "BET"
+
+
+def _pick_best_v2(candidates: List[Dict[str, Any]], flags: List[str]) -> Tuple[Dict[str, Any], str]:
+    """
+    Selecciona el mejor candidato considerando:
+      - status BET/LEAN/NO_BET por mercado y flags
+      - desempate por p_hat y EV
+    """
+    if not candidates:
+        return {}, "NO_PICK"
+
+    scored: List[Tuple[str, Dict[str, Any]]] = []
+    for c in candidates:
+        status = _candidate_status(c, flags)
+        scored.append((status, c))
+
+    priority = {"BET": 2, "LEAN": 1, "NO_BET": 0}
+
+    best_status, best = max(
+        scored,
+        key=lambda t: (
+            priority[t[0]],
+            t[1].get("p_hat") or 0.0,
+            t[1].get("ev") if isinstance(t[1].get("ev"), (int, float)) else -9999.0,
+        ),
+    )
+
+    if best_status == "BET":
+        return best, "BET"
+    if best_status == "LEAN":
+        return best, "LEAN"
+    return best, "NO_BET"
+
+
 def main() -> None:
     ctx = _read_json(CONTEXT_PATH) or []
     if not ctx:
@@ -413,7 +496,6 @@ def main() -> None:
 
         p_imp_home, p_imp_away = _p_implied_pair_if_same_book(odds_home, odds_away, book_home, book_away)
 
-        # fallback si falta un lado o no son del mismo book
         if p_imp_home is None and odds_home:
             p_imp_home = _p_implied_decimal(odds_home)
         if p_imp_away is None and odds_away:
@@ -536,7 +618,6 @@ def main() -> None:
                 if line_val is None and abs_line is not None:
                     line_val = -abs_line  # HOME favorito => negativo
                 if line_val is not None:
-                    # HOME cubre si exp_margin + line_val > 0  (ej line_val=-5.5)
                     p_hat = _norm_cdf((exp_margin + float(line_val)) / sigma_margin)
                     candidates.append(
                         {
@@ -557,7 +638,6 @@ def main() -> None:
                 if line_val is None and abs_line is not None:
                     line_val = abs_line  # AWAY +abs
                 if line_val is not None:
-                    # AWAY cubre si line_val - exp_margin > 0 (ej line_val=+5.5)
                     p_hat = _norm_cdf((float(line_val) - exp_margin) / sigma_margin)
                     candidates.append(
                         {
@@ -574,7 +654,7 @@ def main() -> None:
                     )
 
         # ======================
-        # Injuries gates + flags
+        # Injuries gates + flags (se calculan ANTES de elegir pick v2)
         # ======================
         injuries_unknown = bool(context.get("injuries_unknown"))
         injuries_suspect = _injuries_suspect(context)
@@ -582,8 +662,6 @@ def main() -> None:
         home_flags = context.get("home_injury_flags") or {}
         away_flags = context.get("away_injury_flags") or {}
         has_out = bool(home_flags.get("has_out_or_doubtful") or away_flags.get("has_out_or_doubtful"))
-
-        best_pick, decision = _pick_best(candidates)
 
         hh_games = home_strength.get("games")
         aa_games = away_strength.get("games")
@@ -602,15 +680,21 @@ def main() -> None:
         if has_out:
             flags.append("HAS_OUT")
 
-        # Mantén tu lógica principal:
-        if injuries_unknown:
-            if decision == "BET":
-                decision = "LEAN"
-        elif has_out and decision == "BET":
+        # Si hay OUT/DOUBT, marcamos el flag (para que SPREAD corte a NO_BET)
+        if not injuries_unknown and has_out:
             flags.append("INJ_OUT_OR_DOUBT")
-            decision = "LEAN"
 
-        # Guard rails:
+        # Selección considerando análisis actual
+        best_pick, decision = _pick_best_v2(candidates, flags)
+
+        # Si el pick final es SPREAD y es big spread, re-evaluar con flag BIG_SPREAD
+        if best_pick.get("market") == "SPREAD":
+            lv = best_pick.get("line")
+            if isinstance(lv, (int, float)) and abs(lv) >= BIG_SPREAD_ABS and "BIG_SPREAD" not in flags:
+                flags.append("BIG_SPREAD")
+                best_pick, decision = _pick_best_v2(candidates, flags)
+
+        # Guard rails adicionales con data_quality (conservador)
         best_ev = best_pick.get("ev")
         if data_quality == "LOW":
             if isinstance(best_ev, (int, float)) and best_ev < 0:
@@ -618,16 +702,11 @@ def main() -> None:
             elif decision == "BET":
                 decision = "LEAN"
 
-        if injuries_suspect and decision == "BET":
+        if injuries_unknown and decision == "BET":
             decision = "LEAN"
 
-        # Spreads grandes => alta varianza por backdoor/garbage time
-        if best_pick.get("market") == "SPREAD":
-            lv = best_pick.get("line")
-            if isinstance(lv, (int, float)) and abs(lv) >= 12:
-                flags.append("BIG_SPREAD")
-                if decision == "BET":
-                    decision = "LEAN"
+        if injuries_suspect and decision == "BET":
+            decision = "LEAN"
 
         if not best_pick:
             best_pick = {
@@ -642,7 +721,7 @@ def main() -> None:
                 "ev": None,
             }
 
-        # books_count ahora por pick (market+pick+line)
+        # books_count por pick (market+pick+line)
         books_count = _books_count_for_pick(candidates, best_pick)
 
         match_label = f"{home} vs {away}"
@@ -652,13 +731,20 @@ def main() -> None:
         p_implied = best_pick.get("p_implied")
         edge = best_pick.get("edge")
 
+        # stake con caps por mercado
         stake_u = 0.0
         if decision in ("BET", "LEAN"):
             stake_u = _stake_units(p_hat)
-            if decision == "LEAN":
-                stake_u = min(stake_u, 0.10)
 
-        # añade stake al pick final (útil para el JSON)
+            mkt = best_pick.get("market")
+            if mkt == "TOTAL":
+                stake_u = min(stake_u, STAKE_CAP_TOTAL)
+            elif mkt == "SPREAD":
+                stake_u = min(stake_u, STAKE_CAP_SPREAD)
+
+            if decision == "LEAN":
+                stake_u = min(stake_u, STAKE_CAP_LEAN)
+
         if isinstance(best_pick, dict):
             best_pick["stake_u"] = stake_u
 
@@ -705,7 +791,7 @@ def main() -> None:
                     "expected_margin": exp_margin,
                     "data_quality": data_quality,
                     "missing_stats": missing_stats,
-                "params": {
+                    "params": {
                         "margin_sigma": sigma_margin,
                         "total_sigma": sigma_total,
                         "pace_used": exp_pos,
