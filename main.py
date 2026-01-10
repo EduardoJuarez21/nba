@@ -53,6 +53,8 @@ def _set_versioned_paths(day: str, league: str) -> None:
     os.environ["ODDS_PATH"] = os.environ["OUT_PATH_ODDS"]
     os.environ["CONTEXT_PATH"] = os.environ["OUT_PATH_FEATURES"]
     os.environ["ENRICHED_PATH"] = os.environ["OUT_PATH_ENRICHED"]
+    os.environ["OUT_PATH_TEAM_STATS"] = out("team_stats", "team_stats", "json")
+    os.environ["OUT_PATH_STANDINGS"] = out("standings", "standings", "json")
 
 
 def _set_versioned_paths_nba(day: str, league: str) -> None:
@@ -141,6 +143,7 @@ def main() -> str:
             ("pred", [python, "predicciones_nfl.py"], os.getenv("OUT_TSV"), skip_if_exists),
         ]
     else:
+        use_api_football = True
         futbol_pred = {
             "epl": "futbol_epl_predicciones.py",
             "laliga": "futbol_laliga_predicciones.py",
@@ -149,13 +152,22 @@ def main() -> str:
             "bundesliga": "futbol_bundesliga_predicciones.py",
             "ligue1": "futbol_ligue1_predicciones.py",
         }.get(league, "futbol_predicciones.py")
-        steps = [
-            ("fixtures", [python, "futbol_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
-            ("enriched", [python, "futbol_collect_enriched.py"], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
-            ("features", [python, "futbol_build_features_strong.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
-            ("odds", [python, "futbol_fetch_oddsapi_events.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
-            ("pred", [python, futbol_pred], os.getenv("OUT_TSV"), skip_if_exists),
-        ]
+        if use_api_football:
+            steps = [
+                ("fixtures", [python, "futbol_fetch_fixtures_apifootball.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
+                ("enriched", [python, "futbol_collect_enriched_apifootball.py"], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
+                ("features", [python, "futbol_build_features_apifootball.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
+                ("odds", [python, "futbol_fetch_odds_apifootball.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+                ("pred", [python, futbol_pred], os.getenv("OUT_TSV"), skip_if_exists),
+            ]
+        else:
+            steps = [
+                ("fixtures", [python, "futbol_fetch_fixtures.py"], os.getenv("FIXTURES_PATH"), skip_if_exists),
+                ("enriched", [python, "futbol_collect_enriched.py"], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
+                ("features", [python, "futbol_build_features_strong.py"], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
+                ("odds", [python, "futbol_fetch_oddsapi_events.py"], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+                ("pred", [python, futbol_pred], os.getenv("OUT_TSV"), skip_if_exists),
+            ]
 
     for label, cmd, out_path, skip in steps:
         run_step(label, cmd, out_path, skip)

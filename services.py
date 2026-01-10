@@ -1036,6 +1036,7 @@ def queue_job(league: str, payload: dict | None):
         return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
     check_day = day_value or os.getenv("DAY")
     if check_day:
+        print("check_day", check_day)
         cached = _db_get_picks(league, check_day)
         if cached:
             return jsonify({"status": "cached", "day": check_day, "league": league}), 200

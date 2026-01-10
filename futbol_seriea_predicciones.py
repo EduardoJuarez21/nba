@@ -60,6 +60,12 @@ SERIEA_CONFIG = {
 
     "ANCHOR_TO_MARKET": True,
     "ANCHOR_K": 20.0,
+    # rest/injuries (soft adjustments)
+    "REST_SHORT_DAYS": 3.0,
+    "REST_PENALTY_PER_DAY": 0.06,
+    "REST_PENALTY_MAX": 0.25,
+    "INJURY_PENALTY_PER_PLAYER": 0.03,
+    "INJURY_PENALTY_MAX": 0.20,
 
     # output (piloto: todo)
     "ONE_PICK_PER_MATCH": False,
@@ -102,6 +108,11 @@ WRITE_NO_BET = bool(SERIEA_CONFIG["WRITE_NO_BET"])
 
 # matching odds
 MATCH_TIME_TOL_MIN = int(SERIEA_CONFIG["MATCH_TIME_TOL_MIN"])
+REST_SHORT_DAYS = float(SERIEA_CONFIG["REST_SHORT_DAYS"])
+REST_PENALTY_PER_DAY = float(SERIEA_CONFIG["REST_PENALTY_PER_DAY"])
+REST_PENALTY_MAX = float(SERIEA_CONFIG["REST_PENALTY_MAX"])
+INJURY_PENALTY_PER_PLAYER = float(SERIEA_CONFIG["INJURY_PENALTY_PER_PLAYER"])
+INJURY_PENALTY_MAX = float(SERIEA_CONFIG["INJURY_PENALTY_MAX"])
 
 # =========================
 # Team normalize (igual estilo que tu fetch)
@@ -295,6 +306,53 @@ def anchor_prob(p_hat: float, p_market: float, games_sum: int, k: float) -> floa
     return max(0.0, min(1.0, w * p_hat + (1.0 - w) * p_market))
 
 # =========================
+# Injuries / rest helpers
+# =========================
+def _injury_counts(enriched_item: Dict[str, Any], home: str, away: str) -> Tuple[int, int]:
+    payload = (enriched_item or {}).get("injuries") or {}
+    items = payload.get("response") or []
+    if not items:
+        return 0, 0
+    home_n = norm_team(home)
+    away_n = norm_team(away)
+    h = a = 0
+    for it in items:
+        team = (it.get("team") or {}).get("name")
+        if not team:
+            continue
+        tn = norm_team(team)
+        if tn == home_n:
+            h += 1
+        elif tn == away_n:
+            a += 1
+    return h, a
+
+
+def _rest_multiplier(rest_days: Optional[float]) -> float:
+    if rest_days is None:
+        return 1.0
+    try:
+        d = float(rest_days)
+    except Exception:
+        return 1.0
+    if d >= REST_SHORT_DAYS:
+        return 1.0
+    penalty = (REST_SHORT_DAYS - d) * REST_PENALTY_PER_DAY
+    penalty = max(0.0, min(REST_PENALTY_MAX, penalty))
+    return max(1.0 - REST_PENALTY_MAX, min(1.0, 1.0 - penalty))
+
+
+def _injury_multiplier(count: int) -> float:
+    try:
+        n = int(count)
+    except Exception:
+        return 1.0
+    if n <= 0:
+        return 1.0
+    penalty = n * INJURY_PENALTY_PER_PLAYER
+    penalty = max(0.0, min(INJURY_PENALTY_MAX, penalty))
+    return max(1.0 - INJURY_PENALTY_MAX, min(1.0, 1.0 - penalty))
+# =========================
 # Odds matching
 # =========================
 def load_json_if_exists(path: str) -> Any:
@@ -486,6 +544,11 @@ def main() -> None:
 
         lam_home = lh_gpg * home_attack * away_def
         lam_away = la_gpg * away_attack * home_def
+        home_rest = ctx.get("home_rest_days")
+        away_rest = ctx.get("away_rest_days")
+        inj_home, inj_away = _injury_counts(enriched_by_id.get(match_id, {}), home, away)
+        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(inj_home)
+        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(inj_away)
 
         probs = probs_from_lambdas(lam_home, lam_away, MAX_GOALS)
 

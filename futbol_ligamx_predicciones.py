@@ -31,6 +31,7 @@ OUT_TSV = os.getenv(
     "OUT_TSV",
     f"./out/{LEAGUE}/picks_{DAY}.tsv" if DAY else f"./out/{LEAGUE}/picks.tsv",
 )
+PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
 
 # =========================
 # Config (Liga MX hardcoded)
@@ -40,6 +41,8 @@ LIGAMX_CONFIG = {
 
     # ✅ Ajuste recomendado para Liga MX (menos sobreconfianza con 6 juegos)
     "SHRINK_K": 14.0,
+    "H2H_WEIGHT": 0.20,
+    "H2H_MIN_N": 6,
 
     # odds/lines
     "OU_LINES": [2.0, 2.5, 3.0],
@@ -68,6 +71,13 @@ LIGAMX_CONFIG = {
     "TOTAL_NORM_TO_LEAGUE_AVG": True,
     "TOTAL_NORM_EPS": 0.20,  # evita escalados raros (no deja bajar/subir más de ~20%)
 
+    # descanso/injuries (ajustes suaves)
+    "REST_SHORT_DAYS": 3.0,
+    "REST_PENALTY_PER_DAY": 0.06,
+    "REST_PENALTY_MAX": 0.25,
+    "INJURY_PENALTY_PER_PLAYER": 0.03,
+    "INJURY_PENALTY_MAX": 0.20,
+
     # output
     "ONE_PICK_PER_MATCH": False,
     "BETS_ONLY": False,
@@ -80,6 +90,8 @@ LIGAMX_CONFIG = {
 # modelo
 MAX_GOALS = int(LIGAMX_CONFIG["MAX_GOALS"])
 SHRINK_K = float(LIGAMX_CONFIG["SHRINK_K"])
+H2H_WEIGHT = float(LIGAMX_CONFIG["H2H_WEIGHT"])
+H2H_MIN_N = int(LIGAMX_CONFIG["H2H_MIN_N"])
 OU_LINES = list(LIGAMX_CONFIG["OU_LINES"])
 ALLOWED_STATUS = set(LIGAMX_CONFIG["ALLOWED_STATUS"])
 
@@ -101,6 +113,12 @@ ANCHOR_K = float(LIGAMX_CONFIG["ANCHOR_K"])
 
 TOTAL_NORM_TO_LEAGUE_AVG = bool(LIGAMX_CONFIG["TOTAL_NORM_TO_LEAGUE_AVG"])
 TOTAL_NORM_EPS = float(LIGAMX_CONFIG["TOTAL_NORM_EPS"])
+
+REST_SHORT_DAYS = float(LIGAMX_CONFIG["REST_SHORT_DAYS"])
+REST_PENALTY_PER_DAY = float(LIGAMX_CONFIG["REST_PENALTY_PER_DAY"])
+REST_PENALTY_MAX = float(LIGAMX_CONFIG["REST_PENALTY_MAX"])
+INJURY_PENALTY_PER_PLAYER = float(LIGAMX_CONFIG["INJURY_PENALTY_PER_PLAYER"])
+INJURY_PENALTY_MAX = float(LIGAMX_CONFIG["INJURY_PENALTY_MAX"])
 
 ONE_PICK_PER_MATCH = bool(LIGAMX_CONFIG["ONE_PICK_PER_MATCH"])
 BETS_ONLY = bool(LIGAMX_CONFIG["BETS_ONLY"])
@@ -315,6 +333,113 @@ def normalize_lambdas_to_league_avg(lh: float, la: float, league_avg_total: floa
     return lh * scale, la * scale
 
 # =========================
+# Injuries / rest helpers
+# =========================
+def _injury_counts(enriched_item: Dict[str, Any], home: str, away: str) -> Tuple[int, int]:
+    payload = (enriched_item or {}).get("injuries") or {}
+    items = payload.get("response") or []
+    if not items:
+        return 0, 0
+    home_n = norm_team(home)
+    away_n = norm_team(away)
+    h = a = 0
+    for it in items:
+        team = (it.get("team") or {}).get("name")
+        if not team:
+            continue
+        tn = norm_team(team)
+        if tn == home_n:
+            h += 1
+        elif tn == away_n:
+            a += 1
+    return h, a
+
+def _rest_multiplier(rest_days: Optional[float]) -> float:
+    if rest_days is None:
+        return 1.0
+    try:
+        d = float(rest_days)
+    except Exception:
+        return 1.0
+    if d >= REST_SHORT_DAYS:
+        return 1.0
+    penalty = (REST_SHORT_DAYS - d) * REST_PENALTY_PER_DAY
+    penalty = _clamp(penalty, 0.0, REST_PENALTY_MAX)
+    return _clamp(1.0 - penalty, 1.0 - REST_PENALTY_MAX, 1.0)
+
+def _injury_multiplier(count: int) -> float:
+    try:
+        n = int(count)
+    except Exception:
+        return 1.0
+    if n <= 0:
+        return 1.0
+    penalty = n * INJURY_PENALTY_PER_PLAYER
+    penalty = _clamp(penalty, 0.0, INJURY_PENALTY_MAX)
+    return _clamp(1.0 - penalty, 1.0 - INJURY_PENALTY_MAX, 1.0)
+
+# =========================
+# H2H helpers (API-Football)
+# =========================
+def _h2h_summary(enriched_item: Dict[str, Any], home: str, away: str) -> Optional[Dict[str, Any]]:
+    h2h = (enriched_item or {}).get("head2head") or {}
+    matches = h2h.get("response") or []
+    if not matches:
+        return None
+
+    home_n = norm_team(home)
+    away_n = norm_team(away)
+
+    n = 0
+    home_gf = away_gf = 0
+    home_w = away_w = draws = 0
+    btts_yes = 0
+
+    for m in matches:
+        teams = m.get("teams") or {}
+        goals = m.get("goals") or {}
+        th = (teams.get("home") or {}).get("name")
+        ta = (teams.get("away") or {}).get("name")
+        hg = goals.get("home")
+        ag = goals.get("away")
+        if not th or not ta or not isinstance(hg, int) or not isinstance(ag, int):
+            continue
+
+        th_n = norm_team(th)
+        ta_n = norm_team(ta)
+        if th_n == home_n and ta_n == away_n:
+            hgf, agf = hg, ag
+        elif th_n == away_n and ta_n == home_n:
+            hgf, agf = ag, hg
+        else:
+            continue
+
+        n += 1
+        home_gf += hgf
+        away_gf += agf
+        if hgf > agf:
+            home_w += 1
+        elif hgf < agf:
+            away_w += 1
+        else:
+            draws += 1
+        if hgf > 0 and agf > 0:
+            btts_yes += 1
+
+    if n == 0:
+        return None
+
+    return {
+        "n": n,
+        "home_gf_pg": home_gf / n,
+        "away_gf_pg": away_gf / n,
+        "home_w": home_w,
+        "away_w": away_w,
+        "draws": draws,
+        "btts_yes": btts_yes,
+    }
+
+# =========================
 # Odds matching
 # =========================
 def load_json_if_exists(path: str) -> Any:
@@ -475,6 +600,17 @@ def main() -> None:
         lam_home = lh_gpg * home_attack * away_def
         lam_away = la_gpg * away_attack * home_def
 
+        h2h_info = _h2h_summary(enriched_by_id.get(match_id, {}), home, away)
+        if h2h_info and h2h_info.get("n", 0) >= H2H_MIN_N and H2H_WEIGHT > 0:
+            lam_home = (1.0 - H2H_WEIGHT) * lam_home + H2H_WEIGHT * float(h2h_info["home_gf_pg"])
+            lam_away = (1.0 - H2H_WEIGHT) * lam_away + H2H_WEIGHT * float(h2h_info["away_gf_pg"])
+
+        home_rest = ctx.get("home_rest_days")
+        away_rest = ctx.get("away_rest_days")
+        inj_home, inj_away = _injury_counts(enriched_by_id.get(match_id, {}), home, away)
+        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(inj_home)
+        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(inj_away)
+
         # ✅ Normalización suave al promedio total de liga
         lam_home, lam_away = normalize_lambdas_to_league_avg(lam_home, lam_away, league_total)
 
@@ -624,10 +760,80 @@ def main() -> None:
                         "p_push": p_push_w,
                     })
 
+        # ---------------- BTTS candidates ----------------
+        if odds_ev and odds_ev.get("best", {}).get("btts"):
+            btts = odds_ev["best"]["btts"] or {}
+            yes_q = btts.get("YES")
+            no_q = btts.get("NO")
+
+            imp_raw: Dict[str, float] = {}
+            odds_yes = odds_no = None
+            book_yes = book_no = None
+
+            if yes_q:
+                try:
+                    odds_yes = float(yes_q["odds"])
+                    book_yes = yes_q.get("book")
+                    if odds_yes and odds_yes > 0:
+                        imp_raw["YES"] = 1.0 / odds_yes
+                except Exception:
+                    odds_yes = None
+
+            if no_q:
+                try:
+                    odds_no = float(no_q["odds"])
+                    book_no = no_q.get("book")
+                    if odds_no and odds_no > 0:
+                        imp_raw["NO"] = 1.0 / odds_no
+                except Exception:
+                    odds_no = None
+
+            imp_sum = sum(imp_raw.values())
+            imp_norm = {k: (v / imp_sum) for k, v in imp_raw.items()} if imp_sum > 0 else {}
+
+            if odds_yes and odds_yes > 0:
+                p_imp_yes = float(imp_norm.get("YES") or (1.0 / odds_yes))
+                p_yes_raw = float(probs["p_btts_yes"])
+                p_yes = anchor_prob(p_yes_raw, p_imp_yes, games_sum, ANCHOR_K)
+                ev = ev_decimal(p_yes, odds_yes, 0.0)
+                candidates.append({
+                    "market": "BTTS",
+                    "pick": "YES",
+                    "line": None,
+                    "p_hat": p_yes,
+                    "p_hat_raw": p_yes_raw,
+                    "odds": odds_yes,
+                    "book": book_yes,
+                    "p_implied": p_imp_yes,
+                    "edge": p_yes_raw - p_imp_yes,
+                    "ev": ev,
+                })
+
+            if odds_no and odds_no > 0:
+                p_imp_no = float(imp_norm.get("NO") or (1.0 / odds_no))
+                p_no_raw = float(probs["p_btts_no"])
+                p_no = anchor_prob(p_no_raw, p_imp_no, games_sum, ANCHOR_K)
+                ev = ev_decimal(p_no, odds_no, 0.0)
+                candidates.append({
+                    "market": "BTTS",
+                    "pick": "NO",
+                    "line": None,
+                    "p_hat": p_no,
+                    "p_hat_raw": p_no_raw,
+                    "odds": odds_no,
+                    "book": book_no,
+                    "p_implied": p_imp_no,
+                    "edge": p_no_raw - p_imp_no,
+                    "ev": ev,
+                })
+
         def pick_best(market: str, cand_list: List[Dict[str, Any]], ml_quality_ok: bool) -> Tuple[Dict[str, Any], str]:
             if market == "ML":
                 p_min = P_MIN_ML
                 ev_min = EV_MIN_ML
+            elif market == "BTTS":
+                p_min = P_MIN_OU
+                ev_min = EV_MIN_OU
             else:
                 p_min = P_MIN_OU
                 ev_min = EV_MIN_OU
@@ -673,8 +879,8 @@ def main() -> None:
                 bettable = []
 
             if bettable:
-                # EV-first (desempate por p_hat)
-                return max(bettable, key=lambda x: (x.get("ev", -9999.0), x.get("p_hat", 0.0))), "BET"
+                # P-hat first (desempate por EV)
+                return max(bettable, key=lambda x: (x.get("p_hat", 0.0), x.get("ev", -9999.0))), "BET"
 
             if cand_list:
                 best = max(cand_list, key=lambda x: (x.get("p_hat", 0.0), (x.get("ev") if x.get("ev") is not None else -9999.0)))
@@ -691,6 +897,22 @@ def main() -> None:
                     "line": None,
                     "p_hat": float(ml_best[1]),
                     "p_hat_raw": float(ml_best[1]),
+                    "odds": None,
+                    "book": None,
+                    "p_implied": None,
+                    "edge": None,
+                    "ev": None,
+                }, "LEAN_NO_ODDS")
+
+            if market == "BTTS":
+                btts_pick = "YES" if probs["p_btts_yes"] >= probs["p_btts_no"] else "NO"
+                p_hat = float(probs["p_btts_yes"] if btts_pick == "YES" else probs["p_btts_no"])
+                return ({
+                    "market": "BTTS",
+                    "pick": btts_pick,
+                    "line": None,
+                    "p_hat": p_hat,
+                    "p_hat_raw": p_hat,
                     "odds": None,
                     "book": None,
                     "p_implied": None,
@@ -720,13 +942,15 @@ def main() -> None:
 
         ml_candidates = [c for c in candidates if c["market"] == "ML"]
         ou_candidates = [c for c in candidates if c["market"] == "OU"]
+        btts_candidates = [c for c in candidates if c["market"] == "BTTS"]
         ml_quality_ok = (hh_games >= MIN_GAMES_SPLIT and aa_games >= MIN_GAMES_SPLIT)
 
         best_ml_pick, ml_decision = pick_best("ML", ml_candidates, ml_quality_ok)
         best_ou_pick, ou_decision = pick_best("OU", ou_candidates, ml_quality_ok)
+        best_btts_pick, btts_decision = pick_best("BTTS", btts_candidates, ml_quality_ok)
 
         match_label = f"{home} vs {away}"
-        pairs = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision)]
+        pairs = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision), (best_btts_pick, btts_decision)]
 
         rows = pairs
 
@@ -819,6 +1043,7 @@ def main() -> None:
             "candidates_value": candidates,
             "best_ml_pick": {"decision": ml_decision, "pick": best_ml_pick},
             "best_ou_pick": {"decision": ou_decision, "pick": best_ou_pick},
+            "best_btts_pick": {"decision": btts_decision, "pick": best_btts_pick},
         })
 
     os.makedirs(os.path.dirname(OUT_PATH) or ".", exist_ok=True)
@@ -828,6 +1053,10 @@ def main() -> None:
 
     print(f"OK -> {OUT_PATH} (items={len(out)})")
     print(f"OK -> {OUT_TSV}")
+    if PRINT_PICKS_LOG:
+        print("PICKS_LOG_START")
+        print("\n".join(tsv_lines))
+        print("PICKS_LOG_END")
 
 if __name__ == "__main__":
     main()
