@@ -33,6 +33,12 @@ def run_seriea_picks():
     payload = {"day": request.args.get("day")} if request.args.get("day") else None
     return queue_job("seriea", payload)
 
+
+@jobs_bp.get("/ligue1/picks")
+def run_ligue1_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("ligue1", payload)
+
 @jobs_bp.get("/bundesliga/picks")
 def run_bundesliga_picks():
     payload = {"day": request.args.get("day")} if request.args.get("day") else None
@@ -73,6 +79,11 @@ def get_status_ligamx(job_id: str):
 
 @jobs_bp.get("/seriea/status/<job_id>")
 def get_status_seriea(job_id: str):
+    return get_status(job_id)
+
+
+@jobs_bp.get("/ligue1/status/<job_id>")
+def get_status_ligue1(job_id: str):
     return get_status(job_id)
 
 @jobs_bp.get("/bundesliga/status/<job_id>")

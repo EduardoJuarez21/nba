@@ -133,6 +133,24 @@ def get_seriea_picks_for_day():
     data["league"] = "seriea"
     return jsonify(data)
 
+@picks_bp.get("/ligue1/picks/result")
+def get_ligue1_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("ligue1", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "ligue1", "day": day, "items": items}), 200
+    path = _picks_path("ligue1", day)
+    resp, code = _read_picks(path, league="ligue1", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "ligue1"
+    return jsonify(data)
+
 @picks_bp.get("/bundesliga/picks/result")
 def get_bundesliga_picks_for_day():
     day = _normalize_day(request.args.get("day"))

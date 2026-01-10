@@ -85,6 +85,7 @@ def _apply_league_env(league: str) -> None:
         "ligamx": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
         "seriea": {"competition_code": "SA", "odds_sport": "soccer_italy_serie_a"},
         "bundesliga": {"competition_code": "BL1", "odds_sport": "soccer_germany_bundesliga"},
+        "ligue1": {"competition_code": "FL1", "odds_sport": "soccer_france_ligue_1"},
     }
     league_defaults = defaults.get(league, {})
     comp = os.getenv(f"{env_prefix}_COMPETITION_CODE") or league_defaults.get("competition_code")
@@ -689,7 +690,14 @@ def _fetch_scores_soccer(league: str, day: str) -> list:
     if not token:
         raise ValueError("Falta FOOTBALL_DATA_TOKEN en .env")
 
-    defaults = {"epl": "PL", "laliga": "PD", "ligamx": "LMX", "seriea": "SA", "bundesliga": "BL1"}
+    defaults = {
+        "epl": "PL",
+        "laliga": "PD",
+        "ligamx": "LMX",
+        "seriea": "SA",
+        "bundesliga": "BL1",
+        "ligue1": "FL1",
+    }
     comp = os.getenv(f"{league.upper()}_COMPETITION_CODE") or defaults.get(league)
     if not comp:
         raise ValueError(f"Missing competition code for league '{league}'")
