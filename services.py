@@ -355,7 +355,7 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
                 insert into picks_rows
                 (league, day, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet)
                 values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                on conflict (league, day, kickoff_utc, market, pick, line)
+                  on conflict (league, day, kickoff_utc, home, away, market, pick, line)
                 do update set
                   home = excluded.home,
                   away = excluded.away,
