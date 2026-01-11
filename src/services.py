@@ -299,6 +299,7 @@ def _send_telegram_picks(
             away = row.get("away", "")
             match = f"{home} vs {away}".strip()
         market = (row.get("pick_market") or row.get("market") or "").upper()
+        pick = (row.get("pick") or "").upper()
         odds = row.get("odds") or ""
         decision = (row.get("decision") or "").upper()
         bet_label = "✅ BET" if decision.startswith("BET") else "❌ NO BET"
@@ -306,7 +307,7 @@ def _send_telegram_picks(
             bet_label = "✅ BET" if str(row.get("bet") or "").strip() == "1" else "❌ NO BET"
 
         entry = matches.setdefault(match, {"kickoff": kickoff, "lines": []})
-        entry["lines"].append({"market": market, "odds": odds, "bet_label": bet_label})
+        entry["lines"].append({"market": market, "pick": pick, "odds": odds, "bet_label": bet_label})
 
     if not matches:
         return 0
@@ -335,7 +336,8 @@ def _send_telegram_picks(
             if not ln:
                 continue
             odds = ln["odds"] or "-"
-            body_lines.append(f"• {market:<4} {odds} {ln['bet_label']}")
+            pick = ln.get("pick") or "-"
+            body_lines.append(f"• {market:<4} {pick} {odds} {ln['bet_label']}")
         body_lines.append("")
 
     if body_lines and body_lines[-1] == "":
