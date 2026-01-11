@@ -301,13 +301,16 @@ def _send_telegram_picks(
         market = (row.get("pick_market") or row.get("market") or "").upper()
         pick = (row.get("pick") or "").upper()
         odds = row.get("odds") or ""
+        line_val = row.get("line") or ""
         decision = (row.get("decision") or "").upper()
         bet_label = "✅ BET" if decision.startswith("BET") else "❌ NO BET"
         if not decision:
             bet_label = "✅ BET" if str(row.get("bet") or "").strip() == "1" else "❌ NO BET"
 
         entry = matches.setdefault(match, {"kickoff": kickoff, "lines": []})
-        entry["lines"].append({"market": market, "pick": pick, "odds": odds, "bet_label": bet_label})
+        entry["lines"].append(
+            {"market": market, "pick": pick, "line": line_val, "odds": odds, "bet_label": bet_label}
+        )
 
     if not matches:
         return 0
