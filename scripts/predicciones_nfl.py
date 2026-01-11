@@ -1,13 +1,18 @@
 import json
 import math
 import os
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Tuple, Optional, Set
 
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.append(str(ROOT_DIR))
+
 from nfl_utils import versioned_path
-from services import _db_put_picks, _db_put_picks_rows
+from src.services import _db_put_picks, _db_put_picks_rows
 
 LEAGUE = os.getenv("LEAGUE", "nfl")
 DAY = os.getenv("DAY", "").strip()
