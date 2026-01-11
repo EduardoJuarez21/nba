@@ -303,6 +303,24 @@ def get_worldcup_picks_for_day():
     data["league"] = "worldcup"
     return jsonify(data)
 
+@picks_bp.get("/facup/picks/result")
+def get_facup_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("facup", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "facup", "day": day, "items": items}), 200
+    path = _picks_path("facup", day)
+    resp, code = _read_picks(path, league="facup", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "facup"
+    return jsonify(data)
+
 
 @picks_bp.get("/nba/picks/result")
 def get_nba_picks_for_day():

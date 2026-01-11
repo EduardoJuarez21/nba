@@ -85,6 +85,11 @@ def run_worldcup_picks():
     payload = {"day": request.args.get("day")} if request.args.get("day") else None
     return queue_job("worldcup", payload)
 
+@jobs_bp.get("/facup/picks")
+def run_facup_picks():
+    payload = {"day": request.args.get("day")} if request.args.get("day") else None
+    return queue_job("facup", payload)
+
 
 @jobs_bp.get("/nba/picks")
 def run_nba_picks():
@@ -163,6 +168,10 @@ def get_status_euro(job_id: str):
 
 @jobs_bp.get("/worldcup/status/<job_id>")
 def get_status_worldcup(job_id: str):
+    return get_status(job_id)
+
+@jobs_bp.get("/facup/status/<job_id>")
+def get_status_facup(job_id: str):
     return get_status(job_id)
 
 
