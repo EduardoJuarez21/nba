@@ -870,6 +870,13 @@ def _grade_pick(market: str, pick: str, line: float | None, home: int, away: int
         if pick_up == "UNDER":
             return "G" if total < line else "P"
         return None
+    if market_up == "BTTS":
+        both_scored = home > 0 and away > 0
+        if pick_up in ("YES", "Y"):
+            return "G" if both_scored else "P"
+        if pick_up in ("NO", "N"):
+            return "G" if not both_scored else "P"
+        return None
     if market_up == "SPREAD":
         if line is None:
             return None
