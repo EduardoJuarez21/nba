@@ -261,6 +261,19 @@ def _telegram_chunk_lines(lines: list[str], max_chars: int = 3500) -> list[str]:
     return chunks
 
 
+def _format_day_es(day: str) -> str:
+    parts = (day or "").split("-")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        return day
+    yyyy, mm, dd = parts
+    meses = {
+        "01": "Ene", "02": "Feb", "03": "Mar", "04": "Abr",
+        "05": "May", "06": "Jun", "07": "Jul", "08": "Ago",
+        "09": "Sep", "10": "Oct", "11": "Nov", "12": "Dic",
+    }
+    return f"{dd} {meses.get(mm, mm)} {yyyy}"
+
+
 def _send_telegram_picks(
     tsv_text: str,
     league: str,
@@ -272,10 +285,13 @@ def _send_telegram_picks(
     if len(lines) < 2:
         return 0
     headers = lines[0].split("\t")
-    items: list[str] = []
+    rows = []
     for line in lines[1:]:
         parts = line.split("\t")
-        row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
+        rows.append({headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))})
+
+    matches: dict[str, dict] = {}
+    for row in rows:
         kickoff = row.get("kickoff_utc") or ""
         match = row.get("match", "")
         if not match:
@@ -284,36 +300,57 @@ def _send_telegram_picks(
             match = f"{home} vs {away}".strip()
         market = (row.get("pick_market") or row.get("market") or "").upper()
         odds = row.get("odds") or ""
-        decision = row.get("decision") or ""
-        if decision:
-            bet_label = "BET" if decision.upper().startswith("BET") else "NO_BET"
-        else:
-            bet_label = "BET" if str(row.get("bet") or "").strip() == "1" else "NO_BET"
+        decision = (row.get("decision") or "").upper()
+        bet_label = "✅ BET" if decision.startswith("BET") else "❌ NO BET"
+        if not decision:
+            bet_label = "✅ BET" if str(row.get("bet") or "").strip() == "1" else "❌ NO BET"
 
-        bits = []
-        bits.append(kickoff[:10] if kickoff else day)
-        bits.append(match)
-        if market:
-            bits.append(market)
-        if odds:
-            bits.append(f"odds {odds}")
-        bits.append(bet_label)
-        items.append(" | ".join(bits))
-    if not items:
+        entry = matches.setdefault(match, {"kickoff": kickoff, "lines": []})
+        entry["lines"].append({"market": market, "odds": odds, "bet_label": bet_label})
+
+    if not matches:
         return 0
-    header = f"Picks {league} {day} ({len(items)})"
+    league_labels = {
+        "ligamx": "Liga MX",
+        "epl": "EPL",
+        "laliga": "La Liga",
+        "seriea": "Serie A",
+        "bundesliga": "Bundesliga",
+        "ligue1": "Ligue 1",
+        "facup": "FA Cup",
+    }
+    league_title = league_labels.get(league.lower(), league.upper())
+    header = f"📅 {league_title} — {_format_day_es(day)}"
+
+    def sort_key(item: tuple[str, dict]) -> tuple:
+        kickoff = item[1].get("kickoff") or ""
+        return (kickoff, item[0])
+
+    body_lines: list[str] = [header, ""]
+    for match, info in sorted(matches.items(), key=sort_key):
+        body_lines.append(f"⚽ {match}")
+        lines_by_market = {ln["market"]: ln for ln in info["lines"]}
+        for market in ["ML", "OU", "BTTS"]:
+            ln = lines_by_market.get(market)
+            if not ln:
+                continue
+            odds = ln["odds"] or "-"
+            body_lines.append(f"• {market:<4} {odds} {ln['bet_label']}")
+        body_lines.append("")
+
+    if body_lines and body_lines[-1] == "":
+        body_lines.pop()
+
     if single_message:
-        body = "\n".join(items)
-        text = f"{header}\n{body}"
+        text = "\n".join(body_lines)
         if len(text) > max_chars:
             text = text[: max_chars - 20].rstrip() + "\n...(truncado)"
         return 1 if _send_telegram_message(text) else 0
 
-    chunks = _telegram_chunk_lines(items, max_chars=max_chars)
+    chunks = _telegram_chunk_lines(body_lines, max_chars=max_chars)
     sent = 0
     for i, chunk in enumerate(chunks):
-        prefix = f"{header}\n" if i == 0 else f"{header} (cont.)\n"
-        if _send_telegram_message(prefix + chunk):
+        if _send_telegram_message(chunk):
             sent += 1
     return sent
 
