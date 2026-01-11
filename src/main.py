@@ -24,6 +24,7 @@ LEAGUE_DEFAULTS = {
     "championsleague": {"competition_code": "CL", "odds_sport": "soccer_uefa_champs_league"},
     "euro": {"competition_code": "EC", "odds_sport": "soccer_uefa_euro"},
     "worldcup": {"competition_code": "WC", "odds_sport": "soccer_fifa_world_cup"},
+    "facup": {"competition_code": "FAC", "odds_sport": "soccer_fa_cup"},
     "nba": {},
     "nfl": {},
 }
@@ -155,6 +156,7 @@ def main() -> str:
             "seriea": str(SCRIPTS_DIR / "futbol_seriea_predicciones.py"),
             "bundesliga": str(SCRIPTS_DIR / "futbol_bundesliga_predicciones.py"),
             "ligue1": str(SCRIPTS_DIR / "futbol_ligue1_predicciones.py"),
+            "facup": str(SCRIPTS_DIR / "futbol_predicciones.py"),
         }.get(league, str(SCRIPTS_DIR / "futbol_predicciones.py"))
         if use_api_football:
             steps = [

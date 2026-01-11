@@ -64,16 +64,20 @@ def main() -> None:
     DATA_DIR = os.getenv("DATA_DIR", "data")
 
     base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
-    league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
+    league = os.getenv("LEAGUE", "ligamx")
+    league_id = (
+        os.getenv(f"{league.upper()}_LEAGUE_ID")
+        or os.getenv("API_FOOTBALL_LEAGUE_ID")
+        or os.getenv("LIGAMX_LEAGUE_ID")
+    )
     if not league_id:
-        raise SystemExit("Falta API_FOOTBALL_LEAGUE_ID (o LIGAMX_LEAGUE_ID) en .env")
+        raise SystemExit("Falta <LEAGUE>_LEAGUE_ID o API_FOOTBALL_LEAGUE_ID en .env")
 
     day = os.getenv("DAY", date.today().isoformat())
     days_ahead = int(os.getenv("DAYS_AHEAD", "0"))
     season = os.getenv("API_FOOTBALL_SEASON") or os.getenv("LIGAMX_SEASON") or str(date.fromisoformat(day).year)
     timezone_param = os.getenv("API_FOOTBALL_TIMEZONE", "")
 
-    league = os.getenv("LEAGUE", "ligamx")
     default_path = f"./{DATA_DIR}/fuente/{league}/fixtures/fixtures_{day}.json"
     fixtures_path = os.getenv("FIXTURES_PATH", default_path)
 

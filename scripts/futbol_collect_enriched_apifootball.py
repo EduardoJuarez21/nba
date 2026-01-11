@@ -61,14 +61,17 @@ def main() -> None:
 
     DATA_DIR = os.getenv("DATA_DIR", "data")
 
-    league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
+    league = os.getenv("LEAGUE", "ligamx")
+    league_id = (
+        os.getenv(f"{league.upper()}_LEAGUE_ID")
+        or os.getenv("API_FOOTBALL_LEAGUE_ID")
+        or os.getenv("LIGAMX_LEAGUE_ID")
+    )
     if not league_id:
-        raise SystemExit("Falta API_FOOTBALL_LEAGUE_ID (o LIGAMX_LEAGUE_ID) en .env")
+        raise SystemExit("Falta <LEAGUE>_LEAGUE_ID o API_FOOTBALL_LEAGUE_ID en .env")
 
     day = os.getenv("DAY", date.today().isoformat())
     season = os.getenv("API_FOOTBALL_SEASON") or os.getenv("LIGAMX_SEASON") or str(date.fromisoformat(day).year)
-    league = os.getenv("LEAGUE", "ligamx")
-
     base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
     headers = {"x-apisports-key": api_key}
     cache_dir = os.getenv("CACHE_DIR_API_FOOTBALL", f"./{DATA_DIR}/cache/api_football")

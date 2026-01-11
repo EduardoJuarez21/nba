@@ -351,10 +351,14 @@ def main() -> None:
     day = os.getenv("DAY", date.today().isoformat())
     days_ahead = int(os.getenv("DAYS_AHEAD", "0"))
 
-    league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
+    league_id = (
+        os.getenv(f"{league.upper()}_LEAGUE_ID")
+        or os.getenv("API_FOOTBALL_LEAGUE_ID")
+        or os.getenv("LIGAMX_LEAGUE_ID")
+    )
     season = os.getenv("API_FOOTBALL_SEASON") or os.getenv("LIGAMX_SEASON") or str(date.fromisoformat(day).year)
     if not league_id:
-        raise SystemExit("Falta API_FOOTBALL_LEAGUE_ID (o LIGAMX_LEAGUE_ID) en .env")
+        raise SystemExit("Falta <LEAGUE>_LEAGUE_ID o API_FOOTBALL_LEAGUE_ID en .env")
 
     timezone_param = os.getenv("API_FOOTBALL_TIMEZONE", "")
     bookmaker_id = os.getenv("API_FOOTBALL_BOOKMAKER_ID", "4").strip()

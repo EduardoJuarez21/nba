@@ -93,6 +93,7 @@ def _apply_league_env(league: str) -> None:
         "championsleague": {"competition_code": "CL", "odds_sport": "soccer_uefa_champs_league"},
         "euro": {"competition_code": "EC", "odds_sport": "soccer_uefa_euro"},
         "worldcup": {"competition_code": "WC", "odds_sport": "soccer_fifa_world_cup"},
+        "facup": {"competition_code": "FAC", "odds_sport": "soccer_fa_cup"},
     }
     league_defaults = defaults.get(league, {})
     comp = os.getenv(f"{env_prefix}_COMPETITION_CODE") or league_defaults.get("competition_code")
