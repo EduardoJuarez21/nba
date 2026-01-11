@@ -322,6 +322,8 @@ def _send_telegram_picks(
         "bundesliga": "Bundesliga",
         "ligue1": "Ligue 1",
         "facup": "FA Cup",
+        "nfl": "NFL",
+        "nba": "NBA",
     }
     league_title = league_labels.get(league.lower(), league.upper())
     header = f"📅 {league_title} — {_format_day_es(day)}"
@@ -334,14 +336,20 @@ def _send_telegram_picks(
     for match, info in sorted(matches.items(), key=sort_key):
         body_lines.append(f"⚽ {match}")
         lines_by_market = {ln["market"]: ln for ln in info["lines"]}
-        for market in ["ML", "OU", "BTTS"]:
+        market_order = ["ML", "OU", "BTTS"]
+        if league.lower() == "nfl":
+            market_order = ["ML", "SPREAD", "TOTAL"]
+        elif league.lower() == "nba":
+            market_order = ["ML", "SPREAD", "TOTAL"]
+
+        for market in market_order:
             ln = lines_by_market.get(market)
             if not ln:
                 continue
             odds = ln["odds"] or "-"
             pick = ln.get("pick") or "-"
             line_val = ln.get("line") or ""
-            if market == "OU" and line_val:
+            if market in ("OU", "TOTAL", "SPREAD") and line_val:
                 body_lines.append(f"• {market:<4} {pick} {line_val} {odds} {ln['bet_label']}")
             else:
                 body_lines.append(f"• {market:<4} {pick} {odds} {ln['bet_label']}")
