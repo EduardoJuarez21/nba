@@ -337,7 +337,11 @@ def _send_telegram_picks(
                 continue
             odds = ln["odds"] or "-"
             pick = ln.get("pick") or "-"
-            body_lines.append(f"• {market:<4} {pick} {odds} {ln['bet_label']}")
+            line_val = ln.get("line") or ""
+            if market == "OU" and line_val:
+                body_lines.append(f"• {market:<4} {pick} {line_val} {odds} {ln['bet_label']}")
+            else:
+                body_lines.append(f"• {market:<4} {pick} {odds} {ln['bet_label']}")
         body_lines.append("")
 
     if body_lines and body_lines[-1] == "":
