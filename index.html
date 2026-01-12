@@ -645,6 +645,10 @@
               <span class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
               <span class="btn-text">Consultar</span>
             </button>
+            <button id="btnResults" class="btn-action">
+              <span class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
+              <span class="btn-text">Resultados</span>
+            </button>
             <button id="btnFetchAll" class="hidden btn-action">
               <span class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
               <span class="btn-text">Todos</span>
@@ -729,13 +733,14 @@
     const btnGenerate = el("btnGenerate");
     const btnStatus = el("btnStatus");
     const btnFetch = el("btnFetch");
+    const btnResults = el("btnResults");
     const btnFetchAll = el("btnFetchAll");
 
     const btnCopyTsv = el("btnCopyTsv");
     const btnCopyTsvHdr = el("btnCopyTsvHdr");
 
     const btnsWrap = document.querySelector(".btns");
-    const actionButtons = [btnGenerate, btnStatus, btnFetch, btnFetchAll];
+    const actionButtons = [btnGenerate, btnStatus, btnFetch, btnResults, btnFetchAll];
 
     const jobIdEl = el("jobId");
     const jobStatusEl = el("jobStatus");
@@ -794,6 +799,7 @@
       const dayDDMM = toDDMM(dateEl.value);
       dayEl.textContent = dayDDMM;
       btnFetchAll.disabled = !dateEl.value;
+      btnResults.disabled = !dateEl.value;
       return dayDDMM;
     }
 
@@ -1262,7 +1268,63 @@
 
     btnFetch.addEventListener("click", fetchPicksResult);
 
-    // 4) Todos los picks (sin filtro)
+    // 4) Resultados: sincroniza y asigna scores solo a juegos terminados
+    btnResults.addEventListener("click", async () => {
+      if (!dateEl.value) {
+        showToast("Selecciona una fecha primero", "bad");
+        return;
+      }
+      const league = getLeaguePath();
+      setBusy(true, btnResults);
+
+      try {
+        setStatus("calling /picks/result/sync...", "warn");
+        const url = `${API_BASE}/picks/result/sync`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ league, day: dateEl.value })
+        });
+        const data = await safeJson(res);
+        showRaw(data);
+
+        lastResult = data;
+        btnCopyTsv.disabled = !(data?.items?.length);
+        btnCopyTsvHdr.disabled = !(data?.items?.length);
+
+        if (!res.ok) {
+          setStatus(`HTTP ${res.status}`, "bad");
+          tableWrap.classList.add("hidden");
+          pnlWrap.classList.add("hidden");
+          disableCopy();
+          return;
+        }
+
+        const st = data.status ?? "ok";
+        setStatus(st, st === "ok" ? "ok" : "warn");
+
+        if (Array.isArray(data.items)) {
+          renderTable(data.items);
+          setTab(data.items.length ? "picks" : "raw");
+          showToast("Resultados actualizados", "ok");
+        } else {
+          tableWrap.classList.add("hidden");
+          pnlWrap.classList.add("hidden");
+          setTab("raw");
+        }
+      } catch (err) {
+        setStatus("fetch error", "bad");
+        rawEl.textContent = String(err);
+        tableWrap.classList.add("hidden");
+        pnlWrap.classList.add("hidden");
+        disableCopy();
+        setTab("raw");
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    // 5) Todos los picks (sin filtro)
     btnFetchAll.addEventListener("click", async () => {
       if (!dateEl.value) {
         showToast("Selecciona una fecha primero", "bad");
