@@ -771,52 +771,51 @@ def _safe_int(val: object) -> int | None:
 
 
 def _fetch_scores_soccer(league: str, day: str) -> list:
-    token = os.getenv("FOOTBALL_DATA_TOKEN")
-    if not token:
-        raise ValueError("Falta FOOTBALL_DATA_TOKEN en .env")
+    api_key = os.getenv("API_FOOTBALL_KEY")
+    if not api_key:
+        raise ValueError("Falta API_FOOTBALL_KEY en .env")
 
-    defaults = {
-        "epl": "PL",
-        "laliga": "PD",
-        "ligamx": "LMX",
-        "seriea": "SA",
-        "bundesliga": "BL1",
-        "ligue1": "FL1",
-        "championship": "ELC",
-        "primeiraliga": "PPL",
-        "eredivisie": "DED",
-        "brasileirao": "BSA",
-        "championsleague": "CL",
-        "euro": "EC",
-        "worldcup": "WC",
-    }
-    comp = os.getenv(f"{league.upper()}_COMPETITION_CODE") or defaults.get(league)
-    if not comp:
-        raise ValueError(f"Missing competition code for league '{league}'")
-
-    base = "https://api.football-data.org/v4"
-    headers = {"X-Auth-Token": token}
-    r = requests.get(
-        f"{base}/competitions/{comp}/matches",
-        headers=headers,
-        params={"dateFrom": day, "dateTo": day},
-        timeout=25,
+    league_id = (
+        os.getenv(f"{league.upper()}_LEAGUE_ID")
+        or os.getenv("API_FOOTBALL_LEAGUE_ID")
+        or os.getenv("LIGAMX_LEAGUE_ID")
     )
-    r.raise_for_status()
+    if not league_id:
+        raise ValueError(f"Falta <LEAGUE>_LEAGUE_ID para '{league}' en .env")
+
+    base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
+    season = os.getenv("API_FOOTBALL_SEASON")
+    if not season:
+        raise ValueError("Falta API_FOOTBALL_SEASON en .env")
+    timezone_param = os.getenv("API_FOOTBALL_TIMEZONE", "")
+
+    headers = {"x-apisports-key": api_key}
+    params = {"league": league_id, "season": season, "date": day}
+    if timezone_param:
+        params["timezone"] = timezone_param
+
+    r = requests.get(f"{base}/fixtures", headers=headers, params=params, timeout=25)
+    if r.status_code >= 400:
+        raise ValueError(f"API-Football error {r.status_code}: {r.text[:800]}")
     payload = r.json()
+    if payload.get("errors"):
+        raise ValueError(f"API-Football error payload: {payload.get('errors')}")
 
     fixtures = []
-    for m in payload.get("matches", []):
-        home = (m.get("homeTeam") or {}).get("name") or ""
-        away = (m.get("awayTeam") or {}).get("name") or ""
-        ft = (m.get("score") or {}).get("fullTime") or {}
-        home_score = _safe_int(ft.get("home"))
-        away_score = _safe_int(ft.get("away"))
+    for item in payload.get("response", []):
+        fx = item.get("fixture") or {}
+        teams = item.get("teams") or {}
+        goals = item.get("goals") or {}
+
+        home = (teams.get("home") or {}).get("name") or ""
+        away = (teams.get("away") or {}).get("name") or ""
+        home_score = _safe_int(goals.get("home"))
+        away_score = _safe_int(goals.get("away"))
         if home_score is None or away_score is None:
             continue
         fixtures.append(
             {
-                "utc_kickoff": m.get("utcDate"),
+                "utc_kickoff": fx.get("date"),
                 "home": home,
                 "away": away,
                 "home_score": home_score,
