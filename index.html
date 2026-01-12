@@ -7,6 +7,7 @@
   <title>Picks</title>
   <link rel="icon"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b0f17'/%3E%3Cpath d='M14 20h36v6H14zm0 18h36v6H14z' fill='%237aa7ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <style>
     :root {
       --bg: #0b0f17;
@@ -131,8 +132,9 @@
       border: 1px solid var(--stroke);
       background: rgba(255, 255, 255, .06);
       color: var(--text);
-      padding: 10px 12px;
-      border-radius: 12px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 12px;
       cursor: pointer;
       transition: transform .06s ease, background .2s ease, border-color .2s ease;
     }
@@ -148,6 +150,11 @@
     button:disabled {
       opacity: .55;
       cursor: not-allowed;
+    }
+
+    .btns.is-busy button {
+      pointer-events: none;
+      opacity: .72;
     }
 
     .primary {
@@ -242,10 +249,29 @@
       border-radius: 14px;
     }
 
+    .pnl {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--stroke);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, .05);
+      font-size: 12px;
+      color: var(--text);
+    }
+
     table {
       width: 100%;
       border-collapse: collapse;
       min-width: 720px;
+    }
+
+    .table {
+      --bs-table-bg: transparent;
+      --bs-table-color: inherit;
+    }
+
+    .table> :not(caption)>*>* {
+      background-color: transparent;
     }
 
     th,
@@ -274,6 +300,15 @@
       font-size: 12px;
     }
 
+    .table,
+    .table td,
+    .table th,
+    .table .badge,
+    .table .resultText,
+    .table .scoreInput {
+      color: var(--text);
+    }
+
     @media (prefers-color-scheme: light) {
       td {
         color: rgba(10, 12, 20, .90);
@@ -299,15 +334,28 @@
       color: var(--text);
     }
 
-    .resultSelect {
+    .resultText {
       padding: 2px 6px;
       border-radius: 8px;
       border: 1px solid var(--stroke);
       background: rgba(255, 255, 255, .05);
       color: var(--text);
       font-family: var(--mono);
-      font-size: 10px;
+      font-size: 12px;
       min-width: 64px;
+      text-align: center;
+    }
+
+    .resultText.ok {
+      background: rgba(47, 226, 143, .2);
+      border-color: rgba(47, 226, 143, .5);
+      color: #eafff5;
+    }
+
+    .resultText.bad {
+      background: rgba(255, 91, 110, .2);
+      border-color: rgba(255, 91, 110, .55);
+      color: #ffe9ec;
     }
 
     .scoreWrap {
@@ -335,6 +383,14 @@
     }
 
     .match.bet {
+      font-weight: 700;
+    }
+
+    .betRow td {
+      font-weight: 700;
+    }
+
+    .hotRow td {
       font-weight: 700;
     }
 
@@ -477,13 +533,46 @@
       }
 
       table {
-        min-width: 600px;
+        min-width: 100%;
       }
 
-      th,
-      td {
-        padding: 8px 10px;
+      table thead {
+        display: none;
+      }
+
+      table tbody tr {
+        display: block;
+        margin: 0 0 12px;
+        border: 1px solid var(--stroke);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, .04);
+        overflow: hidden;
+      }
+
+      table tbody td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--stroke);
         font-size: 12px;
+      }
+
+      table tbody td:last-child {
+        border-bottom: 0;
+      }
+
+      table tbody td::before {
+        content: attr(data-label);
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: .08em;
+        color: var(--muted);
+      }
+
+      .scoreInput {
+        font-size: 16px;
       }
 
       .toast {
@@ -516,6 +605,9 @@
               <option value="seriea">Serie A</option>
               <option value="ligue1">Ligue 1</option>
               <option value="bundesliga">Bundesliga</option>
+              <option value="facup">FA Cup</option>
+              <option value="nba">NBA</option>
+              <option value="nfl">NFL</option>
               <option value="championship">Championship</option>
               <option value="primeiraliga">Primeira Liga</option>
               <option value="eredivisie">Eredivisie</option>
@@ -523,9 +615,7 @@
               <option value="championsleague">Champions League</option>
               <option value="euro">Euro</option>
               <option value="worldcup">World Cup</option>
-              <option value="facup">FA Cup</option>
-              <option value="nba">NBA</option>
-              <option value="nfl">NFL</option>
+
             </select>
           </label>
 
@@ -543,10 +633,22 @@
           </label>
 
           <div class="btns">
-            <button class="primary" id="btnGenerate">Generar picks</button>
-            <button id="btnStatus" disabled>Estatus de picks</button>
-            <button id="btnFetch">Consulta de picks</button>
-            <button id="btnFetchAll" class="hidden">Todos los picks</button>
+            <button class="primary btn-action" id="btnGenerate">
+              <span class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
+              <span class="btn-text">Generar</span>
+            </button>
+            <button id="btnStatus" class="btn-action" disabled>
+              <span class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
+              <span class="btn-text">Estatus</span>
+            </button>
+            <button id="btnFetch" class="btn-action">
+              <span class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
+              <span class="btn-text">Consultar</span>
+            </button>
+            <button id="btnFetchAll" class="hidden btn-action">
+              <span class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
+              <span class="btn-text">Todos</span>
+            </button>
 
             <button id="btnCopyTsv" disabled>Copiar</button>
             <button id="btnCopyTsvHdr" class="hidden" disabled>Copiar (con headers)</button>
@@ -554,22 +656,13 @@
         </div>
       </div>
 
-      <div class="chips">
-        <span class="chip">API: <span class="mono" id="apiBase"></span></span>
-        <span class="chip">liga: <strong class="mono" id="leaguePath">epl</strong></span>
-        <span class="chip">day: <strong class="mono" id="dayDDMM">--</strong></span>
-        <span class="chip">job_id: <strong class="mono" id="jobId">--</strong></span>
-        <span class="chip"><span class="dot warn" id="dot"></span> status: <strong class="mono"
-            id="jobStatus">idle</strong></span>
-      </div>
-
       <div class="content">
         <div class="tabs">
           <button class="tab active" id="tabPicks">Picks</button>
           <button class="tab" id="tabRaw">Raw</button>
         </div>
-        <div class="tableWrap hidden" id="tableWrap">
-          <table>
+        <div class="tableWrap table-responsive hidden" id="tableWrap">
+          <table class="table table-hover table-sm align-middle">
             <thead>
               <tr>
                 <th>Match</th>
@@ -586,8 +679,20 @@
             <tbody id="tbody"></tbody>
           </table>
         </div>
+        <div class="pnl hidden" id="pnl">
+          Ganancia/Pérdida (stake $10): <span class="mono" id="pnlValue">--</span>
+        </div>
 
         <pre class="raw hidden" id="raw">(sin respuesta)</pre>
+      </div>
+
+      <div class="chips">
+        <span class="chip">API: <span class="mono" id="apiBase"></span></span>
+        <span class="chip">liga: <strong class="mono" id="leaguePath">epl</strong></span>
+        <span class="chip">day: <strong class="mono" id="dayDDMM">--</strong></span>
+        <span class="chip">job_id: <strong class="mono" id="jobId">--</strong></span>
+        <span class="chip"><span class="dot warn" id="dot"></span> status: <strong class="mono"
+            id="jobStatus">idle</strong></span>
       </div>
 
       <div class="footer">
@@ -629,6 +734,9 @@
     const btnCopyTsv = el("btnCopyTsv");
     const btnCopyTsvHdr = el("btnCopyTsvHdr");
 
+    const btnsWrap = document.querySelector(".btns");
+    const actionButtons = [btnGenerate, btnStatus, btnFetch, btnFetchAll];
+
     const jobIdEl = el("jobId");
     const jobStatusEl = el("jobStatus");
     const dotEl = el("dot");
@@ -636,6 +744,8 @@
     const rawEl = el("raw");
     const tbody = el("tbody");
     const tableWrap = el("tableWrap");
+    const pnlWrap = el("pnl");
+    const pnlValue = el("pnlValue");
     const toastEl = el("toast");
     const tabPicks = el("tabPicks");
     const tabRaw = el("tabRaw");
@@ -659,6 +769,19 @@
       toastEl.classList.remove("ok", "bad", "show");
       toastEl.classList.add(level, "show");
       setTimeout(() => toastEl.classList.remove("show"), 1800);
+    }
+
+    function setBusy(isBusy, activeBtn) {
+      if (btnsWrap) {
+        btnsWrap.classList.toggle("is-busy", isBusy);
+        btnsWrap.setAttribute("aria-busy", isBusy ? "true" : "false");
+      }
+      for (const btn of actionButtons) {
+        const spinner = btn?.querySelector(".spinner-border");
+        if (!spinner) continue;
+        const show = isBusy && btn === activeBtn;
+        spinner.classList.toggle("d-none", !show);
+      }
     }
 
     function toDDMM(yyyy_mm_dd) {
@@ -696,12 +819,18 @@
       btnStatus.disabled = true;
       setStatus("idle", "warn");
       tableWrap.classList.add("hidden");
+      pnlWrap.classList.add("hidden");
       rawEl.textContent = "(sin respuesta)";
       setTab("raw");
       disableCopy();
     }
 
-    leagueEl.addEventListener("change", updateLeagueUI);
+    leagueEl.addEventListener("change", async () => {
+      updateLeagueUI();
+      if (dateEl.value) {
+        await fetchPicksResult();
+      }
+    });
 
     dateEl.addEventListener("change", () => {
       updateDayLabel();
@@ -710,6 +839,7 @@
       setStatus("idle", "warn");
       rawEl.textContent = "(sin respuesta)";
       tableWrap.classList.add("hidden");
+      pnlWrap.classList.add("hidden");
       setTab("raw");
       disableCopy();
     });
@@ -726,9 +856,11 @@
 
     function renderTable(items) {
       tbody.innerHTML = "";
+      const colLabels = ["Match", "Market", "Pick", "Line", "Odds", "pÞ'", "EV", "Score", "Resultado"];
       const filtered = !betFilterEl.value
         ? items
         : items.filter((it) => String(it.bet ?? "").trim() === "1");
+      updatePnl(items);
       const sorted = [...filtered].sort((a, b) => {
         const ma = (a.match ?? "").localeCompare(b.match ?? "");
         if (ma !== 0) return ma;
@@ -742,55 +874,75 @@
         const tr = document.createElement("tr");
 
         const tdMatch = document.createElement("td");
+        tdMatch.dataset.label = colLabels[0];
         const matchText = it.match ?? "";
         const metaParts = [];
         if (it.league) metaParts.push(it.league);
         if (it.day) metaParts.push(it.day);
         const betVal = String(it.bet ?? "").trim();
         const betClass = betVal === "1" ? "match bet" : "match";
+        if (betVal === "1") tr.classList.add("betRow");
+        const leagueVal = String(it.league ?? getLeaguePath() ?? "").trim().toLowerCase();
+        const phatVal = Number(it.p_hat);
+        if (leagueVal === "nba" && Number.isFinite(phatVal) && phatVal >= 0.65) {
+          tr.classList.add("hotRow");
+        }
         tdMatch.innerHTML = `<span class="${betClass}">${metaParts.length ? `${matchText} (${metaParts.join(" ")})` : matchText}</span>`;
         tr.appendChild(tdMatch);
 
         const tdMarket = document.createElement("td");
+        tdMarket.dataset.label = colLabels[1];
         const marketText = (it.pick_market ?? "").toUpperCase();
         tdMarket.innerHTML = `<span class="badge">${marketText}</span>`;
         tr.appendChild(tdMarket);
 
         const tdPick = document.createElement("td");
+        tdPick.dataset.label = colLabels[2];
         tdPick.innerHTML = `<span class="badge">${(it.pick ?? "").toUpperCase()}</span>`;
         tr.appendChild(tdPick);
 
         const tdLine = document.createElement("td");
+        tdLine.dataset.label = colLabels[3];
         tdLine.className = "num";
         tdLine.textContent = it.line ?? "";
         tr.appendChild(tdLine);
 
         const tdOdds = document.createElement("td");
+        tdOdds.dataset.label = colLabels[4];
         tdOdds.className = "num";
         tdOdds.textContent = Number.isFinite(Number(it.odds)) ? Number(it.odds).toFixed(3) : "";
         tr.appendChild(tdOdds);
 
         const tdPhat = document.createElement("td");
+        tdPhat.dataset.label = colLabels[5];
         tdPhat.className = "num";
         tdPhat.textContent = Number.isFinite(Number(it.p_hat)) ? Number(it.p_hat).toFixed(4) : "";
         tr.appendChild(tdPhat);
 
         const tdEv = document.createElement("td");
+        tdEv.dataset.label = colLabels[6];
         tdEv.className = "num";
         tdEv.textContent = Number.isFinite(Number(it.ev)) ? Number(it.ev).toFixed(4) : "";
         tr.appendChild(tdEv);
 
         const tdScore = document.createElement("td");
+        tdScore.dataset.label = colLabels[7];
         const scoreWrap = document.createElement("div");
         scoreWrap.className = "scoreWrap";
         const scoreHome = document.createElement("input");
         scoreHome.type = "number";
         scoreHome.min = "0";
+        scoreHome.step = "1";
+        scoreHome.inputMode = "numeric";
+        scoreHome.autocomplete = "off";
         scoreHome.placeholder = "H";
         scoreHome.className = "scoreInput";
         const scoreAway = document.createElement("input");
         scoreAway.type = "number";
         scoreAway.min = "0";
+        scoreAway.step = "1";
+        scoreAway.inputMode = "numeric";
+        scoreAway.autocomplete = "off";
         scoreAway.placeholder = "A";
         scoreAway.className = "scoreInput";
         const scoreBtn = document.createElement("button");
@@ -855,55 +1007,75 @@
         tr.appendChild(tdScore);
 
         const tdRes = document.createElement("td");
-        const sel = document.createElement("select");
-        sel.className = "resultSelect";
-        sel.innerHTML = `
-          <option value="">--</option>
-          <option value="G">G</option>
-          <option value="P">P</option>
-          <option value="N">N</option>
-        `;
-        if (it.result) sel.value = it.result;
-        sel.addEventListener("change", async () => {
-          const resultVal = sel.value;
-          const payload = {
-            league: getLeaguePath(),
-            day: dateEl.value,
-            kickoff_utc: it.kickoff_utc,
-            home: it.home ?? "",
-            away: it.away ?? "",
-            market: it.pick_market,
-            pick: it.pick,
-            line: it.line === "" ? null : it.line,
-            result: resultVal
-          };
-          try {
-            const res = await fetch(`${API_BASE}/picks/result/update`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload)
-            });
-            const data = await safeJson(res);
-            showRaw(data);
-            if (!res.ok) {
-              setStatus(`HTTP ${res.status}`, "bad");
-              showToast("Error al actualizar", "bad");
-              return;
+        tdRes.dataset.label = colLabels[8];
+        const resText = document.createElement("input");
+        resText.type = "text";
+        resText.readOnly = true;
+        resText.className = "resultText";
+        let resultVal = String(it.result ?? "").trim().toUpperCase();
+        if (!resultVal) {
+          const market = String(it.pick_market ?? "").trim().toUpperCase();
+          const pick = String(it.pick ?? "").trim().toUpperCase();
+          let hs = Number(it.score_home);
+          let as = Number(it.score_away);
+          if ((!Number.isFinite(hs) || !Number.isFinite(as)) && typeof it.score === "string" && it.score.includes("-")) {
+            const parts = it.score.split("-").map((v) => Number(v.trim()));
+            if (parts.length === 2) {
+              hs = parts[0];
+              as = parts[1];
             }
-            setStatus("updated", "ok");
-            showToast("Resultado actualizado", "ok");
-          } catch (err) {
-            setStatus("fetch error", "bad");
-            rawEl.textContent = String(err);
-            showToast("Error de conexion", "bad");
           }
-        });
-        tdRes.appendChild(sel);
+          const isBBTS = market === "BBTS" || market === "BTTS";
+          const kickoff = Date.parse(String(it.kickoff_utc ?? ""));
+          const isFuture = Number.isFinite(kickoff) && kickoff > Date.now();
+          const hasScore =
+            String(it.score ?? "").trim() !== "" ||
+            String(it.score_home ?? "").trim() !== "" ||
+            String(it.score_away ?? "").trim() !== "";
+          if (isBBTS && hasScore && !isFuture && Number.isFinite(hs) && Number.isFinite(as)) {
+            const bothScored = hs > 0 && as > 0;
+            if (pick === "YES" || pick === "SI" || pick === "Y") {
+              resultVal = bothScored ? "G" : "P";
+            }
+            if (pick === "NO" || pick === "N") {
+              resultVal = bothScored ? "P" : "G";
+            }
+          }
+        }
+        resText.value = resultVal || "--";
+        if (resultVal === "G") resText.classList.add("ok");
+        if (resultVal === "P") resText.classList.add("bad");
+        tdRes.appendChild(resText);
         tr.appendChild(tdRes);
 
         tbody.appendChild(tr);
       }
       tableWrap.classList.remove("hidden");
+    }
+
+    function updatePnl(items) {
+      const stake = 10;
+      let total = 0;
+      let counted = 0;
+      for (const it of items) {
+        if (String(it.bet ?? "").trim() !== "1") continue;
+        const res = String(it.result ?? "").trim().toUpperCase();
+        if (res !== "G" && res !== "P") continue;
+        const odds = Number(it.odds);
+        if (!Number.isFinite(odds)) continue;
+        if (res === "G") total += (odds - 1) * stake;
+        if (res === "P") total -= stake;
+        counted += 1;
+      }
+      if (!pnlWrap || !pnlValue) return;
+      if (!items.length) {
+        pnlWrap.classList.add("hidden");
+        pnlValue.textContent = "--";
+        return;
+      }
+      pnlWrap.classList.remove("hidden");
+      const sign = total > 0 ? "+" : "";
+      pnlValue.textContent = `${sign}${total.toFixed(2)} (${counted} picks)`;
     }
 
     function setTab(tab) {
@@ -984,7 +1156,9 @@
       const dayDDMM = updateDayLabel();
       const league = getLeaguePath();
       tableWrap.classList.add("hidden");
+      pnlWrap.classList.add("hidden");
       disableCopy();
+      setBusy(true, btnGenerate);
 
       try {
         setStatus("calling /picks…", "warn");
@@ -1007,6 +1181,8 @@
         setStatus("fetch error", "bad");
         rawEl.textContent = String(err);
         setTab("raw");
+      } finally {
+        setBusy(false);
       }
     });
 
@@ -1015,6 +1191,7 @@
       const league = getLeaguePath();
       const jobId = jobIdEl.textContent;
       if (!jobId || jobId === "--") return;
+      setBusy(true, btnStatus);
 
       try {
         setStatus("calling /status…", "warn");
@@ -1032,13 +1209,16 @@
         setStatus("fetch error", "bad");
         rawEl.textContent = String(err);
         setTab("raw");
+      } finally {
+        setBusy(false);
       }
     });
 
     // 3) Consulta de picks (AQUÍ sí habilita copiar porque trae items)
-    btnFetch.addEventListener("click", async () => {
+    async function fetchPicksResult() {
       const dayDDMM = updateDayLabel();
       const league = getLeaguePath();
+      setBusy(true, btnFetch);
 
       try {
         setStatus("calling /picks/result…", "warn");
@@ -1063,16 +1243,24 @@
         setStatus(st, st === "ok" ? "ok" : "warn");
 
         if (Array.isArray(data.items)) renderTable(data.items);
-        else tableWrap.classList.add("hidden");
+        else {
+          tableWrap.classList.add("hidden");
+          pnlWrap.classList.add("hidden");
+        }
         setTab(Array.isArray(data.items) && data.items.length ? "picks" : "raw");
       } catch (err) {
         setStatus("fetch error", "bad");
         rawEl.textContent = String(err);
         tableWrap.classList.add("hidden");
+        pnlWrap.classList.add("hidden");
         disableCopy();
         setTab("raw");
+      } finally {
+        setBusy(false);
       }
-    });
+    }
+
+    btnFetch.addEventListener("click", fetchPicksResult);
 
     // 4) Todos los picks (sin filtro)
     btnFetchAll.addEventListener("click", async () => {
@@ -1080,6 +1268,7 @@
         showToast("Selecciona una fecha primero", "bad");
         return;
       }
+      setBusy(true, btnFetchAll);
       try {
         setStatus("calling /picks/all...", "warn");
         const url = `${API_BASE}/picks/all?day=${encodeURIComponent(dateEl.value)}`;
@@ -1102,14 +1291,20 @@
         setStatus(st, st === "ok" ? "ok" : "warn");
 
         if (Array.isArray(data.items)) renderTable(data.items);
-        else tableWrap.classList.add("hidden");
+        else {
+          tableWrap.classList.add("hidden");
+          pnlWrap.classList.add("hidden");
+        }
         setTab(Array.isArray(data.items) && data.items.length ? "picks" : "raw");
       } catch (err) {
         setStatus("fetch error", "bad");
         rawEl.textContent = String(err);
         tableWrap.classList.add("hidden");
+        pnlWrap.classList.add("hidden");
         disableCopy();
         setTab("raw");
+      } finally {
+        setBusy(false);
       }
     });
   </script>
