@@ -120,7 +120,12 @@ def _db_conn():
     if not db_url:
         yield None
         return
-    conn = psycopg2.connect(db_url)
+    try:
+        conn = psycopg2.connect(db_url, connect_timeout=5)
+    except Exception as exc:
+        print(f"[db] connect failed: {exc}")
+        yield None
+        return
     try:
         yield conn
     finally:
