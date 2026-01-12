@@ -70,6 +70,117 @@ def _extract_team_stats(stats_payload: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _parse_stat_value(value: Any) -> float | int | None:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return value
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.endswith("%"):
+        try:
+            return float(text.replace("%", "").strip())
+        except ValueError:
+            return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _stats_by_team(statistics_payload: Dict[str, Any]) -> Dict[int, Dict[str, float | int | None]]:
+    out: Dict[int, Dict[str, float | int | None]] = {}
+    for entry in statistics_payload.get("response") or []:
+        team = entry.get("team") or {}
+        team_id = team.get("id")
+        if team_id is None:
+            continue
+        stats_map: Dict[str, float | int | None] = {}
+        for stat in entry.get("statistics") or []:
+            stat_type = (stat.get("type") or "").strip()
+            if not stat_type:
+                continue
+            stats_map[stat_type] = _parse_stat_value(stat.get("value"))
+        out[int(team_id)] = stats_map
+    return out
+
+
+def _lineups_by_team(lineups_payload: Dict[str, Any]) -> Dict[int, Dict[str, int | None]]:
+    out: Dict[int, Dict[str, int | None]] = {}
+    for entry in lineups_payload.get("response") or []:
+        team = entry.get("team") or {}
+        team_id = team.get("id")
+        if team_id is None:
+            continue
+        starters = len(entry.get("startXI") or [])
+        subs = len(entry.get("substitutes") or [])
+        out[int(team_id)] = {"starters": starters, "subs": subs}
+    return out
+
+
+def _injuries_count(injuries_payload: Dict[str, Any], team_id: int | None) -> int | None:
+    if team_id is None:
+        return None
+    count = 0
+    for entry in injuries_payload.get("response") or []:
+        team = entry.get("team") or {}
+        if team.get("id") == team_id:
+            count += 1
+    return count
+
+
+def _h2h_summary(
+    h2h_payload: Dict[str, Any],
+    home_id: int | None,
+    away_id: int | None,
+    max_matches: int,
+) -> Dict[str, int | None]:
+    if home_id is None or away_id is None:
+        return {
+            "matches": 0,
+            "home_wins": 0,
+            "away_wins": 0,
+            "draws": 0,
+            "home_goals": 0,
+            "away_goals": 0,
+        }
+
+    matches = h2h_payload.get("response") or []
+    summary = {"matches": 0, "home_wins": 0, "away_wins": 0, "draws": 0, "home_goals": 0, "away_goals": 0}
+    for item in matches[:max_matches]:
+        teams = item.get("teams") or {}
+        goals = item.get("goals") or {}
+        home_team = teams.get("home") or {}
+        away_team = teams.get("away") or {}
+        home_team_id = home_team.get("id")
+        away_team_id = away_team.get("id")
+        home_goals = goals.get("home")
+        away_goals = goals.get("away")
+        if not isinstance(home_goals, int) or not isinstance(away_goals, int):
+            continue
+        summary["matches"] += 1
+        if home_team_id == home_id and away_team_id == away_id:
+            summary["home_goals"] += home_goals
+            summary["away_goals"] += away_goals
+            if home_goals > away_goals:
+                summary["home_wins"] += 1
+            elif away_goals > home_goals:
+                summary["away_wins"] += 1
+            else:
+                summary["draws"] += 1
+        elif home_team_id == away_id and away_team_id == home_id:
+            summary["home_goals"] += away_goals
+            summary["away_goals"] += home_goals
+            if away_goals > home_goals:
+                summary["home_wins"] += 1
+            elif home_goals > away_goals:
+                summary["away_wins"] += 1
+            else:
+                summary["draws"] += 1
+    return summary
+
+
 def main() -> None:
     load_dotenv(override=False)
 
@@ -104,6 +215,8 @@ def main() -> None:
 
     standings_path = os.getenv("OUT_PATH_STANDINGS", f"./{DATA_DIR}/fuente/{league}/standings/standings_{day}.json")
     team_stats_path = os.getenv("OUT_PATH_TEAM_STATS", f"./{DATA_DIR}/fuente/{league}/team_stats/team_stats_{day}.json")
+    enriched_path = os.getenv("OUT_PATH_ENRICHED", f"./{DATA_DIR}/fuente/{league}/enriched/enriched_{day}.json")
+    h2h_lookback = int(os.getenv("H2H_LOOKBACK", "5"))
 
     if not os.path.exists(fixtures_path):
         raise SystemExit(f"No existe {fixtures_path}. Ejecuta el script de fixtures.")
@@ -196,6 +309,15 @@ def main() -> None:
         with open(team_stats_path, "r", encoding="utf-8") as f:
             team_stats_raw = json.load(f)
 
+    enriched_by_match: Dict[str, Dict[str, Any]] = {}
+    if os.path.exists(enriched_path):
+        with open(enriched_path, "r", encoding="utf-8") as f:
+            enriched_payload = json.load(f)
+        for item in enriched_payload or []:
+            match_id = item.get("match_id")
+            if match_id is not None:
+                enriched_by_match[str(match_id)] = item
+
     ready = []
     for fx in fixtures:
         kickoff = _to_utc(fx["utc_kickoff"]) if fx.get("utc_kickoff") else None
@@ -203,6 +325,7 @@ def main() -> None:
         away = fx.get("away")
         home_id = fx.get("home_id")
         away_id = fx.get("away_id")
+        match_id = fx.get("match_id")
 
         home_form = _build_form(team_history.get(home, []), kickoff, form_n) if kickoff and home else None
         away_form = _build_form(team_history.get(away, []), kickoff, form_n) if kickoff and away else None
@@ -227,6 +350,16 @@ def main() -> None:
 
         home_stats_payload = team_stats_raw.get(str(home_id)) or {}
         away_stats_payload = team_stats_raw.get(str(away_id)) or {}
+
+        enriched_match = enriched_by_match.get(str(match_id), {})
+        lineups_payload = enriched_match.get("lineups") or {}
+        injuries_payload = enriched_match.get("injuries") or {}
+        stats_payload = enriched_match.get("fixture_statistics") or {}
+        h2h_payload = enriched_match.get("head2head") or {}
+
+        lineups_map = _lineups_by_team(lineups_payload)
+        stats_map = _stats_by_team(stats_payload)
+        h2h_summary = _h2h_summary(h2h_payload, int(home_id) if home_id else None, int(away_id) if away_id else None, h2h_lookback)
 
         home_last = _last_match_before(team_history.get(home, []), kickoff) if kickoff and home else None
         away_last = _last_match_before(team_history.get(away, []), kickoff) if kickoff and away else None
@@ -262,6 +395,30 @@ def main() -> None:
                     "away_goal_diff": away_gd,
                     "home_team_stats": _extract_team_stats(home_stats_payload),
                     "away_team_stats": _extract_team_stats(away_stats_payload),
+                    "home_lineup_starters": lineups_map.get(int(home_id), {}).get("starters") if home_id else None,
+                    "away_lineup_starters": lineups_map.get(int(away_id), {}).get("starters") if away_id else None,
+                    "home_injuries": _injuries_count(injuries_payload, int(home_id)) if home_id else None,
+                    "away_injuries": _injuries_count(injuries_payload, int(away_id)) if away_id else None,
+                    "home_shots": stats_map.get(int(home_id), {}).get("Shots on Goal") if home_id else None,
+                    "away_shots": stats_map.get(int(away_id), {}).get("Shots on Goal") if away_id else None,
+                    "home_total_shots": stats_map.get(int(home_id), {}).get("Total Shots") if home_id else None,
+                    "away_total_shots": stats_map.get(int(away_id), {}).get("Total Shots") if away_id else None,
+                    "home_possession": stats_map.get(int(home_id), {}).get("Ball Possession") if home_id else None,
+                    "away_possession": stats_map.get(int(away_id), {}).get("Ball Possession") if away_id else None,
+                    "home_corners": stats_map.get(int(home_id), {}).get("Corner Kicks") if home_id else None,
+                    "away_corners": stats_map.get(int(away_id), {}).get("Corner Kicks") if away_id else None,
+                    "home_fouls": stats_map.get(int(home_id), {}).get("Fouls") if home_id else None,
+                    "away_fouls": stats_map.get(int(away_id), {}).get("Fouls") if away_id else None,
+                    "home_yellow_cards": stats_map.get(int(home_id), {}).get("Yellow Cards") if home_id else None,
+                    "away_yellow_cards": stats_map.get(int(away_id), {}).get("Yellow Cards") if away_id else None,
+                    "home_red_cards": stats_map.get(int(home_id), {}).get("Red Cards") if home_id else None,
+                    "away_red_cards": stats_map.get(int(away_id), {}).get("Red Cards") if away_id else None,
+                    "h2h_matches": h2h_summary["matches"],
+                    "h2h_home_wins": h2h_summary["home_wins"],
+                    "h2h_away_wins": h2h_summary["away_wins"],
+                    "h2h_draws": h2h_summary["draws"],
+                    "h2h_home_goals": h2h_summary["home_goals"],
+                    "h2h_away_goals": h2h_summary["away_goals"],
                     "home_last_match_utc": home_last_utc,
                     "away_last_match_utc": away_last_utc,
                     "home_rest_days": home_rest_days,
