@@ -39,7 +39,6 @@ def _run_job(job_id: str, day_value: str | None, league: str) -> None:
             tsv_path = _picks_path(league, day)
             if os.path.exists(tsv_path):
                 tsv_text = open(tsv_path, "r", encoding="utf-8").read()
-                _db_put_picks(league, day, tsv_text)
                 rows_saved = _db_put_picks_rows(league, day, tsv_text)
                 if rows_saved:
                     _send_telegram_picks(tsv_text, league, day, max_chars=3500, single_message=True)
@@ -652,6 +651,24 @@ def _db_get_picks_rows(league: str, day: str) -> list:
     return items
 
 
+def _db_has_picks_rows(league: str, day: str) -> bool:
+    with _db_conn() as conn:
+        if conn is None:
+            return False
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                select 1
+                from picks_rows
+                where league = %s and day = %s
+                limit 1
+                """,
+                (league, day),
+            )
+            row = cur.fetchone()
+    return bool(row)
+
+
 def _db_get_all_picks_rows(day: str) -> list:
     with _db_conn() as conn:
         if conn is None:
@@ -1105,9 +1122,10 @@ def queue_job(league: str, payload: dict | None):
     check_day = day_value or os.getenv("DAY")
     if check_day:
         print("check_day", check_day)
-        cached = _db_get_picks(league, check_day)
-        if cached:
-            return jsonify({"status": "cached", "day": check_day, "league": league}), 200
+        if _db_has_picks_rows(league, check_day):
+            return jsonify(
+                {"status": "cached", "cached": True, "day": check_day, "league": league}
+            ), 200
     job_id = uuid.uuid4().hex
     t = threading.Thread(target=_run_job, args=(job_id, day_value, league), daemon=True)
     t.start()

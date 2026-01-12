@@ -2,6 +2,7 @@ import json
 import os
 import re
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -23,9 +24,6 @@ INJURY_PAGE_URL = os.getenv(
 FIXTURES_PATH = os.getenv("FIXTURES_PATH", versioned_path(LEAGUE, "fixtures", "fixtures", DAY))
 DEFAULT_PATH = versioned_path(LEAGUE, "injuries", "injuries", DAY)
 OUT_PATH = os.getenv("OUT_PATH_INJURIES", DEFAULT_PATH)
-
-CACHE_DIR = Path(os.getenv("NBA_INJURY_CACHE_DIR", f"./{DATA_DIR}/cache/nba_injuries"))
-CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 STATUSES = {"OUT", "DOUBTFUL", "QUESTIONABLE", "PROBABLE", "AVAILABLE"}
 DEBUG_INJ = True
@@ -96,16 +94,14 @@ def _match_team_at(
     return None, idx
 
 
-def _parse_pdf(pdf_path: Path, team_names: List[str]) -> Dict[str, List[Dict[str, Any]]]:
-    reader = PdfReader(str(pdf_path))
+def _parse_pdf(pdf_bytes: bytes, pdf_name: str, team_names: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+    reader = PdfReader(BytesIO(pdf_bytes))
     lines: List[str] = []
     for page in reader.pages:
         text = page.extract_text() or ""
         lines.extend(text.splitlines())
     if DEBUG_INJ:
-        dump_path = CACHE_DIR / f"{pdf_path.stem}_text.txt"
-        dump_path.write_text("\n".join(lines), encoding="utf-8")
-        print(f"[injury_debug] pdf={pdf_path.name} lines={len(lines)} dump={dump_path}")
+        print(f"[injury_debug] pdf={pdf_name} lines={len(lines)}")
         for idx, line in enumerate(lines[:DEBUG_MAX_LINES], 1):
             print(f"[injury_debug] {idx:03d} {line}")
 
@@ -222,17 +218,11 @@ def main() -> None:
         if pdf_url.startswith("/"):
             pdf_url = "https://official.nba.com" + pdf_url
         pdf_name = pdf_url.split("/")[-1]
-        pdf_path = CACHE_DIR / pdf_name
-        if not pdf_path.is_file():
-            r = requests.get(pdf_url, timeout=30)
-            if r.status_code >= 400:
-                injuries_unknown = True
-            else:
-                pdf_path.write_bytes(r.content)
-        if pdf_path.is_file() and not injuries_unknown:
-            injuries = _parse_pdf(pdf_path, team_names)
-        else:
+        r = requests.get(pdf_url, timeout=30)
+        if r.status_code >= 400:
             injuries_unknown = True
+        else:
+            injuries = _parse_pdf(r.content, pdf_name, team_names)
 
     out = {
         "injury_report_url": pdf_url,

@@ -138,18 +138,9 @@ def _cache_key(url: str, params: Dict[str, Any], salt: str = "") -> str:
 
 
 def get_json_cached(url: str, params: Dict[str, Any], cache_salt: str = "") -> Dict[str, Any]:
-    key = _cache_key(url, params, cache_salt)
-    fp = CACHE_DIR / f"{key}.json"
-
-    if not FORCE_REFRESH and fp.exists():
-        age = time.time() - fp.stat().st_mtime
-        if age <= CACHE_TTL_SECONDS:
-            return json.loads(fp.read_text(encoding="utf-8"))
-
     r = requests.get(url, params=params, timeout=30)
     if r.status_code >= 400:
         raise SystemExit(f"Error consultando Odds API: {r.status_code} {r.text[:800]}")
-    fp.write_text(r.text, encoding="utf-8")
     return r.json()
 
 

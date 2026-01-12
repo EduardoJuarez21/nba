@@ -23,11 +23,6 @@ FIXTURES_PATH = os.getenv("FIXTURES_PATH", versioned_path(LEAGUE, "fixtures", "f
 DEFAULT_PATH = versioned_path(LEAGUE, "injuries", "injuries", DAY)
 OUT_PATH = os.getenv("OUT_PATH_INJURIES", DEFAULT_PATH)
 
-CACHE_DIR = Path(os.getenv("NFL_INJURY_CACHE_DIR", f"./{DATA_DIR}/cache/nfl_injuries"))
-CACHE_DIR.mkdir(parents=True, exist_ok=True)
-CACHE_TTL_SECONDS = int(os.getenv("NFL_INJURY_CACHE_TTL_SECONDS", "86400"))
-FORCE_REFRESH = os.getenv("FORCE_REFRESH", "false").lower() == "true"
-
 SLEEPER_URL = "https://api.sleeper.app/v1/players/nfl"
 SKILL_POS = {"QB", "RB", "WR", "TE"}
 
@@ -39,15 +34,9 @@ def _read_fixtures(path: str) -> List[Dict[str, Any]]:
 
 
 def _get_sleeper_players() -> Dict[str, Any]:
-    fp = CACHE_DIR / "players_nfl.json"
-    if not FORCE_REFRESH and fp.exists():
-        age = time.time() - fp.stat().st_mtime
-        if age <= CACHE_TTL_SECONDS:
-            return json.loads(fp.read_text(encoding="utf-8"))
     r = requests.get(SLEEPER_URL, timeout=30)
     if r.status_code >= 400:
         raise SystemExit(f"Error Sleeper: {r.status_code} {r.text[:200]}")
-    fp.write_text(r.text, encoding="utf-8")
     return r.json()
 
 

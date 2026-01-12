@@ -29,18 +29,10 @@ def _get_json_cached(
     headers: Dict[str, str],
     cache_dir: str,
 ) -> Dict[str, Any]:
-    os.makedirs(cache_dir, exist_ok=True)
-    key = _cache_key(url, params)
-    path = os.path.join(cache_dir, f"{key}.json")
-    if os.path.exists(path):
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-
     r = requests.get(url, params=params, headers=headers, timeout=30)
     if r.status_code >= 400:
         raise SystemExit(f"API-Football error {r.status_code}: {r.text[:800]}")
-    data = r.json()
-    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return data
+    return r.json()
 
 
 # -------------------------
