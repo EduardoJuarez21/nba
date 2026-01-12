@@ -71,6 +71,11 @@ BUNDESLIGA_CONFIG = {
     "LINEUP_PENALTY_MAX": 0.20,
     "H2H_WEIGHT": 0.20,
     "H2H_MIN_N": 6,
+    "SHOTS_WEIGHT": 0.08,
+    "POSSESSION_WEIGHT": 0.04,
+    "CORNERS_WEIGHT": 0.03,
+    "CARDS_WEIGHT": 0.03,
+    "STAT_ADJ_MAX": 0.15,
 
     # output (piloto: todo)
     "ONE_PICK_PER_MATCH": False,
@@ -122,6 +127,11 @@ LINEUP_PENALTY_PER_MISSING = float(BUNDESLIGA_CONFIG["LINEUP_PENALTY_PER_MISSING
 LINEUP_PENALTY_MAX = float(BUNDESLIGA_CONFIG["LINEUP_PENALTY_MAX"])
 H2H_WEIGHT = float(BUNDESLIGA_CONFIG["H2H_WEIGHT"])
 H2H_MIN_N = int(BUNDESLIGA_CONFIG["H2H_MIN_N"])
+SHOTS_WEIGHT = float(BUNDESLIGA_CONFIG["SHOTS_WEIGHT"])
+POSSESSION_WEIGHT = float(BUNDESLIGA_CONFIG["POSSESSION_WEIGHT"])
+CORNERS_WEIGHT = float(BUNDESLIGA_CONFIG["CORNERS_WEIGHT"])
+CARDS_WEIGHT = float(BUNDESLIGA_CONFIG["CARDS_WEIGHT"])
+STAT_ADJ_MAX = float(BUNDESLIGA_CONFIG["STAT_ADJ_MAX"])
 
 # =========================
 # Team normalize (igual estilo que tu fetch)
@@ -425,6 +435,77 @@ def _ctx_int(value: Any) -> Optional[int]:
         return None
 
 
+def _ctx_float(value: Any) -> Optional[float]:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except Exception:
+        return None
+
+
+def _ratio_multiplier(ratio: float, weight: float) -> float:
+    if ratio <= 0:
+        return 1.0
+    mult = 1.0 + weight * (ratio - 1.0)
+    return max(1.0 - STAT_ADJ_MAX, min(1.0 + STAT_ADJ_MAX, mult))
+
+
+def _apply_ratio_adjustment(
+    lam_home: float,
+    lam_away: float,
+    ratio: Optional[float],
+    weight: float,
+) -> Tuple[float, float]:
+    if ratio is None or weight <= 0:
+        return lam_home, lam_away
+    if ratio <= 0:
+        return lam_home, lam_away
+    home_mult = _ratio_multiplier(ratio, weight)
+    away_mult = _ratio_multiplier(1.0 / ratio, weight)
+    return lam_home * home_mult, lam_away * away_mult
+
+
+def _apply_stat_adjustments(lam_home: float, lam_away: float, ctx: Dict[str, Any]) -> Tuple[float, float]:
+    shots_ratio = None
+    home_shots = _ctx_float(ctx.get("home_shots"))
+    away_shots = _ctx_float(ctx.get("away_shots"))
+    if home_shots is not None and away_shots is not None and away_shots > 0:
+        shots_ratio = home_shots / away_shots
+    else:
+        home_total = _ctx_float(ctx.get("home_total_shots"))
+        away_total = _ctx_float(ctx.get("away_total_shots"))
+        if home_total is not None and away_total is not None and away_total > 0:
+            shots_ratio = home_total / away_total
+
+    lam_home, lam_away = _apply_ratio_adjustment(lam_home, lam_away, shots_ratio, SHOTS_WEIGHT)
+
+    possession_ratio = None
+    home_poss = _ctx_float(ctx.get("home_possession"))
+    away_poss = _ctx_float(ctx.get("away_possession"))
+    if home_poss is not None and away_poss is not None and away_poss > 0:
+        possession_ratio = home_poss / away_poss
+    lam_home, lam_away = _apply_ratio_adjustment(lam_home, lam_away, possession_ratio, POSSESSION_WEIGHT)
+
+    corners_ratio = None
+    home_corners = _ctx_float(ctx.get("home_corners"))
+    away_corners = _ctx_float(ctx.get("away_corners"))
+    if home_corners is not None and away_corners is not None and away_corners > 0:
+        corners_ratio = home_corners / away_corners
+    lam_home, lam_away = _apply_ratio_adjustment(lam_home, lam_away, corners_ratio, CORNERS_WEIGHT)
+
+    home_yellows = _ctx_float(ctx.get("home_yellow_cards")) or 0.0
+    away_yellows = _ctx_float(ctx.get("away_yellow_cards")) or 0.0
+    home_reds = _ctx_float(ctx.get("home_red_cards")) or 0.0
+    away_reds = _ctx_float(ctx.get("away_red_cards")) or 0.0
+    home_cards = home_yellows + 2.0 * home_reds
+    away_cards = away_yellows + 2.0 * away_reds
+    cards_ratio = (away_cards + 1.0) / (home_cards + 1.0)
+    lam_home, lam_away = _apply_ratio_adjustment(lam_home, lam_away, cards_ratio, CARDS_WEIGHT)
+
+    return lam_home, lam_away
+
+
 def _apply_h2h_adjustments(lam_home: float, lam_away: float, ctx: Dict[str, Any]) -> Tuple[float, float]:
     matches = _ctx_int(ctx.get("h2h_matches")) or 0
     if matches < H2H_MIN_N:
@@ -647,6 +728,7 @@ def main() -> None:
         lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(inj_home) * _lineup_multiplier(home_lineup)
         lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(inj_away) * _lineup_multiplier(away_lineup)
         lam_home, lam_away = _apply_h2h_adjustments(lam_home, lam_away, ctx)
+        lam_home, lam_away = _apply_stat_adjustments(lam_home, lam_away, ctx)
 
         probs = probs_from_lambdas(lam_home, lam_away, MAX_GOALS)
 
