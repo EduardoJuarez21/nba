@@ -78,6 +78,8 @@ LIGAMX_CONFIG = {
     "REST_PENALTY_MAX": 0.25,
     "INJURY_PENALTY_PER_PLAYER": 0.03,
     "INJURY_PENALTY_MAX": 0.20,
+    "LINEUP_PENALTY_PER_MISSING": 0.04,
+    "LINEUP_PENALTY_MAX": 0.20,
 
     # output
     "ONE_PICK_PER_MATCH": False,
@@ -120,6 +122,8 @@ REST_PENALTY_PER_DAY = float(LIGAMX_CONFIG["REST_PENALTY_PER_DAY"])
 REST_PENALTY_MAX = float(LIGAMX_CONFIG["REST_PENALTY_MAX"])
 INJURY_PENALTY_PER_PLAYER = float(LIGAMX_CONFIG["INJURY_PENALTY_PER_PLAYER"])
 INJURY_PENALTY_MAX = float(LIGAMX_CONFIG["INJURY_PENALTY_MAX"])
+LINEUP_PENALTY_PER_MISSING = float(LIGAMX_CONFIG["LINEUP_PENALTY_PER_MISSING"])
+LINEUP_PENALTY_MAX = float(LIGAMX_CONFIG["LINEUP_PENALTY_MAX"])
 
 ONE_PICK_PER_MATCH = bool(LIGAMX_CONFIG["ONE_PICK_PER_MATCH"])
 BETS_ONLY = bool(LIGAMX_CONFIG["BETS_ONLY"])
@@ -379,6 +383,30 @@ def _injury_multiplier(count: int) -> float:
     penalty = _clamp(penalty, 0.0, INJURY_PENALTY_MAX)
     return _clamp(1.0 - penalty, 1.0 - INJURY_PENALTY_MAX, 1.0)
 
+
+def _lineup_multiplier(starters: Optional[int]) -> float:
+    if starters is None:
+        return 1.0
+    try:
+        n = int(starters)
+    except Exception:
+        return 1.0
+    missing = max(0, 11 - n)
+    if missing <= 0:
+        return 1.0
+    penalty = missing * LINEUP_PENALTY_PER_MISSING
+    penalty = _clamp(penalty, 0.0, LINEUP_PENALTY_MAX)
+    return _clamp(1.0 - penalty, 1.0 - LINEUP_PENALTY_MAX, 1.0)
+
+
+def _ctx_int(value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except Exception:
+        return None
+
 # =========================
 # H2H helpers (API-Football)
 # =========================
@@ -601,16 +629,34 @@ def main() -> None:
         lam_home = lh_gpg * home_attack * away_def
         lam_away = la_gpg * away_attack * home_def
 
-        h2h_info = _h2h_summary(enriched_by_id.get(match_id, {}), home, away)
-        if h2h_info and h2h_info.get("n", 0) >= H2H_MIN_N and H2H_WEIGHT > 0:
-            lam_home = (1.0 - H2H_WEIGHT) * lam_home + H2H_WEIGHT * float(h2h_info["home_gf_pg"])
-            lam_away = (1.0 - H2H_WEIGHT) * lam_away + H2H_WEIGHT * float(h2h_info["away_gf_pg"])
+        h2h_matches = _ctx_int(ctx.get("h2h_matches"))
+        h2h_home_goals = _ctx_int(ctx.get("h2h_home_goals"))
+        h2h_away_goals = _ctx_int(ctx.get("h2h_away_goals"))
+        if h2h_matches is not None and h2h_home_goals is not None and h2h_away_goals is not None:
+            if h2h_matches >= H2H_MIN_N and H2H_WEIGHT > 0:
+                total_goals = h2h_home_goals + h2h_away_goals
+                if total_goals > 0:
+                    total_lambda = lam_home + lam_away
+                    home_share = h2h_home_goals / total_goals
+                    away_share = h2h_away_goals / total_goals
+                    lam_home = (1.0 - H2H_WEIGHT) * lam_home + H2H_WEIGHT * total_lambda * home_share
+                    lam_away = (1.0 - H2H_WEIGHT) * lam_away + H2H_WEIGHT * total_lambda * away_share
+        else:
+            h2h_info = _h2h_summary(enriched_by_id.get(match_id, {}), home, away)
+            if h2h_info and h2h_info.get("n", 0) >= H2H_MIN_N and H2H_WEIGHT > 0:
+                lam_home = (1.0 - H2H_WEIGHT) * lam_home + H2H_WEIGHT * float(h2h_info["home_gf_pg"])
+                lam_away = (1.0 - H2H_WEIGHT) * lam_away + H2H_WEIGHT * float(h2h_info["away_gf_pg"])
 
         home_rest = ctx.get("home_rest_days")
         away_rest = ctx.get("away_rest_days")
-        inj_home, inj_away = _injury_counts(enriched_by_id.get(match_id, {}), home, away)
-        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(inj_home)
-        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(inj_away)
+        inj_home = _ctx_int(ctx.get("home_injuries"))
+        inj_away = _ctx_int(ctx.get("away_injuries"))
+        if inj_home is None or inj_away is None:
+            inj_home, inj_away = _injury_counts(enriched_by_id.get(match_id, {}), home, away)
+        home_lineup = _ctx_int(ctx.get("home_lineup_starters"))
+        away_lineup = _ctx_int(ctx.get("away_lineup_starters"))
+        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(inj_home) * _lineup_multiplier(home_lineup)
+        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(inj_away) * _lineup_multiplier(away_lineup)
 
         # ✅ Normalización suave al promedio total de liga
         lam_home, lam_away = normalize_lambdas_to_league_avg(lam_home, lam_away, league_total)
