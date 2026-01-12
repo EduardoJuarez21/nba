@@ -67,6 +67,10 @@ SERIEA_CONFIG = {
     "REST_PENALTY_MAX": 0.25,
     "INJURY_PENALTY_PER_PLAYER": 0.03,
     "INJURY_PENALTY_MAX": 0.20,
+    "LINEUP_PENALTY_PER_MISSING": 0.04,
+    "LINEUP_PENALTY_MAX": 0.20,
+    "H2H_WEIGHT": 0.20,
+    "H2H_MIN_N": 6,
 
     # output (piloto: todo)
     "ONE_PICK_PER_MATCH": False,
@@ -114,6 +118,10 @@ REST_PENALTY_PER_DAY = float(SERIEA_CONFIG["REST_PENALTY_PER_DAY"])
 REST_PENALTY_MAX = float(SERIEA_CONFIG["REST_PENALTY_MAX"])
 INJURY_PENALTY_PER_PLAYER = float(SERIEA_CONFIG["INJURY_PENALTY_PER_PLAYER"])
 INJURY_PENALTY_MAX = float(SERIEA_CONFIG["INJURY_PENALTY_MAX"])
+LINEUP_PENALTY_PER_MISSING = float(SERIEA_CONFIG["LINEUP_PENALTY_PER_MISSING"])
+LINEUP_PENALTY_MAX = float(SERIEA_CONFIG["LINEUP_PENALTY_MAX"])
+H2H_WEIGHT = float(SERIEA_CONFIG["H2H_WEIGHT"])
+H2H_MIN_N = int(SERIEA_CONFIG["H2H_MIN_N"])
 
 # =========================
 # Team normalize (igual estilo que tu fetch)
@@ -353,6 +361,51 @@ def _injury_multiplier(count: int) -> float:
     penalty = n * INJURY_PENALTY_PER_PLAYER
     penalty = max(0.0, min(INJURY_PENALTY_MAX, penalty))
     return max(1.0 - INJURY_PENALTY_MAX, min(1.0, 1.0 - penalty))
+
+
+def _lineup_multiplier(starters: Optional[int]) -> float:
+    if starters is None:
+        return 1.0
+    try:
+        n = int(starters)
+    except Exception:
+        return 1.0
+    missing = max(0, 11 - n)
+    if missing <= 0:
+        return 1.0
+    penalty = missing * LINEUP_PENALTY_PER_MISSING
+    penalty = max(0.0, min(LINEUP_PENALTY_MAX, penalty))
+    return max(1.0 - LINEUP_PENALTY_MAX, min(1.0, 1.0 - penalty))
+
+
+def _ctx_int(value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except Exception:
+        return None
+
+
+def _apply_h2h_adjustments(lam_home: float, lam_away: float, ctx: Dict[str, Any]) -> Tuple[float, float]:
+    matches = _ctx_int(ctx.get("h2h_matches")) or 0
+    if matches < H2H_MIN_N:
+        return lam_home, lam_away
+    home_goals = _ctx_int(ctx.get("h2h_home_goals")) or 0
+    away_goals = _ctx_int(ctx.get("h2h_away_goals")) or 0
+    total_goals = home_goals + away_goals
+    if total_goals <= 0:
+        return lam_home, lam_away
+    weight = max(0.0, min(1.0, H2H_WEIGHT))
+    total_lambda = lam_home + lam_away
+    if total_lambda <= 0:
+        return lam_home, lam_away
+    home_share = home_goals / total_goals
+    away_share = away_goals / total_goals
+    return (
+        (1.0 - weight) * lam_home + weight * total_lambda * home_share,
+        (1.0 - weight) * lam_away + weight * total_lambda * away_share,
+    )
 # =========================
 # Odds matching
 # =========================
@@ -547,9 +600,15 @@ def main() -> None:
         lam_away = la_gpg * away_attack * home_def
         home_rest = ctx.get("home_rest_days")
         away_rest = ctx.get("away_rest_days")
-        inj_home, inj_away = _injury_counts(enriched_by_id.get(match_id, {}), home, away)
-        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(inj_home)
-        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(inj_away)
+        inj_home = _ctx_int(ctx.get("home_injuries"))
+        inj_away = _ctx_int(ctx.get("away_injuries"))
+        if inj_home is None or inj_away is None:
+            inj_home, inj_away = _injury_counts(enriched_by_id.get(match_id, {}), home, away)
+        home_lineup = _ctx_int(ctx.get("home_lineup_starters"))
+        away_lineup = _ctx_int(ctx.get("away_lineup_starters"))
+        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(inj_home) * _lineup_multiplier(home_lineup)
+        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(inj_away) * _lineup_multiplier(away_lineup)
+        lam_home, lam_away = _apply_h2h_adjustments(lam_home, lam_away, ctx)
 
         probs = probs_from_lambdas(lam_home, lam_away, MAX_GOALS)
 
