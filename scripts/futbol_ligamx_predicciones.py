@@ -1217,41 +1217,44 @@ def main() -> None:
         match_label = f"{home} vs {away}"
         pairs = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision), (best_btts_pick, btts_decision)]
 
-        def _pick_best_overall(pairs_list: List[Tuple[Dict[str, Any], str]]) -> List[Tuple[Dict[str, Any], str]]:
-            bet_rows = [r for r in pairs_list if str(r[1] or "").startswith("BET")]
-            if bet_rows:
-                primary = max(
-                    bet_rows,
-                    key=lambda r: (
-                        (r[0].get("ev") if r[0].get("ev") is not None else -9999.0),
-                        (r[0].get("p_hat") if r[0].get("p_hat") is not None else 0.0),
-                    ),
-                )
-                return [(primary[0], "BET_PRIMARY")]
-
-            if not WRITE_NO_BET:
-                return []
-
-            non_btts = [r for r in pairs_list if str(r[0].get("market") or "").upper() != "BTTS"]
-            pool = non_btts if non_btts else pairs_list
-            best = max(
-                pool,
-                key=lambda r: (
-                    (r[0].get("p_hat") if r[0].get("p_hat") is not None else 0.0),
-                    (r[0].get("ev") if r[0].get("ev") is not None else -9999.0),
-                ),
-            )
-            return [best]
-
-        rows = _pick_best_overall(pairs)
+        rows = pairs
 
         if BETS_ONLY:
             rows = [r for r in rows if str(r[1] or "").startswith("BET")]
 
+        def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
+            return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
+
+        def _pick_primary(rows_list: List[Tuple[Dict[str, Any], str]]) -> Optional[Dict[str, Any]]:
+            best_pick = None
+            best_p = None
+            for pick, _ in rows_list:
+                odds = pick.get("odds")
+                p_hat = pick.get("p_hat")
+                if odds is None or p_hat is None:
+                    continue
+                try:
+                    odds_val = float(odds)
+                    p_val = float(p_hat)
+                except Exception:
+                    continue
+                if odds_val < 1.6:
+                    continue
+                if best_pick is None or p_val > best_p:
+                    best_pick = pick
+                    best_p = p_val
+            return best_pick
+
+        primary_pick = _pick_primary(rows)
+        primary_key = _pick_key(primary_pick) if primary_pick else None
+
         books_count = len({c.get("book") for c in candidates if c.get("book")})
 
         for best_pick, decision in rows:
-            flags_str = ",".join(best_pick.get("flags") or [])
+            row_flags = list(best_pick.get("flags") or [])
+            if primary_key and _pick_key(best_pick) == primary_key:
+                row_flags.append("PRIMARY")
+            flags_str = ",".join(row_flags)
             tsv_lines.append(
                 "\t".join([
                     run_id,

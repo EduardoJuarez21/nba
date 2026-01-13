@@ -1088,10 +1088,38 @@ def main() -> None:
         if BETS_ONLY:
             rows = [r for r in rows if str(r[1] or "").startswith("BET")]
 
+        def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
+            return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
+
+        def _pick_primary(rows_list: List[Tuple[Dict[str, Any], str]]) -> Optional[Dict[str, Any]]:
+            best_pick = None
+            best_p = None
+            for pick, _ in rows_list:
+                odds = pick.get("odds")
+                p_hat = pick.get("p_hat")
+                if odds is None or p_hat is None:
+                    continue
+                try:
+                    odds_val = float(odds)
+                    p_val = float(p_hat)
+                except Exception:
+                    continue
+                if odds_val < 1.6:
+                    continue
+                if best_pick is None or p_val > best_p:
+                    best_pick = pick
+                    best_p = p_val
+            return best_pick
+
+        primary_pick = _pick_primary(rows)
+        primary_key = _pick_key(primary_pick) if primary_pick else None
+
         books_count = len({c.get("book") for c in candidates if c.get("book")})
 
         for best_pick, decision in rows:
             flags = list(base_flags)
+            if primary_key and _pick_key(best_pick) == primary_key:
+                flags.append("PRIMARY")
             flags_str = ",".join(flags) if flags else ""
 
             tsv_lines.append(

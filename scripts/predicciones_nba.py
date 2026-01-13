@@ -869,6 +869,15 @@ def main() -> None:
         if isinstance(best_pick, dict):
             best_pick["stake_u"] = stake_u
 
+        primary_flag = False
+        try:
+            if best_pick.get("odds") is not None and best_pick.get("p_hat") is not None:
+                primary_flag = float(best_pick["odds"]) >= 1.6
+        except Exception:
+            primary_flag = False
+        if primary_flag:
+            flags.append("PRIMARY")
+
         tsv_lines.append(
             "\t".join(
                 [
