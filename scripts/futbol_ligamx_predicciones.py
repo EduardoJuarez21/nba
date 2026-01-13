@@ -57,8 +57,8 @@ LIGAMX_CONFIG = {
     "EV_MIN_OU": 0.02,
 
     # ✅ BTTS separado
-    "P_MIN_BTTS": 0.56,
-    "EV_MIN_BTTS": 0.03,
+    "P_MIN_BTTS": 0.62,
+    "EV_MIN_BTTS": 0.05,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -1216,10 +1216,9 @@ def main() -> None:
 
         match_label = f"{home} vs {away}"
         pairs = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision), (best_btts_pick, btts_decision)]
-        rows = pairs
 
-        if ONE_PICK_PER_MATCH:
-            bet_rows = [r for r in pairs if str(r[1] or "").startswith("BET")]
+        def _pick_best_overall(pairs_list: List[Tuple[Dict[str, Any], str]]) -> List[Tuple[Dict[str, Any], str]]:
+            bet_rows = [r for r in pairs_list if str(r[1] or "").startswith("BET")]
             if bet_rows:
                 primary = max(
                     bet_rows,
@@ -1228,24 +1227,23 @@ def main() -> None:
                         (r[0].get("p_hat") if r[0].get("p_hat") is not None else 0.0),
                     ),
                 )
-                rows = [(primary[0], "BET_PRIMARY")]
-            else:
-                if not WRITE_NO_BET:
-                    rows = []
-                else:
-                    def _pri(dec: str) -> int:
-                        d = str(dec or "")
-                        if d.startswith("NO_BET"):
-                            return 1
-                        if d.startswith("LEAN"):
-                            return 0
-                        return 0
+                return [(primary[0], "BET_PRIMARY")]
 
-                    best = max(pairs, key=lambda r: (_pri(r[1]), (r[0].get("p_hat") if r[0].get("p_hat") is not None else 0.0)))
-                    rows = [best]
-        else:
             if not WRITE_NO_BET:
-                rows = [r for r in pairs if str(r[1] or "").startswith("BET")]
+                return []
+
+            non_btts = [r for r in pairs_list if str(r[0].get("market") or "").upper() != "BTTS"]
+            pool = non_btts if non_btts else pairs_list
+            best = max(
+                pool,
+                key=lambda r: (
+                    (r[0].get("p_hat") if r[0].get("p_hat") is not None else 0.0),
+                    (r[0].get("ev") if r[0].get("ev") is not None else -9999.0),
+                ),
+            )
+            return [best]
+
+        rows = _pick_best_overall(pairs)
 
         if BETS_ONLY:
             rows = [r for r in rows if str(r[1] or "").startswith("BET")]

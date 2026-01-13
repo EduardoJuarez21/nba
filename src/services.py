@@ -188,7 +188,7 @@ def _parse_picks_rows(tsv_text: str):
         bet_flag = 1 if decision.startswith("BET") else 0
         line_val = row.get("line") or ""
         market = row.get("pick_market") or row.get("market") or "NO_PICK"
-        if not line_val and str(market).upper() == "ML":
+        if not line_val and str(market).upper() in ("ML", "BTTS"):
             line_val = "0"
         pick = row.get("pick") or "NO_PICK"
         rows.append(
@@ -390,6 +390,16 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
         if conn is None:
             return 0
         with conn.cursor() as cur:
+            cur.execute(
+                """
+                delete from picks_rows
+                where league = %s
+                  and day = %s
+                  and market in ('ML', 'BTTS')
+                  and line is null
+                """,
+                (league, day),
+            )
             values = [
                 (
                     league,
@@ -634,6 +644,9 @@ def _db_get_picks_rows(league: str, day: str) -> list:
         score = ""
         if home_score is not None and away_score is not None:
             score = f"{home_score}-{away_score}"
+        line_str = "" if line is None else str(line)
+        if str(market or "").upper() in ("ML", "BTTS"):
+            line_str = ""
         items.append(
             {
                 "kickoff_utc": ko,
@@ -642,7 +655,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
                 "away": away,
                 "pick_market": market,
                 "pick": pick,
-                "line": "" if line is None else str(line),
+                "line": line_str,
                 "odds": "" if odds is None else str(odds),
                 "p_hat": "" if p_hat is None else str(p_hat),
                 "ev": "" if ev is None else str(ev),

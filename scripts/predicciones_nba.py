@@ -41,12 +41,22 @@ EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.05"))
 
 TOTAL_HIGH_LINE = float(os.getenv("TOTAL_HIGH_LINE", "238.0"))
 P_MIN_TOTAL_HIGH = float(os.getenv("P_MIN_TOTAL_HIGH", "0.72"))
+TOTAL_HIGH_SIGMA_MULT = float(os.getenv("TOTAL_HIGH_SIGMA_MULT", "1.10"))
+TOTAL_HIGH_AUTO_LEAN = bool(int(os.getenv("TOTAL_HIGH_AUTO_LEAN", "0")))
 
 BIG_SPREAD_ABS = float(os.getenv("BIG_SPREAD_ABS", "12.0"))
 
 STAKE_CAP_TOTAL = float(os.getenv("STAKE_CAP_TOTAL", "0.15"))
 STAKE_CAP_SPREAD = float(os.getenv("STAKE_CAP_SPREAD", "0.10"))
 STAKE_CAP_LEAN = float(os.getenv("STAKE_CAP_LEAN", "0.10"))
+STAKE_CAP_SPREAD_INJ_SEV1 = float(os.getenv("STAKE_CAP_SPREAD_INJ_SEV1", "0.10"))
+
+# ===== consensus =====
+MIN_BOOKS_BET = int(os.getenv("MIN_BOOKS_BET", "2"))
+MIN_BOOKS_LEAN = int(os.getenv("MIN_BOOKS_LEAN", "1"))
+
+# ===== injuries tuning (spread conditional gate) =====
+INJ_SPREAD_SEV1_P_ADD = float(os.getenv("INJ_SPREAD_SEV1_P_ADD", "0.05"))
 
 # ===== calibration params =====
 # margen esperado ~ Normal(mu=exp_margin, sigma=MARGIN_SIGMA)
@@ -58,6 +68,10 @@ SIGMA_MIN_MARGIN = float(os.getenv("NBA_SIGMA_MIN_MARGIN", "10.0"))
 SIGMA_MAX_MARGIN = float(os.getenv("NBA_SIGMA_MAX_MARGIN", "15.0"))
 SIGMA_MIN_TOTAL = float(os.getenv("NBA_SIGMA_MIN_TOTAL", "13.0"))
 SIGMA_MAX_TOTAL = float(os.getenv("NBA_SIGMA_MAX_TOTAL", "19.0"))
+
+# ===== sigma inflation by sample size =====
+SIGMA_SAMPLE_REF = int(os.getenv("NBA_SIGMA_SAMPLE_REF", "20"))
+SIGMA_SAMPLE_CAP = float(os.getenv("NBA_SIGMA_SAMPLE_CAP", "1.35"))
 
 # ===== TSV columns =====
 TSV_COLS = [
@@ -115,7 +129,6 @@ def _read_json(path: str) -> Any:
 
 
 def _norm_cdf(z: float) -> float:
-    # CDF Normal estándar usando erf (sin dependencias externas)
     return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
 
 
@@ -156,15 +169,39 @@ def _as_float(x: Any) -> float | None:
         return None
 
 
-def _rest_adjust(rest_flags: Dict[str, Any] | None) -> float:
+def _rest_penalty(rest_flags: Dict[str, Any] | None) -> float:
     if not rest_flags:
         return 0.0
-    adj = 0.0
+    p = 0.0
     if rest_flags.get("b2b"):
-        adj -= 1.5
+        p += 1.5
     if rest_flags.get("three_in_four"):
-        adj -= 1.0
-    return adj
+        p += 1.0
+    return p
+
+
+def _apply_rest_bidirectional(
+    exp_home: float,
+    exp_away: float,
+    home_rest: Dict[str, Any] | None,
+    away_rest: Dict[str, Any] | None,
+) -> Tuple[float, float]:
+    """
+    Tipster logic: la fatiga afecta tu ofensiva (baja puntos) y tu defensa (sube puntos del rival).
+    Repartimos: 60% al scoring propio, 40% a concedidos.
+    """
+    ph = _rest_penalty(home_rest)
+    pa = _rest_penalty(away_rest)
+
+    # home fatigue
+    exp_home -= 0.6 * ph
+    exp_away += 0.4 * ph
+
+    # away fatigue
+    exp_away -= 0.6 * pa
+    exp_home += 0.4 * pa
+
+    return exp_home, exp_away
 
 
 def _injury_penalty(inj_flags: Dict[str, Any] | None) -> float:
@@ -176,6 +213,29 @@ def _injury_penalty(inj_flags: Dict[str, Any] | None) -> float:
     questionable_cnt = int(counts.get("QUESTIONABLE") or 0)
     penalty = (0.6 * out_cnt) + (0.4 * doubtful_cnt) + (0.2 * questionable_cnt)
     return min(3.0, penalty)
+
+
+def _apply_injuries_bidirectional(
+    exp_home: float,
+    exp_away: float,
+    home_inj_flags: Dict[str, Any] | None,
+    away_inj_flags: Dict[str, Any] | None,
+) -> Tuple[float, float]:
+    """
+    Simplificación útil:
+      - Lesión reduce tu output (70%)
+      - y empeora tu defensa (30%) => sube puntos del rival
+    """
+    ph = _injury_penalty(home_inj_flags)
+    pa = _injury_penalty(away_inj_flags)
+
+    exp_home -= 0.7 * ph
+    exp_away += 0.3 * ph
+
+    exp_away -= 0.7 * pa
+    exp_home += 0.3 * pa
+
+    return exp_home, exp_away
 
 
 def _expected_points(
@@ -256,6 +316,7 @@ def _expected_points(
         exp_away = (away_pf + home_pa) / 2.0
         exp_pos = (home_pace or away_pace or PACE_BASELINE)
 
+    # ===== last10 blend (si está completo) =====
     last10_ortg = _as_float(home.get("last10_ortg"))
     last10_drtg = _as_float(home.get("last10_drtg"))
     last10_pace = _as_float(home.get("last10_pace"))
@@ -273,12 +334,11 @@ def _expected_points(
         exp_away = (1.0 - RECENT_WEIGHT) * exp_away + RECENT_WEIGHT * exp_away_l10
         exp_pos = (1.0 - RECENT_WEIGHT) * exp_pos + RECENT_WEIGHT * exp_pos_l10
 
-    exp_home += _rest_adjust(home_rest)
-    exp_away += _rest_adjust(away_rest)
+    # ===== rest + injuries (bidirectional) =====
+    exp_home, exp_away = _apply_rest_bidirectional(exp_home, exp_away, home_rest, away_rest)
+    exp_home, exp_away = _apply_injuries_bidirectional(exp_home, exp_away, home_inj_flags, away_inj_flags)
 
-    exp_home -= _injury_penalty(home_inj_flags)
-    exp_away -= _injury_penalty(away_inj_flags)
-
+    # clamp razonable
     exp_home = max(70.0, exp_home)
     exp_away = max(70.0, exp_away)
 
@@ -312,27 +372,6 @@ def _injuries_suspect(context: Dict[str, Any]) -> bool:
     return _all_zero(hf) and _all_zero(af)
 
 
-def _books_count_for_pick(candidates: List[Dict[str, Any]], best_pick: Dict[str, Any]) -> int:
-    """
-    Cuenta books SOLO para el mismo market+pick y (si aplica) la misma línea.
-    Fix: antes contaba ambos lados (OVER+UNDER / HOME+AWAY) y lo inflaba.
-    """
-    mkt = best_pick.get("market")
-    line = best_pick.get("line")
-    pick = best_pick.get("pick")
-
-    def same_bucket(c: Dict[str, Any]) -> bool:
-        if c.get("market") != mkt:
-            return False
-        if c.get("pick") != pick:
-            return False
-        if mkt in ("TOTAL", "SPREAD"):
-            return c.get("line") == line
-        return True  # ML (sin line)
-
-    return len({c.get("book") for c in candidates if same_bucket(c) and c.get("book")})
-
-
 def _p_implied_pair_if_same_book(
     odds_a: float | None,
     odds_b: float | None,
@@ -363,11 +402,62 @@ def _market_thresholds(market: str, line: float | None) -> Tuple[float, float]:
     return P_MIN, EV_MIN
 
 
+def _inj_severity(flags: Dict[str, Any] | None) -> int:
+    counts = (flags or {}).get("counts") or {}
+    out_cnt = int(counts.get("OUT") or 0)
+    doubtful_cnt = int(counts.get("DOUBTFUL") or 0)
+    return out_cnt + doubtful_cnt
+
+
+def _sigma_with_sample(base_sigma: float, games_home: Any, games_away: Any) -> float:
+    """
+    Inflamos sigma cuando hay poca muestra => reduce sobreconfianza del p̂.
+    Usamos el mínimo entre home/away games como referencia conservadora.
+    """
+    try:
+        g1 = int(games_home) if games_home is not None else 0
+        g2 = int(games_away) if games_away is not None else 0
+    except Exception:
+        g1, g2 = 0, 0
+
+    g = max(1, min(g1, g2))
+    if g >= SIGMA_SAMPLE_REF:
+        return base_sigma
+
+    factor = math.sqrt(SIGMA_SAMPLE_REF / g)
+    factor = min(SIGMA_SAMPLE_CAP, max(1.0, factor))
+    return base_sigma * factor
+
+
+def _annotate_books_counts(candidates: List[Dict[str, Any]]) -> None:
+    """
+    Agrega c['books_count'] por bucket (market+pick+line si aplica).
+    """
+    book_sets: Dict[Tuple[Any, Any, Any], set] = {}
+    for c in candidates:
+        mkt = c.get("market")
+        pick = c.get("pick")
+        line = c.get("line") if mkt in ("TOTAL", "SPREAD") else None
+        key = (mkt, pick, line)
+        bk = c.get("book")
+        if not bk:
+            continue
+        book_sets.setdefault(key, set()).add(str(bk))
+
+    for c in candidates:
+        mkt = c.get("market")
+        pick = c.get("pick")
+        line = c.get("line") if mkt in ("TOTAL", "SPREAD") else None
+        key = (mkt, pick, line)
+        c["books_count"] = len(book_sets.get(key, set()))
+
+
 def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
     """
     Decide BET/LEAN/NO_BET para un candidato, usando el análisis actual:
-      - SPREAD: cortar con INJ_OUT_OR_DOUBT y BIG_SPREAD
-      - TOTAL: umbral más alto si línea alta + LEAN por tail-risk
+      - SPREAD: big spreads fuera; lesiones condicionales (sev1 => más estricto; sev2+ => fuera)
+      - TOTAL: sigma extra ya se aplicó al calcular p̂; opcional auto-lean en high lines
+      - Consenso mínimo por books_count para BET
       - EV usado como filtro mínimo (sobre todo SPREAD)
     """
     market = c.get("market")
@@ -375,38 +465,54 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
     odds = c.get("odds")
     ev = c.get("ev")
     line = c.get("line")
+    books_count = int(c.get("books_count") or 0)
 
     if odds is None or odds < ODDS_MIN:
         return "NO_BET"
     if not isinstance(p_hat, (int, float)):
         return "NO_BET"
 
-    # Guard rails específicos
+    # mínimos de consenso
+    if books_count < MIN_BOOKS_LEAN:
+        return "NO_BET"
+
+    # thresholds base por mercado
+    p_min, ev_min = _market_thresholds(market, line)
+
+    # guard rails específicos
     if market == "SPREAD":
-        # Leak observado: lesiones = 0/4
-        if "INJ_OUT_OR_DOUBT" in flags:
+        if "INJ_SEV2PLUS" in flags:
             return "NO_BET"
-        # Big spread = varianza alta; cortamos en vez de solo LEAN
+        if "INJ_SEV1" in flags:
+            p_min += INJ_SPREAD_SEV1_P_ADD
+
         if isinstance(line, (int, float)) and abs(line) >= BIG_SPREAD_ABS:
             return "NO_BET"
-
-    p_min, ev_min = _market_thresholds(market, line)
 
     if p_hat < p_min:
         return "NO_BET"
     if isinstance(ev, (int, float)) and ev < ev_min:
         return "NO_BET"
 
-    # Si pasa filtros, puede ser BET; pero si hay señales de riesgo => LEAN
-    if market == "TOTAL":
-        # tail risk: línea alta aunque pase umbrales => LEAN
-        if isinstance(line, (int, float)) and line >= TOTAL_HIGH_LINE:
-            return "LEAN"
+    # pasa filtros => BET, pero degradamos a LEAN si hay riesgo
+    risk = False
+
+    # consenso: BET solo si hay >= MIN_BOOKS_BET
+    if books_count < MIN_BOOKS_BET:
+        risk = True
 
     if "DATA_LOW" in flags or "INJ_UNKNOWN" in flags or "INJ_SUSPECT" in flags:
-        return "LEAN"
+        risk = True
 
-    return "BET"
+    # si spread con sev1, aunque pase, lo dejamos como LEAN (más realista)
+    if market == "SPREAD" and "INJ_SEV1" in flags:
+        risk = True
+
+    if market == "TOTAL" and TOTAL_HIGH_AUTO_LEAN:
+        if isinstance(line, (int, float)) and line >= TOTAL_HIGH_LINE:
+            risk = True
+
+    return "LEAN" if risk else "BET"
 
 
 def _pick_best_v2(candidates: List[Dict[str, Any]], flags: List[str]) -> Tuple[Dict[str, Any], str]:
@@ -474,6 +580,10 @@ def main() -> None:
         home_inj_flags = context.get("home_injury_flags") or {}
         away_inj_flags = context.get("away_injury_flags") or {}
 
+        # games (para sigma inflation)
+        hh_games = home_strength.get("games")
+        aa_games = away_strength.get("games")
+
         exp_home, exp_away, exp_pos, data_quality, missing_stats = _expected_points(
             home_strength,
             away_strength,
@@ -482,16 +592,22 @@ def main() -> None:
             home_inj_flags,
             away_inj_flags,
         )
+
         exp_total = exp_home + exp_away
         exp_margin = exp_home - exp_away
+
         pace_factor = (exp_pos / PACE_BASELINE) if exp_pos else 1.0
         sigma_margin = min(max(MARGIN_SIGMA * pace_factor, SIGMA_MIN_MARGIN), SIGMA_MAX_MARGIN)
         sigma_total = min(max(TOTAL_SIGMA * pace_factor, SIGMA_MIN_TOTAL), SIGMA_MAX_TOTAL)
 
+        # sigma inflation por sample size (reduce sobreconfianza)
+        sigma_margin = _sigma_with_sample(sigma_margin, hh_games, aa_games)
+        sigma_total = _sigma_with_sample(sigma_total, hh_games, aa_games)
+
         candidates: List[Dict[str, Any]] = []
 
         # ======================
-        # ML (HOME/AWAY) — p̂ via Normal CDF, p_implied sin vig SOLO si ambos lados son del mismo book
+        # ML (HOME/AWAY)
         # ======================
         ml = (odds.get("best") or {}).get("ml") or {}
         odds_home = float(ml["HOME"]["odds"]) if ml.get("HOME") else None
@@ -539,7 +655,7 @@ def main() -> None:
             )
 
         # ======================
-        # TOTAL — p̂ via Normal CDF, p_implied sin vig SOLO si ambos lados son del mismo book (por línea)
+        # TOTAL (OVER/UNDER) — sigma extra si línea alta (mejor que auto-LEAN)
         # ======================
         totals = (odds.get("best") or {}).get("totals_by_line") or {}
         for line_str, sides in totals.items():
@@ -561,13 +677,15 @@ def main() -> None:
             if p_imp_under is None and odds_under:
                 p_imp_under = _p_implied_decimal(odds_under)
 
+            sigma_used = sigma_total * (TOTAL_HIGH_SIGMA_MULT if line >= TOTAL_HIGH_LINE else 1.0)
+
             if over_side and odds_over:
-                p_hat = _norm_cdf((exp_total - line) / sigma_total)
+                p_hat = _norm_cdf((exp_total - line) / sigma_used)
                 candidates.append(
                     {
                         "market": "TOTAL",
                         "pick": "OVER",
-                        "line": line,
+                        "line": float(line),
                         "p_hat": p_hat,
                         "odds": odds_over,
                         "book": book_over,
@@ -578,12 +696,12 @@ def main() -> None:
                 )
 
             if under_side and odds_under:
-                p_hat = _norm_cdf((line - exp_total) / sigma_total)
+                p_hat = _norm_cdf((line - exp_total) / sigma_used)
                 candidates.append(
                     {
                         "market": "TOTAL",
                         "pick": "UNDER",
-                        "line": line,
+                        "line": float(line),
                         "p_hat": p_hat,
                         "odds": odds_under,
                         "book": book_under,
@@ -594,8 +712,7 @@ def main() -> None:
                 )
 
         # ======================
-        # SPREAD — p̂ via Normal CDF, cuidado con el signo (FIX: evitar -line cuando key ya viene con signo)
-        # p_implied sin vig SOLO si ambos lados son del mismo book (por línea)
+        # SPREAD — p̂ via Normal CDF, cuidado con el signo
         # ======================
         spreads = (odds.get("best") or {}).get("spreads_by_line") or {}
         for line_str, sides in spreads.items():
@@ -658,8 +775,11 @@ def main() -> None:
                         }
                     )
 
+        # books_count por candidato (para consenso BET/LEAN)
+        _annotate_books_counts(candidates)
+
         # ======================
-        # Injuries gates + flags (se calculan ANTES de elegir pick v2)
+        # Injuries gates + flags (antes de elegir pick)
         # ======================
         injuries_unknown = bool(context.get("injuries_unknown"))
         injuries_suspect = _injuries_suspect(context)
@@ -667,9 +787,6 @@ def main() -> None:
         home_flags = context.get("home_injury_flags") or {}
         away_flags = context.get("away_injury_flags") or {}
         has_out = bool(home_flags.get("has_out_or_doubtful") or away_flags.get("has_out_or_doubtful"))
-
-        hh_games = home_strength.get("games")
-        aa_games = away_strength.get("games")
 
         flags: List[str] = []
         if data_quality == "LOW":
@@ -685,22 +802,18 @@ def main() -> None:
         if has_out:
             flags.append("HAS_OUT")
 
-        # Si hay OUT/DOUBT, marcamos el flag (para que SPREAD corte a NO_BET)
-        if not injuries_unknown and has_out:
-            flags.append("INJ_OUT_OR_DOUBT")
+        # severidad (OUT+DOUBTFUL total entre ambos equipos)
+        sev = _inj_severity(home_flags) + _inj_severity(away_flags)
+        if sev >= 2:
+            flags.append("INJ_SEV2PLUS")
+        elif sev == 1:
+            flags.append("INJ_SEV1")
 
         # Selección considerando análisis actual
         best_pick, decision = _pick_best_v2(candidates, flags)
 
-        # Si el pick final es SPREAD y es big spread, re-evaluar con flag BIG_SPREAD
-        if best_pick.get("market") == "SPREAD":
-            lv = best_pick.get("line")
-            if isinstance(lv, (int, float)) and abs(lv) >= BIG_SPREAD_ABS and "BIG_SPREAD" not in flags:
-                flags.append("BIG_SPREAD")
-                best_pick, decision = _pick_best_v2(candidates, flags)
-
         # Guard rails adicionales con data_quality (conservador)
-        best_ev = best_pick.get("ev")
+        best_ev = best_pick.get("ev") if isinstance(best_pick, dict) else None
         if data_quality == "LOW":
             if isinstance(best_ev, (int, float)) and best_ev < 0:
                 decision = "NO_PICK"
@@ -724,10 +837,11 @@ def main() -> None:
                 "p_implied": None,
                 "edge": None,
                 "ev": None,
+                "books_count": 0,
             }
 
-        # books_count por pick (market+pick+line)
-        books_count = _books_count_for_pick(candidates, best_pick)
+        # books_count para el pick final (ya viene por candidato; fallback si no)
+        books_count = int(best_pick.get("books_count") or 0)
 
         match_label = f"{home} vs {away}"
         p_hat = best_pick.get("p_hat")
@@ -736,7 +850,7 @@ def main() -> None:
         p_implied = best_pick.get("p_implied")
         edge = best_pick.get("edge")
 
-        # stake con caps por mercado
+        # stake con caps por mercado + lesiones condicional en SPREAD
         stake_u = 0.0
         if decision in ("BET", "LEAN"):
             stake_u = _stake_units(p_hat)
@@ -746,6 +860,8 @@ def main() -> None:
                 stake_u = min(stake_u, STAKE_CAP_TOTAL)
             elif mkt == "SPREAD":
                 stake_u = min(stake_u, STAKE_CAP_SPREAD)
+                if "INJ_SEV1" in flags:
+                    stake_u = min(stake_u, STAKE_CAP_SPREAD_INJ_SEV1)
 
             if decision == "LEAN":
                 stake_u = min(stake_u, STAKE_CAP_LEAN)
@@ -800,6 +916,8 @@ def main() -> None:
                         "margin_sigma": sigma_margin,
                         "total_sigma": sigma_total,
                         "pace_used": exp_pos,
+                        "sigma_sample_ref": SIGMA_SAMPLE_REF,
+                        "sigma_sample_cap": SIGMA_SAMPLE_CAP,
                     },
                 },
                 "best_pick": {

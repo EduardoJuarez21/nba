@@ -52,7 +52,8 @@ def main() -> None:
 
     db_url = _db_url()
     if not db_url:
-        raise SystemExit("Falta DATABASE_URL en .env")
+        print("[inputs_db] falta DATABASE_URL; skip")
+        return
 
     league = os.getenv("LEAGUE", "ligamx").lower()
     day = os.getenv("DAY", "").strip()
@@ -114,7 +115,13 @@ def main() -> None:
 
     table = os.getenv("PICKS_INPUTS_TABLE", "picks_inputs")
 
-    with psycopg2.connect(db_url) as conn:
+    try:
+        conn = psycopg2.connect(db_url, connect_timeout=5)
+    except Exception as exc:
+        print(f"[inputs_db] db connect failed: {exc}")
+        return
+
+    with conn:
         _ensure_table(conn, table)
         with conn.cursor() as cur:
             cur.executemany(
