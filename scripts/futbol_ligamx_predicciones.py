@@ -1269,7 +1269,7 @@ def main() -> None:
                     "" if best_pick.get("odds") is None else f'{best_pick["odds"]:.3f}',
                     "" if best_pick.get("book") is None else str(best_pick["book"]),
                     str(books_count),
-                    f"{lam_home:.4f}",
+                    f"{lam_home:.4f}", 
                     f"{lam_away:.4f}",
                     f'{probs["p_home"]:.4f}',
                     f'{probs["p_draw"]:.4f}',
