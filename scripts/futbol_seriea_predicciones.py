@@ -52,6 +52,8 @@ SERIEA_CONFIG = {
     "EV_MIN_ML": 0.03,
     "P_MIN_OU": 0.54,
     "EV_MIN_OU": 0.02,
+    "P_MIN_BTTS": 0.62,
+    "EV_MIN_BTTS": 0.05,
 
     # guardrails (en piloto: flags; en producción: filtros)
     "ODDS_MAX_ML": 4.50,
@@ -98,6 +100,8 @@ P_MIN_ML = float(SERIEA_CONFIG["P_MIN_ML"])
 EV_MIN_ML = float(SERIEA_CONFIG["EV_MIN_ML"])
 P_MIN_OU = float(SERIEA_CONFIG["P_MIN_OU"])
 EV_MIN_OU = float(SERIEA_CONFIG["EV_MIN_OU"])
+P_MIN_BTTS = float(SERIEA_CONFIG["P_MIN_BTTS"])
+EV_MIN_BTTS = float(SERIEA_CONFIG["EV_MIN_BTTS"])
 
 # guardrails anti-longshot / anti-outlier
 ODDS_MAX_ML = float(SERIEA_CONFIG["ODDS_MAX_ML"])
@@ -259,6 +263,17 @@ def probs_from_lambdas(lh: float, la: float, max_goals: int = 10) -> Dict[str, f
         "p_btts_yes": p_btts_yes,
         "p_btts_no": 1 - p_btts_yes,
     }
+
+def shrink_btts_prob(p_yes: float, games_eff: int, min_games: int = 6) -> float:
+    """
+    Si hay poca muestra, mezcla fuerte con 50/50 para evitar extremos.
+    """
+    if games_eff is None or games_eff <= 0:
+        return 0.5
+    if games_eff >= min_games:
+        return _clamp(float(p_yes), 0.0, 1.0)
+    w = _clamp(float(games_eff) / float(min_games), 0.0, 1.0)
+    return _clamp(0.5 * (1.0 - w) + float(p_yes) * w, 0.0, 1.0)
 
 def prob_total_leq(k: int, lam_total: float, max_goals: int) -> float:
     s = 0.0
@@ -701,6 +716,9 @@ def main() -> None:
         candidates: List[Dict[str, Any]] = []
 
         games_sum = hh_games + aa_games
+        games_eff = min(hh_games, aa_games)
+        probs["p_btts_yes"] = shrink_btts_prob(probs["p_btts_yes"], games_eff, min_games=6)
+        probs["p_btts_no"] = 1.0 - probs["p_btts_yes"]
 
         # ML candidates
         if odds_ev and odds_ev.get("best", {}).get("ml"):
@@ -848,12 +866,94 @@ def main() -> None:
                         }
                     )
 
+        # ---------------- BTTS candidates ----------------
+        btts_odds_complete = False
+        if odds_ev and odds_ev.get("best", {}).get("btts"):
+            btts = odds_ev["best"]["btts"] or {}
+            yes_q = btts.get("YES")
+            no_q = btts.get("NO")
+
+            imp_raw: Dict[str, float] = {}
+            odds_yes = odds_no = None
+            book_yes = book_no = None
+
+            if yes_q:
+                try:
+                    odds_yes = float(yes_q["odds"])
+                    book_yes = yes_q.get("book")
+                    if odds_yes and odds_yes > 0:
+                        imp_raw["YES"] = 1.0 / odds_yes
+                except Exception:
+                    odds_yes = None
+
+            if no_q:
+                try:
+                    odds_no = float(no_q["odds"])
+                    book_no = no_q.get("book")
+                    if odds_no and odds_no > 0:
+                        imp_raw["NO"] = 1.0 / odds_no
+                except Exception:
+                    odds_no = None
+
+            btts_odds_complete = len(imp_raw) >= 2
+            imp_norm: Dict[str, float] = {}
+            if btts_odds_complete:
+                imp_sum = sum(imp_raw.values())
+                if imp_sum > 0:
+                    imp_norm = {k: (v / imp_sum) for k, v in imp_raw.items()}
+
+            if odds_yes and odds_yes > 0:
+                p_yes_raw = float(probs["p_btts_yes"])
+                p_imp = float(imp_norm.get("YES") or (1.0 / odds_yes))
+                p_yes = anchor_prob(p_yes_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_yes_raw
+                ev = ev_decimal(p_yes, odds_yes, 0.0)
+                candidates.append(
+                    {
+                        "market": "BTTS",
+                        "pick": "YES",
+                        "line": None,
+                        "p_hat": p_yes,
+                        "p_hat_raw": p_yes_raw,
+                        "odds": odds_yes,
+                        "book": book_yes,
+                        "p_implied": p_imp,
+                        "edge": p_yes_raw - p_imp,
+                        "ev": ev,
+                    }
+                )
+
+            if odds_no and odds_no > 0:
+                p_no_raw = float(probs["p_btts_no"])
+                p_imp = float(imp_norm.get("NO") or (1.0 / odds_no))
+                p_no = anchor_prob(p_no_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_no_raw
+                ev = ev_decimal(p_no, odds_no, 0.0)
+                candidates.append(
+                    {
+                        "market": "BTTS",
+                        "pick": "NO",
+                        "line": None,
+                        "p_hat": p_no,
+                        "p_hat_raw": p_no_raw,
+                        "odds": odds_no,
+                        "book": book_no,
+                        "p_implied": p_imp,
+                        "edge": p_no_raw - p_imp,
+                        "ev": ev,
+                    }
+                )
+
         def pick_best(
-            market: str, cand_list: List[Dict[str, Any]], ml_quality_ok: bool
+            market: str,
+            cand_list: List[Dict[str, Any]],
+            ml_quality_ok: bool,
+            btts_odds_complete: bool,
         ) -> Tuple[Dict[str, Any], str]:
             if market == "ML":
                 p_min = P_MIN_ML
                 ev_min = EV_MIN_ML
+            elif market == "BTTS":
+                p_min = P_MIN_BTTS
+                ev_min = EV_MIN_BTTS
             else:
                 p_min = P_MIN_OU
                 ev_min = EV_MIN_OU
@@ -867,6 +967,8 @@ def main() -> None:
                 sides_with_odds = {c.get("pick") for c in cand_list if c.get("odds") is not None}
                 if len(sides_with_odds) < 2:
                     decision_suffix = decision_suffix or "ODDS_INCOMPLETE"
+            if market == "BTTS" and not btts_odds_complete:
+                decision_suffix = decision_suffix or "ODDS_INCOMPLETE"
 
             bettable: List[Dict[str, Any]] = []
             for c in cand_list:
@@ -899,6 +1001,8 @@ def main() -> None:
 
             # si el sample es bajo, no permitimos BET en ML
             if market == "ML" and not ml_quality_ok:
+                bettable = []
+            if market == "BTTS" and not btts_odds_complete:
                 bettable = []
 
             if bettable:
@@ -941,6 +1045,25 @@ def main() -> None:
                     "LEAN_NO_ODDS",
                 )
 
+            if market == "BTTS":
+                btts_pick = "YES" if probs["p_btts_yes"] >= probs["p_btts_no"] else "NO"
+                p_hat = float(probs["p_btts_yes"] if btts_pick == "YES" else probs["p_btts_no"])
+                return (
+                    {
+                        "market": "BTTS",
+                        "pick": btts_pick,
+                        "line": None,
+                        "p_hat": p_hat,
+                        "p_hat_raw": p_hat,
+                        "odds": None,
+                        "book": None,
+                        "p_implied": None,
+                        "edge": None,
+                        "ev": None,
+                    },
+                    "LEAN_NO_ODDS",
+                )
+
             best_ou = None
             for line in OU_LINES:
                 oup = ou_probs_for_line(lam_home, lam_away, line, MAX_GOALS)
@@ -963,16 +1086,19 @@ def main() -> None:
 
         ml_candidates = [c for c in candidates if c["market"] == "ML"]
         ou_candidates = [c for c in candidates if c["market"] == "OU"]
+        btts_candidates = [c for c in candidates if c["market"] == "BTTS"]
         ml_quality_ok = (hh_games >= MIN_GAMES_SPLIT and aa_games >= MIN_GAMES_SPLIT)
 
-        best_ml_pick, ml_decision = pick_best("ML", ml_candidates, ml_quality_ok)
-        best_ou_pick, ou_decision = pick_best("OU", ou_candidates, ml_quality_ok)
+        best_ml_pick, ml_decision = pick_best("ML", ml_candidates, ml_quality_ok, btts_odds_complete)
+        best_ou_pick, ou_decision = pick_best("OU", ou_candidates, ml_quality_ok, btts_odds_complete)
+        best_btts_pick, btts_decision = pick_best("BTTS", btts_candidates, ml_quality_ok, btts_odds_complete)
 
         match_label = f"{home} vs {away}"
 
         pairs = [
             (best_ml_pick, ml_decision),
             (best_ou_pick, ou_decision),
+            (best_btts_pick, btts_decision),
         ]
 
         rows = pairs
@@ -1103,6 +1229,10 @@ def main() -> None:
             "best_ou_pick": {
                 "decision": ou_decision,
                 "pick": best_ou_pick,
+            },
+            "best_btts_pick": {
+                "decision": btts_decision,
+                "pick": best_btts_pick,
             },
         })
 

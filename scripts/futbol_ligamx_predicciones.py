@@ -258,6 +258,17 @@ def probs_from_lambdas(lh: float, la: float, max_goals: int = 10) -> Dict[str, f
         "p_btts_no": 1 - p_btts_yes,
     }
 
+def shrink_btts_prob(p_yes: float, games_eff: int, min_games: int = 6) -> float:
+    """
+    Si hay poca muestra, mezcla fuerte con 50/50 para evitar extremos.
+    """
+    if games_eff is None or games_eff <= 0:
+        return 0.5
+    if games_eff >= min_games:
+        return _clamp(float(p_yes), 0.0, 1.0)
+    w = _clamp(float(games_eff) / float(min_games), 0.0, 1.0)
+    return _clamp(0.5 * (1.0 - w) + float(p_yes) * w, 0.0, 1.0)
+
 def prob_total_leq(k: int, lam_total: float, max_goals: int) -> float:
     s = 0.0
     for g in range(0, min(k, max_goals) + 1):
@@ -803,6 +814,9 @@ def main() -> None:
         # ✅ sample quality: usar min(hh, aa) para confianza
         games_sum = hh_games + aa_games
         games_eff = min(hh_games, aa_games)
+        # shrink fuerte para BTTS cuando hay poca muestra
+        probs["p_btts_yes"] = shrink_btts_prob(probs["p_btts_yes"], games_eff, min_games=6)
+        probs["p_btts_no"] = 1.0 - probs["p_btts_yes"]
 
         base_flags: List[str] = []
         if games_eff < MIN_GAMES_SPLIT:
