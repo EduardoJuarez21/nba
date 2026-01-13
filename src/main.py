@@ -164,6 +164,7 @@ def main() -> str:
                 ("enriched", [python, str(SCRIPTS_DIR / "futbol_collect_enriched_apifootball.py")], os.getenv("OUT_PATH_ENRICHED"), skip_if_exists),
                 ("features", [python, str(SCRIPTS_DIR / "futbol_build_features_apifootball.py")], os.getenv("OUT_PATH_FEATURES"), skip_if_exists),
                 ("odds", [python, str(SCRIPTS_DIR / "futbol_fetch_odds_apifootball.py")], os.getenv("OUT_PATH_ODDS"), skip_if_exists),
+                ("inputs_db", [python, str(SCRIPTS_DIR / "futbol_store_inputs_db.py")], None, False),
                 ("pred", [python, futbol_pred], os.getenv("OUT_TSV"), skip_if_exists),
             ]
         else:

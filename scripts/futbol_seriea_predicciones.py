@@ -1017,7 +1017,7 @@ def main() -> None:
 
         for best_pick, decision in rows:
             tsv_lines.append(
-                "	".join(
+                "\t".join(
                     [
                         run_id,
                         created_at_utc,
