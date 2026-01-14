@@ -831,46 +831,30 @@ def main() -> None:
         away_flags = context.get("away_injury_flags") or {}
         has_out = bool(home_flags.get("has_out_or_doubtful") or away_flags.get("has_out_or_doubtful"))
 
-        flags: List[str] = []
+        base_flags: List[str] = []
         if data_quality == "LOW":
-            flags.append("DATA_LOW")
+            base_flags.append("DATA_LOW")
             if missing_stats:
-                flags.append("MISSING_" + "|".join(missing_stats))
+                base_flags.append("MISSING_" + "|".join(missing_stats))
 
         if injuries_unknown:
-            flags.append("INJ_UNKNOWN")
+            base_flags.append("INJ_UNKNOWN")
         elif injuries_suspect:
-            flags.append("INJ_SUSPECT")
+            base_flags.append("INJ_SUSPECT")
 
         if has_out:
-            flags.append("HAS_OUT")
+            base_flags.append("HAS_OUT")
 
         # severidad (OUT+DOUBTFUL total entre ambos equipos)
         sev = _inj_severity(home_flags) + _inj_severity(away_flags)
         if sev >= 2:
-            flags.append("INJ_SEV2PLUS")
+            base_flags.append("INJ_SEV2PLUS")
         elif sev == 1:
-            flags.append("INJ_SEV1")
+            base_flags.append("INJ_SEV1")
 
-        # Selección considerando análisis actual
-        best_pick, decision = _pick_best_v2(candidates, flags)
-
-        # Guard rails adicionales con data_quality (conservador)
-        best_ev = best_pick.get("ev") if isinstance(best_pick, dict) else None
-        if data_quality == "LOW":
-            if isinstance(best_ev, (int, float)) and best_ev < 0:
-                decision = "NO_PICK"
-            elif decision == "BET":
-                decision = "LEAN"
-
-        if injuries_unknown and decision == "BET":
-            decision = "LEAN"
-        if injuries_suspect and decision == "BET":
-            decision = "LEAN"
-
-        if not best_pick:
-            best_pick = {
-                "market": "NO_PICK",
+        def _empty_pick(market: str) -> Dict[str, Any]:
+            return {
+                "market": market,
                 "pick": "NO_PICK",
                 "line": None,
                 "p_hat": None,
@@ -882,101 +866,138 @@ def main() -> None:
                 "books_count": 0,
             }
 
-        # Dedup por llave final (un pick por match/market/pick/line)
-        row_key = (
-            str(match_id),
-            best_pick.get("market"),
-            best_pick.get("pick"),
-            best_pick.get("line"),
-        )
-        if row_key in seen:
-            continue
-        seen.add(row_key)
+        def _adjust_decision(decision: str, pick: Dict[str, Any]) -> str:
+            best_ev = pick.get("ev") if isinstance(pick, dict) else None
+            if data_quality == "LOW":
+                if isinstance(best_ev, (int, float)) and best_ev < 0:
+                    return "NO_PICK"
+                if decision == "BET":
+                    decision = "LEAN"
+            if injuries_unknown and decision == "BET":
+                decision = "LEAN"
+            if injuries_suspect and decision == "BET":
+                decision = "LEAN"
+            return decision
 
-        # books_count para el pick final (ya viene por candidato; fallback si no)
-        books_count = int(best_pick.get("books_count") or 0)
+        def _stake_for_pick(pick: Dict[str, Any], decision: str, flags_list: List[str]) -> float:
+            if decision not in ("BET", "LEAN"):
+                return 0.0
+            stake = _stake_units(pick.get("p_hat"))
+            mkt = pick.get("market")
+            if mkt == "TOTAL":
+                stake = min(stake, STAKE_CAP_TOTAL)
+            elif mkt == "SPREAD":
+                stake = min(stake, STAKE_CAP_SPREAD)
+                if "INJ_SEV1" in flags_list:
+                    stake = min(stake, STAKE_CAP_SPREAD_INJ_SEV1)
+            if decision == "LEAN":
+                stake = min(stake, STAKE_CAP_LEAN)
+            return stake
+
+        def _is_primary(pick: Dict[str, Any]) -> bool:
+            try:
+                return pick.get("odds") is not None and pick.get("p_hat") is not None and float(pick["odds"]) >= 1.6
+            except Exception:
+                return False
+
+        rows: List[Tuple[Dict[str, Any], str, List[str]]] = []
+        best_picks: Dict[str, Any] = {}
+        for market in ("ML", "SPREAD", "TOTAL"):
+            market_candidates = [c for c in candidates if c.get("market") == market]
+            pick, decision = _pick_best_v2(market_candidates, base_flags)
+            if not pick:
+                pick = _empty_pick(market)
+            decision = _adjust_decision(decision, pick)
+            pick = dict(pick)
+            pick["stake_u"] = _stake_for_pick(pick, decision, base_flags)
+            row_flags = list(base_flags)
+            if _is_primary(pick):
+                row_flags.append("PRIMARY")
+            rows.append((pick, decision, row_flags))
+            best_picks[market] = {
+                "decision": decision,
+                "pick": pick,
+                "flags": row_flags,
+                "books_count_pick": int(pick.get("books_count") or 0),
+            }
+
+        # Best overall (compatibilidad)
+        overall_pick, overall_decision = _pick_best_v2(candidates, base_flags)
+        if not overall_pick:
+            overall_pick = _empty_pick("NO_PICK")
+        overall_decision = _adjust_decision(overall_decision, overall_pick)
+        overall_pick = dict(overall_pick)
+        overall_pick["stake_u"] = _stake_for_pick(overall_pick, overall_decision, base_flags)
+        overall_flags = list(base_flags)
+        if _is_primary(overall_pick):
+            overall_flags.append("PRIMARY")
+        overall_books_count = int(overall_pick.get("books_count") or 0)
 
         match_label = f"{home} vs {away}"
-        p_hat = best_pick.get("p_hat")
-        odds_val = best_pick.get("odds")
-        ev_val = best_pick.get("ev")
-        p_implied = best_pick.get("p_implied")
-        edge = best_pick.get("edge")
-
-        # stake con caps por mercado + lesiones condicional en SPREAD
-        stake_u = 0.0
-        if decision in ("BET", "LEAN"):
-            stake_u = _stake_units(p_hat)
-
-            mkt = best_pick.get("market")
-            if mkt == "TOTAL":
-                stake_u = min(stake_u, STAKE_CAP_TOTAL)
-            elif mkt == "SPREAD":
-                stake_u = min(stake_u, STAKE_CAP_SPREAD)
-                if "INJ_SEV1" in flags:
-                    stake_u = min(stake_u, STAKE_CAP_SPREAD_INJ_SEV1)
-
-            if decision == "LEAN":
-                stake_u = min(stake_u, STAKE_CAP_LEAN)
-
-        if isinstance(best_pick, dict):
-            best_pick["stake_u"] = stake_u
-
-        # primary flag (solo etiqueta)
-        primary_flag = False
-        try:
-            if best_pick.get("odds") is not None and best_pick.get("p_hat") is not None:
-                primary_flag = float(best_pick["odds"]) >= 1.6
-        except Exception:
-            primary_flag = False
-        if primary_flag:
-            flags.append("PRIMARY")
-
-        # Escribe TSV alineado EXACTO a TSV_COLS
-        tsv_lines.append(
-            "\t".join(
-                [
-                    run_id,
-                    created_at_utc,
-                    kickoff,
-                    home,
-                    away,
-                    match_label,
-                    best_pick.get("market", ""),
-                    str(best_pick.get("pick", "")),
-                    "" if best_pick.get("line") is None else str(best_pick.get("line")),
-                    "" if odds_val is None else f"{float(odds_val):.3f}",
-                    "" if best_pick.get("book") is None else str(best_pick.get("book")),
-                    str(books_count),
-
-                    # lambda_* (no aplica NBA)
-                    "",
-                    "",
-
-                    # p_home/p_draw/p_away (base probs derivadas de margin, solo para compatibilidad)
-                    f"{p_home_base:.4f}" if isinstance(p_home_base, (int, float)) else "",
-                    f"{p_draw_base:.4f}",
-                    f"{p_away_base:.4f}" if isinstance(p_away_base, (int, float)) else "",
-
-                    # exp_*
-                    f"{exp_home:.4f}",
-                    f"{exp_away:.4f}",
-                    f"{exp_total:.4f}",
-                    f"{exp_margin:.4f}",
-
-                    f"{stake_u:.2f}",
-                    f"{p_hat:.4f}" if isinstance(p_hat, (int, float)) else "",
-                    f"{p_implied:.4f}" if isinstance(p_implied, (int, float)) else "",
-                    f"{edge:.4f}" if isinstance(edge, (int, float)) else "",
-                    "" if ev_val is None else f"{float(ev_val):.4f}",
-                    "" if hh_games is None else str(hh_games),
-                    "" if aa_games is None else str(aa_games),
-                    decision,
-                    ";".join(flags),
-                    "",
-                ]
+        for row_pick, decision, row_flags in rows:
+            row_key = (
+                str(match_id),
+                row_pick.get("market"),
+                row_pick.get("pick"),
+                row_pick.get("line"),
             )
-        )
+            if row_key in seen:
+                continue
+            seen.add(row_key)
+
+            books_count = int(row_pick.get("books_count") or 0)
+            p_hat = row_pick.get("p_hat")
+            odds_val = row_pick.get("odds")
+            ev_val = row_pick.get("ev")
+            p_implied = row_pick.get("p_implied")
+            edge = row_pick.get("edge")
+            stake_u = row_pick.get("stake_u", 0.0)
+
+            # Escribe TSV alineado EXACTO a TSV_COLS
+            tsv_lines.append(
+                "	".join(
+                    [
+                        run_id,
+                        created_at_utc,
+                        kickoff,
+                        home,
+                        away,
+                        match_label,
+                        row_pick.get("market", ""),
+                        str(row_pick.get("pick", "")),
+                        "" if row_pick.get("line") is None else str(row_pick.get("line")),
+                        "" if odds_val is None else f"{float(odds_val):.3f}",
+                        "" if row_pick.get("book") is None else str(row_pick.get("book")),
+                        str(books_count),
+
+                        # lambda_*
+                        f"{exp_home:.4f}",
+                        f"{exp_away:.4f}",
+
+                        # p_home/p_draw/p_away (base probs derivadas de margin)
+                        f"{p_home_base:.4f}" if isinstance(p_home_base, (int, float)) else "",
+                        f"{p_draw_base:.4f}",
+                        f"{p_away_base:.4f}" if isinstance(p_away_base, (int, float)) else "",
+
+                        # exp_*
+                        f"{exp_home:.4f}",
+                        f"{exp_away:.4f}",
+                        f"{exp_total:.4f}",
+                        f"{exp_margin:.4f}",
+
+                        f"{stake_u:.2f}",
+                        f"{p_hat:.4f}" if isinstance(p_hat, (int, float)) else "",
+                        f"{p_implied:.4f}" if isinstance(p_implied, (int, float)) else "",
+                        f"{edge:.4f}" if isinstance(edge, (int, float)) else "",
+                        "" if ev_val is None else f"{float(ev_val):.4f}",
+                        "" if hh_games is None else str(hh_games),
+                        "" if aa_games is None else str(aa_games),
+                        decision,
+                        ";".join(row_flags),
+                        "",
+                    ]
+                )
+            )
 
         out.append(
             {
@@ -999,7 +1020,13 @@ def main() -> None:
                         "sigma_sample_cap": SIGMA_SAMPLE_CAP,
                     },
                 },
-                "best_pick": {"decision": decision, "pick": best_pick, "flags": flags, "books_count_pick": books_count},
+                "best_pick": {
+                    "decision": overall_decision,
+                    "pick": overall_pick,
+                    "flags": overall_flags,
+                    "books_count_pick": overall_books_count,
+                },
+                "best_picks": best_picks,
                 "candidates": candidates,
             }
         )
