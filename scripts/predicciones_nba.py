@@ -87,6 +87,11 @@ TSV_COLS = [
     "odds",
     "book",
     "books_count",
+    "lambda_home",
+    "lambda_away",
+    "p_home",
+    "p_draw",
+    "p_away",
     "exp_home",
     "exp_away",
     "exp_total",
@@ -604,6 +609,10 @@ def main() -> None:
         sigma_margin = _sigma_with_sample(sigma_margin, hh_games, aa_games)
         sigma_total = _sigma_with_sample(sigma_total, hh_games, aa_games)
 
+        p_home_base = _norm_cdf(exp_margin / sigma_margin) if sigma_margin else None
+        p_away_base = (1.0 - p_home_base) if isinstance(p_home_base, (int, float)) else None
+        p_draw_base = 0.0
+
         candidates: List[Dict[str, Any]] = []
 
         # ======================
@@ -895,6 +904,11 @@ def main() -> None:
                     str(books_count),
                     f"{exp_home:.4f}",
                     f"{exp_away:.4f}",
+                    f"{p_home_base:.4f}" if isinstance(p_home_base, (int, float)) else "",
+                    f"{p_draw_base:.4f}",
+                    f"{p_away_base:.4f}" if isinstance(p_away_base, (int, float)) else "",
+                    f"{exp_home:.4f}",
+                    f"{exp_away:.4f}",
                     f"{exp_total:.4f}",
                     f"{exp_margin:.4f}",
                     f"{stake_u:.2f}",
@@ -913,6 +927,7 @@ def main() -> None:
 
         out.append(
             {
+                "source": item,
                 "match": match,
                 "model": {
                     "expected_home": exp_home,

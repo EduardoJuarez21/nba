@@ -211,6 +211,9 @@ def main() -> None:
         exp_home, exp_away, data_quality = _expected_points(home_strength, away_strength)
         exp_total = exp_home + exp_away
         exp_margin = exp_home - exp_away
+        p_home_base = _logistic(exp_margin / MARGIN_SCALE)
+        p_away_base = 1.0 - p_home_base
+        p_draw_base = 0.0
 
         best_odds = odds.get("best") or {}
         books_count = _count_books(best_odds)
@@ -411,9 +414,9 @@ def main() -> None:
                     str(books_count),
                     f"{exp_home:.4f}",
                     f"{exp_away:.4f}",
-                    "",
-                    "",
-                    "",
+                    f"{p_home_base:.4f}",
+                    f"{p_draw_base:.4f}",
+                    f"{p_away_base:.4f}",
                     f"{p_hat:.4f}" if isinstance(p_hat, (int, float)) else "",
                     f"{p_imp:.4f}" if isinstance(p_imp, (int, float)) else "",
                     f"{edge:.4f}" if isinstance(edge, (int, float)) else "",
@@ -429,6 +432,7 @@ def main() -> None:
 
         out.append(
             {
+                "source": item,
                 "match": match,
                 "model": {
                     "expected_home": exp_home,
