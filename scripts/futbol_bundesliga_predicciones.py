@@ -4,7 +4,7 @@ import os
 import re
 import unicodedata
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, Optional, Tuple, List
 from pathlib import Path
 from dotenv import load_dotenv
@@ -67,6 +67,7 @@ BUNDESLIGA_CONFIG = {
 
     # calidad mínima de sample home/away
     "MIN_GAMES_SPLIT": 8,
+    "BTTS_MIN_GAMES": 6,
     "MIN_BOOKS_BET": 2,
 
     # anclaje a mercado (reduce falsos value)
@@ -121,6 +122,7 @@ ODDS_MAX_ML = float(BUNDESLIGA_CONFIG["ODDS_MAX_ML"])
 EDGE_MAX = float(BUNDESLIGA_CONFIG["EDGE_MAX"])
 EV_MAX = float(BUNDESLIGA_CONFIG["EV_MAX"])
 MIN_GAMES_SPLIT = int(BUNDESLIGA_CONFIG["MIN_GAMES_SPLIT"])
+BTTS_MIN_GAMES = int(BUNDESLIGA_CONFIG["BTTS_MIN_GAMES"])
 MIN_BOOKS_BET = int(BUNDESLIGA_CONFIG["MIN_BOOKS_BET"])
 
 ANCHOR_TO_MARKET = bool(BUNDESLIGA_CONFIG["ANCHOR_TO_MARKET"])
@@ -551,7 +553,14 @@ def build_odds_index(odds_items: List[Dict[str, Any]]) -> Dict[str, List[Dict[st
         ko = ev.get("kickoff_utc")
         if not ko:
             continue
-        day = ko[:10]
+        try:
+            day = parse_iso_z(ko).date().isoformat()
+        except Exception:
+            day = str(ko)[:10]
+        if not ev.get("home_norm"):
+            ev["home_norm"] = norm_team(ev.get("home", ""))
+        if not ev.get("away_norm"):
+            ev["away_norm"] = norm_team(ev.get("away", ""))
         idx.setdefault(day, []).append(ev)
     return idx
 
@@ -562,7 +571,12 @@ def find_odds_for_match(
     away: str,
 ) -> Tuple[Optional[Dict[str, Any]], bool]:
     dt = parse_iso_z(kickoff_utc)
-    day = kickoff_utc[:10]
+    day = dt.date().isoformat()
+    candidate_days = [
+        day,
+        (dt.date() - timedelta(days=1)).isoformat(),
+        (dt.date() + timedelta(days=1)).isoformat(),
+    ]
     home_n = norm_team(home)
     away_n = norm_team(away)
 
@@ -571,30 +585,40 @@ def find_odds_for_match(
     swapped_best = False
     tol = MATCH_TIME_TOL_MIN * 60
 
-    for ev in odds_by_day.get(day, []):
-        ko = ev.get("kickoff_utc")
-        if not ko:
-            continue
-        dt2 = parse_iso_z(ko)
-        diff = abs((dt2 - dt).total_seconds())
-        if diff > tol:
-            continue
+    for cand_day in candidate_days:
+        for ev in odds_by_day.get(cand_day, []):
+            ko = ev.get("kickoff_utc")
+            if not ko:
+                continue
+            dt2 = parse_iso_z(ko)
+            diff = abs((dt2 - dt).total_seconds())
+            if diff > tol:
+                continue
 
-        eh = ev.get("home_norm") or norm_team(ev.get("home", ""))
-        ea = ev.get("away_norm") or norm_team(ev.get("away", ""))
+            eh = ev.get("home_norm") or norm_team(ev.get("home", ""))
+            ea = ev.get("away_norm") or norm_team(ev.get("away", ""))
 
-        if eh == home_n and ea == away_n:
-            if diff < best_diff:
-                best = ev
-                best_diff = diff
-                swapped_best = False
-        elif eh == away_n and ea == home_n:
-            if diff < best_diff:
-                best = ev
-                best_diff = diff
-                swapped_best = True
+            if eh == home_n and ea == away_n:
+                if diff < best_diff:
+                    best = ev
+                    best_diff = diff
+                    swapped_best = False
+            elif eh == away_n and ea == home_n:
+                if diff < best_diff:
+                    best = ev
+                    best_diff = diff
+                    swapped_best = True
 
     return best, swapped_best
+def _books_count_by_market(candidates: List[Dict[str, Any]]) -> Dict[str, int]:
+    books: Dict[str, set] = {}
+    for c in candidates:
+        market = c.get("market")
+        book = c.get("book")
+        if not market or not book:
+            continue
+        books.setdefault(str(market), set()).add(str(book))
+    return {m: len(b) for m, b in books.items()}
 
 # =========================
 # Main
@@ -712,7 +736,11 @@ def main() -> None:
 
         candidates: List[Dict[str, Any]] = []
         games_eff = min(hh_games, aa_games)  # mejor que sumar (evita confianza falsa si un split es bajo)
-        probs["p_btts_yes"] = shrink_btts_prob(probs["p_btts_yes"], games_eff, min_games=6)
+        probs["p_btts_yes"] = shrink_btts_prob(
+            probs["p_btts_yes"],
+            games_eff,
+            min_games=BTTS_MIN_GAMES,
+        )
         probs["p_btts_no"] = 1.0 - probs["p_btts_yes"]
 
         # ---------------- ML candidates ----------------
@@ -962,18 +990,17 @@ def main() -> None:
                     "ev": ev,
                 })
 
-        books_count = len({c.get("book") for c in candidates if c.get("book")})
-        if books_count < MIN_BOOKS_BET:
-            flags.append("LOW_BOOKS")
+        books_count_by_market = _books_count_by_market(candidates)
 
         # ---------------- decision logic ----------------
         def pick_best(
             market: str,
             cand_list: List[Dict[str, Any]],
             ml_quality_ok: bool,
+            btts_quality_ok: bool,
             ml_odds_complete: bool,
             btts_odds_complete: bool,
-            books_count: int,
+            books_count_by_market: Dict[str, int],
         ) -> Tuple[Dict[str, Any], str]:
             def _append_suffix(current: Optional[str], suffix: str) -> str:
                 if not current:
@@ -1000,10 +1027,11 @@ def main() -> None:
                 if not ml_odds_complete:
                     decision_suffix = _append_suffix(decision_suffix, "ODDS_INCOMPLETE")
             if market == "BTTS":
-                if not ml_quality_ok:
+                if not btts_quality_ok:
                     decision_suffix = _append_suffix(decision_suffix, "LOW_SAMPLE")
                 if not btts_odds_complete:
                     decision_suffix = _append_suffix(decision_suffix, "ODDS_INCOMPLETE")
+            books_count = books_count_by_market.get(market, 0)
             if books_count < MIN_BOOKS_BET:
                 decision_suffix = _append_suffix(decision_suffix, "LOW_BOOKS")
 
@@ -1036,11 +1064,11 @@ def main() -> None:
                 bettable.append(c)
 
             # bloqueos duros
-            if books_count < MIN_BOOKS_BET:
+            if market == "ML" and books_count < MIN_BOOKS_BET:
                 bettable = []
             if market == "ML" and (not ml_quality_ok or not ml_odds_complete):
                 bettable = []
-            if market == "BTTS" and (not ml_quality_ok or not btts_odds_complete):
+            if market == "BTTS" and (not btts_quality_ok or not btts_odds_complete):
                 bettable = []
 
             if bettable:
@@ -1111,12 +1139,37 @@ def main() -> None:
         ou_candidates = [c for c in candidates if c["market"] == "OU"]
         btts_candidates = [c for c in candidates if c["market"] == "BTTS"]
         ml_quality_ok = (hh_games >= MIN_GAMES_SPLIT and aa_games >= MIN_GAMES_SPLIT)
+        btts_quality_ok = (games_eff >= BTTS_MIN_GAMES)
         if not ml_quality_ok:
             flags.append("LOW_SAMPLE")
 
-        best_ml_pick, ml_decision = pick_best("ML", ml_candidates, ml_quality_ok, ml_odds_complete, btts_odds_complete, books_count)
-        best_ou_pick, ou_decision = pick_best("OU", ou_candidates, ml_quality_ok, ml_odds_complete, btts_odds_complete, books_count)
-        best_btts_pick, btts_decision = pick_best("BTTS", btts_candidates, ml_quality_ok, ml_odds_complete, btts_odds_complete, books_count)
+        best_ml_pick, ml_decision = pick_best(
+            "ML",
+            ml_candidates,
+            ml_quality_ok,
+            btts_quality_ok,
+            ml_odds_complete,
+            btts_odds_complete,
+            books_count_by_market,
+        )
+        best_ou_pick, ou_decision = pick_best(
+            "OU",
+            ou_candidates,
+            ml_quality_ok,
+            btts_quality_ok,
+            ml_odds_complete,
+            btts_odds_complete,
+            books_count_by_market,
+        )
+        best_btts_pick, btts_decision = pick_best(
+            "BTTS",
+            btts_candidates,
+            ml_quality_ok,
+            btts_quality_ok,
+            ml_odds_complete,
+            btts_odds_complete,
+            books_count_by_market,
+        )
 
         match_label = f"{home} vs {away}"
         pairs = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision), (best_btts_pick, btts_decision)]
@@ -1167,7 +1220,10 @@ def main() -> None:
         primary_key = _pick_key(primary_pick) if primary_pick else None
 
         for best_pick, decision in rows:
+            row_books_count = books_count_by_market.get(best_pick.get("market", ""), 0)
             row_flags = list(flags)
+            if row_books_count < MIN_BOOKS_BET:
+                row_flags.append("LOW_BOOKS")
             if primary_key and _pick_key(best_pick) == primary_key:
                 row_flags.append("PRIMARY")
             tsv_lines.append("\t".join([
@@ -1182,7 +1238,7 @@ def main() -> None:
                 "" if best_pick.get("line") is None else str(best_pick["line"]),
                 "" if best_pick.get("odds") is None else f'{best_pick["odds"]:.3f}',
                 "" if best_pick.get("book") is None else str(best_pick["book"]),
-                str(books_count),
+                str(row_books_count),
                 f"{lam_home:.4f}",
                 f"{lam_away:.4f}",
                 f'{probs["p_home"]:.4f}',
