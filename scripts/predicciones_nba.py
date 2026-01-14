@@ -74,6 +74,8 @@ SIGMA_SAMPLE_REF = int(os.getenv("NBA_SIGMA_SAMPLE_REF", "20"))
 SIGMA_SAMPLE_CAP = float(os.getenv("NBA_SIGMA_SAMPLE_CAP", "1.35"))
 
 # ===== TSV columns =====
+# Nota: este header está alineado con lo que realmente escribimos abajo,
+# para que Excel/DB NO corrán columnas.
 TSV_COLS = [
     "run_id",
     "created_at_utc",
@@ -87,11 +89,13 @@ TSV_COLS = [
     "odds",
     "book",
     "books_count",
+    # placeholders "tipo fútbol" (se dejan en blanco pero conservan esquema)
     "lambda_home",
     "lambda_away",
     "p_home",
     "p_draw",
     "p_away",
+    # NBA model outputs
     "exp_home",
     "exp_away",
     "exp_total",
@@ -108,6 +112,20 @@ TSV_COLS = [
     "result",
 ]
 TSV_HEADER = "\t".join(TSV_COLS)
+
+
+def _sanitize_utc_kickoff(raw: str) -> str:
+    """
+    Corrige strings mal armados tipo: 2026-01-06T00:00:00T00:00:00Z
+    y deja un ISO-8601 razonable.
+    """
+    if not raw:
+        return ""
+    s = str(raw).strip()
+    if s.count("T") > 1:
+        parts = s.split("T")
+        s = parts[0] + "T" + parts[-1]
+    return s
 
 
 def _stake_units(p_hat: float | None) -> float:
@@ -353,10 +371,16 @@ def _expected_points(
 
 def _injuries_suspect(context: Dict[str, Any]) -> bool:
     """
-    Si injuries_unknown=False pero:
-      - home_injuries y away_injuries están vacíos
-      - y counts están en 0 o faltan
-    => probablemente no se parseó (sospechoso).
+    Arreglo tipster:
+    - NO marcar suspect solo porque counts=0.
+    - "SUSPECT" únicamente si tu pipeline declara que *intentó parsear* injuries
+      pero no entregó estructura mínima.
+    Reglas:
+      1) Si injuries_unknown=True => no suspect.
+      2) Si existe counts dict en alguno de los flags => no suspect (aunque sean ceros).
+      3) Si existen listas home_injuries/away_injuries => no suspect.
+      4) Si context.injuries_parsed=True y no hay counts/listas => suspect.
+      5) Si no hay señal de parseo => no suspect (no penalizamos).
     """
     if bool(context.get("injuries_unknown")):
         return False
@@ -366,15 +390,16 @@ def _injuries_suspect(context: Dict[str, Any]) -> bool:
     if home_inj or away_inj:
         return False
 
-    def _all_zero(flags: Dict[str, Any]) -> bool:
-        counts = (flags or {}).get("counts") or {}
-        if not isinstance(counts, dict) or not counts:
-            return True
-        return all((_as_float(v) or 0.0) == 0.0 for v in counts.values())
-
     hf = context.get("home_injury_flags") or {}
     af = context.get("away_injury_flags") or {}
-    return _all_zero(hf) and _all_zero(af)
+
+    def _has_counts(flags: Dict[str, Any]) -> bool:
+        return isinstance((flags or {}).get("counts"), dict)
+
+    if _has_counts(hf) or _has_counts(af):
+        return False
+
+    return bool(context.get("injuries_parsed"))
 
 
 def _p_implied_pair_if_same_book(
@@ -564,10 +589,13 @@ def main() -> None:
         return
 
     run_id = uuid.uuid4().hex
-    created_at_utc = datetime.utcnow().isoformat() + "Z"
+    created_at_utc = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
 
     out: List[Dict[str, Any]] = []
     tsv_lines = [TSV_HEADER]
+
+    # Dedup: por match_id (preferible) + market/pick/line
+    seen: set[tuple] = set()
 
     for item in ctx:
         match = item.get("match") or {}
@@ -576,7 +604,12 @@ def main() -> None:
 
         home = match.get("home") or ""
         away = match.get("away") or ""
-        kickoff = match.get("utc_kickoff") or ""
+        kickoff = _sanitize_utc_kickoff(match.get("utc_kickoff") or "")
+
+        # id preferido: game_id / match_id / id; fallback por llave estable
+        match_id = match.get("game_id") or match.get("match_id") or match.get("id")
+        if not match_id:
+            match_id = f"{kickoff}|{home}|{away}"
 
         home_strength = context.get("home_strength") or {}
         away_strength = context.get("away_strength") or {}
@@ -609,6 +642,7 @@ def main() -> None:
         sigma_margin = _sigma_with_sample(sigma_margin, hh_games, aa_games)
         sigma_total = _sigma_with_sample(sigma_total, hh_games, aa_games)
 
+        # Base probs "tipo fútbol" solo para no romper esquema (NBA no tiene draw)
         p_home_base = _norm_cdf(exp_margin / sigma_margin) if sigma_margin else None
         p_away_base = (1.0 - p_home_base) if isinstance(p_home_base, (int, float)) else None
         p_draw_base = 0.0
@@ -664,7 +698,7 @@ def main() -> None:
             )
 
         # ======================
-        # TOTAL (OVER/UNDER) — sigma extra si línea alta (mejor que auto-LEAN)
+        # TOTAL (OVER/UNDER)
         # ======================
         totals = (odds.get("best") or {}).get("totals_by_line") or {}
         for line_str, sides in totals.items():
@@ -672,8 +706,8 @@ def main() -> None:
             if line is None:
                 continue
 
-            over_side = sides.get("over")
-            under_side = sides.get("under")
+            over_side = (sides or {}).get("over")
+            under_side = (sides or {}).get("under")
 
             odds_over = float(over_side["odds"]) if over_side and over_side.get("odds") is not None else None
             odds_under = float(under_side["odds"]) if under_side and under_side.get("odds") is not None else None
@@ -721,15 +755,15 @@ def main() -> None:
                 )
 
         # ======================
-        # SPREAD — p̂ via Normal CDF, cuidado con el signo
+        # SPREAD
         # ======================
         spreads = (odds.get("best") or {}).get("spreads_by_line") or {}
         for line_str, sides in spreads.items():
             key_line = _as_float(line_str)
             abs_line = abs(key_line) if isinstance(key_line, (int, float)) else None
 
-            home_side = sides.get("home")
-            away_side = sides.get("away")
+            home_side = (sides or {}).get("home")
+            away_side = (sides or {}).get("away")
 
             odds_home_sp = float(home_side["odds"]) if home_side and home_side.get("odds") is not None else None
             odds_away_sp = float(away_side["odds"]) if away_side and away_side.get("odds") is not None else None
@@ -801,7 +835,7 @@ def main() -> None:
         if data_quality == "LOW":
             flags.append("DATA_LOW")
             if missing_stats:
-                flags.append("MISSING_" + ",".join(missing_stats))
+                flags.append("MISSING_" + "|".join(missing_stats))
 
         if injuries_unknown:
             flags.append("INJ_UNKNOWN")
@@ -831,7 +865,6 @@ def main() -> None:
 
         if injuries_unknown and decision == "BET":
             decision = "LEAN"
-
         if injuries_suspect and decision == "BET":
             decision = "LEAN"
 
@@ -848,6 +881,17 @@ def main() -> None:
                 "ev": None,
                 "books_count": 0,
             }
+
+        # Dedup por llave final (un pick por match/market/pick/line)
+        row_key = (
+            str(match_id),
+            best_pick.get("market"),
+            best_pick.get("pick"),
+            best_pick.get("line"),
+        )
+        if row_key in seen:
+            continue
+        seen.add(row_key)
 
         # books_count para el pick final (ya viene por candidato; fallback si no)
         books_count = int(best_pick.get("books_count") or 0)
@@ -878,6 +922,7 @@ def main() -> None:
         if isinstance(best_pick, dict):
             best_pick["stake_u"] = stake_u
 
+        # primary flag (solo etiqueta)
         primary_flag = False
         try:
             if best_pick.get("odds") is not None and best_pick.get("p_hat") is not None:
@@ -887,6 +932,7 @@ def main() -> None:
         if primary_flag:
             flags.append("PRIMARY")
 
+        # Escribe TSV alineado EXACTO a TSV_COLS
         tsv_lines.append(
             "\t".join(
                 [
@@ -899,23 +945,30 @@ def main() -> None:
                     best_pick.get("market", ""),
                     str(best_pick.get("pick", "")),
                     "" if best_pick.get("line") is None else str(best_pick.get("line")),
-                    "" if odds_val is None else f"{odds_val:.3f}",
+                    "" if odds_val is None else f"{float(odds_val):.3f}",
                     "" if best_pick.get("book") is None else str(best_pick.get("book")),
                     str(books_count),
-                    f"{exp_home:.4f}",
-                    f"{exp_away:.4f}",
+
+                    # lambda_* (no aplica NBA)
+                    "",
+                    "",
+
+                    # p_home/p_draw/p_away (base probs derivadas de margin, solo para compatibilidad)
                     f"{p_home_base:.4f}" if isinstance(p_home_base, (int, float)) else "",
                     f"{p_draw_base:.4f}",
                     f"{p_away_base:.4f}" if isinstance(p_away_base, (int, float)) else "",
+
+                    # exp_*
                     f"{exp_home:.4f}",
                     f"{exp_away:.4f}",
                     f"{exp_total:.4f}",
                     f"{exp_margin:.4f}",
+
                     f"{stake_u:.2f}",
                     f"{p_hat:.4f}" if isinstance(p_hat, (int, float)) else "",
                     f"{p_implied:.4f}" if isinstance(p_implied, (int, float)) else "",
                     f"{edge:.4f}" if isinstance(edge, (int, float)) else "",
-                    "" if ev_val is None else f"{ev_val:.4f}",
+                    "" if ev_val is None else f"{float(ev_val):.4f}",
                     "" if hh_games is None else str(hh_games),
                     "" if aa_games is None else str(aa_games),
                     decision,
@@ -929,6 +982,7 @@ def main() -> None:
             {
                 "source": item,
                 "match": match,
+                "meta": {"match_id": str(match_id), "kickoff_utc_sanitized": kickoff},
                 "model": {
                     "expected_home": exp_home,
                     "expected_away": exp_away,
@@ -936,6 +990,7 @@ def main() -> None:
                     "expected_margin": exp_margin,
                     "data_quality": data_quality,
                     "missing_stats": missing_stats,
+                    "base_probs": {"p_home": p_home_base, "p_draw": p_draw_base, "p_away": p_away_base},
                     "params": {
                         "margin_sigma": sigma_margin,
                         "total_sigma": sigma_total,
@@ -944,12 +999,7 @@ def main() -> None:
                         "sigma_sample_cap": SIGMA_SAMPLE_CAP,
                     },
                 },
-                "best_pick": {
-                    "decision": decision,
-                    "pick": best_pick,
-                    "flags": flags,
-                    "books_count_pick": books_count,
-                },
+                "best_pick": {"decision": decision, "pick": best_pick, "flags": flags, "books_count_pick": books_count},
                 "candidates": candidates,
             }
         )
