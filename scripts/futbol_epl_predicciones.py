@@ -4,10 +4,15 @@ import os
 import re
 import unicodedata
 import uuid
+import sys
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple, List
 from pathlib import Path
 from dotenv import load_dotenv
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.append(str(ROOT_DIR))
 
 from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
 
