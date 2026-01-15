@@ -214,9 +214,10 @@ def _is_totals_bet(bet_id: Any) -> bool:
     return str(bet_id) == "5"
 
 
-def _is_btts_bet(name: str) -> bool:
-    n = (name or "").lower()
-    return "both teams" in n and "score" in n
+def _is_btts_bet(bet_id: Any, name: str) -> bool:
+    if str(bet_id) == "8":
+        return True
+    return (name or "").strip().lower() == "both teams score"
 
 
 def best_price_h2h(
@@ -299,7 +300,7 @@ def best_price_btts(bookmakers: List[Dict[str, Any]]) -> Dict[str, Any]:
     for b in bookmakers or []:
         bname = b.get("name")
         for bet in b.get("bets") or []:
-            if not _is_btts_bet(bet.get("name")):
+            if not _is_btts_bet(bet.get("id"), bet.get("name")):
                 continue
             for val in bet.get("values") or []:
                 vname = (val.get("value") or "").lower().strip()

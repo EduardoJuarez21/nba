@@ -52,13 +52,13 @@ LIGAMX_CONFIG = {
     # betting rules
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.03,
+    "EV_MIN_ML": 0.0,
     "P_MIN_OU": 0.54,
-    "EV_MIN_OU": 0.02,
+    "EV_MIN_OU": 0.0,
 
     # BTTS separado
     "P_MIN_BTTS": 0.62,
-    "EV_MIN_BTTS": 0.05,
+    "EV_MIN_BTTS": 0.0,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -66,7 +66,7 @@ LIGAMX_CONFIG = {
     "EV_MAX": 0.60,
 
     # Liga MX: pide un poquito más de sample para ML
-    "MIN_GAMES_SPLIT": 8,
+    "MIN_GAMES_SPLIT": 2,
 
     # anclaje a mercado (evita falsos value con sample corto)
     "ANCHOR_TO_MARKET": True,

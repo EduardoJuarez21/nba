@@ -54,11 +54,11 @@ BUNDESLIGA_CONFIG = {
     # betting rules (etiquetado)
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.03,
+    "EV_MIN_ML": 0.0,
     "P_MIN_OU": 0.54,
-    "EV_MIN_OU": 0.02,
+    "EV_MIN_OU": 0.0,
     "P_MIN_BTTS": 0.64,
-    "EV_MIN_BTTS": 0.06,
+    "EV_MIN_BTTS": 0.0,
 
     # guardrails anti-longshot/outlier
     "ODDS_MAX_ML": 4.50,
@@ -66,7 +66,7 @@ BUNDESLIGA_CONFIG = {
     "EV_MAX": 0.60,
 
     # calidad mínima de sample home/away (split)
-    "MIN_GAMES_SPLIT": 8,
+    "MIN_GAMES_SPLIT": 4,
     "BTTS_MIN_GAMES": 6,
     "MIN_BOOKS_BET": 2,
 

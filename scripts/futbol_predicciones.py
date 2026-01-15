@@ -104,16 +104,16 @@ ALLOWED_STATUS = {s.strip() for s in ALLOWED_STATUS_STR.split(",") if s.strip()}
 # reglas para decidir BET/NO BET
 ODDS_MIN = _league_float("ODDS_MIN", 1.30)
 P_MIN = _league_float("P_MIN", 0.50)
-EV_MIN = _league_float("EV_MIN", 0.02)
+EV_MIN = _league_float("EV_MIN", 0.0)
 
 P_MIN_ML = _league_float("P_MIN_ML", P_MIN)
-EV_MIN_ML = _league_float("EV_MIN_ML", max(EV_MIN, 0.03))
+EV_MIN_ML = _league_float("EV_MIN_ML", EV_MIN)
 
 P_MIN_OU = _league_float("P_MIN_OU", max(P_MIN, 0.54))
 EV_MIN_OU = _league_float("EV_MIN_OU", EV_MIN)
 
 P_MIN_BTTS = _league_float("P_MIN_BTTS", max(P_MIN, 0.62))
-EV_MIN_BTTS = _league_float("EV_MIN_BTTS", max(EV_MIN, 0.05))
+EV_MIN_BTTS = _league_float("EV_MIN_BTTS", EV_MIN)
 
 # guardrails anti-longshot / anti-outlier
 ODDS_MAX_ML = _league_float("ODDS_MAX_ML", 4.50)
@@ -121,7 +121,7 @@ EDGE_MAX = _league_float("EDGE_MAX", 0.20)
 EV_MAX = _league_float("EV_MAX", 0.60)
 
 # calidad minima de sample home/away (para permitir ML)
-MIN_GAMES_SPLIT = _league_int("MIN_GAMES_SPLIT", 6)
+MIN_GAMES_SPLIT = _league_int("MIN_GAMES_SPLIT", 4)
 
 # anclaje opcional a mercado (reduce falsos value cuando el sample es bajo)
 ANCHOR_TO_MARKET = _league_str("ANCHOR_TO_MARKET", "1") == "1"

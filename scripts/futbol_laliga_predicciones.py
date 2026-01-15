@@ -46,17 +46,17 @@ LALIGA_CONFIG = {
     # betting rules (para etiquetar)
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.03,
+    "EV_MIN_ML": 0.0,
     "P_MIN_OU": 0.54,
-    "EV_MIN_OU": 0.02,
+    "EV_MIN_OU": 0.0,
     "P_MIN_BTTS": 0.62,
-    "EV_MIN_BTTS": 0.05,
+    "EV_MIN_BTTS": 0.0,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
     "EDGE_MAX": 0.20,
     "EV_MAX": 0.60,
-    "MIN_GAMES_SPLIT": 6,
+    "MIN_GAMES_SPLIT": 4,
 
     "ANCHOR_TO_MARKET": True,
     "ANCHOR_K": 20.0,
