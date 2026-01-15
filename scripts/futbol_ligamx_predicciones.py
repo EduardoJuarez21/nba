@@ -45,6 +45,7 @@ CALIBRATE_MIN_ROWS = int(os.getenv("CALIBRATE_MIN_ROWS", "150"))
 CALIBRATE_SPLITS = int(os.getenv("CALIBRATE_SPLITS", "4"))
 CALIBRATE_LOG = os.getenv("CALIBRATE_LOG", "false").lower() == "true"
 CALIBRATE_DB_TIMEOUT = float(os.getenv("CALIBRATE_DB_TIMEOUT", "5"))
+CALIBRATE_STORE_DB = os.getenv("CALIBRATE_STORE_DB", "true").lower() == "true"
 CALIBRATE_MODEL_PATH = os.getenv(
     "CALIBRATE_MODEL_PATH",
     f"./out/{LEAGUE}/calibration_model.pkl",
@@ -168,6 +169,69 @@ def _clamp(x: float, lo: float, hi: float) -> float:
 
 def _db_url() -> Optional[str]:
     return os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL")
+
+def _ensure_calibration_table(conn) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            create table if not exists calibration_models (
+                id serial primary key,
+                league text not null unique,
+                signature jsonb not null,
+                trained_at_utc text not null,
+                model_blob bytea not null,
+                metrics jsonb,
+                created_at timestamptz default now(),
+                updated_at timestamptz default now()
+            )
+            """
+        )
+        conn.commit()
+
+def _db_get_calibration(conn) -> Optional[Dict[str, Any]]:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            select signature, trained_at_utc, model_blob, metrics
+            from calibration_models
+            where league = %s
+            """,
+            (LEAGUE,),
+        )
+        row = cur.fetchone()
+    if not row:
+        return None
+    signature, trained_at_utc, model_blob, metrics = row
+    try:
+        models = pickle.loads(model_blob)
+    except Exception:
+        return None
+    return {
+        "signature": signature,
+        "trained_at_utc": trained_at_utc,
+        "models": models,
+        "metrics": metrics,
+    }
+
+def _db_put_calibration(conn, signature: Dict[str, Any], models: Dict[str, Any], metrics: Dict[str, Any]) -> None:
+    blob = psycopg2.Binary(pickle.dumps(models))
+    trained_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            insert into calibration_models (league, signature, trained_at_utc, model_blob, metrics)
+            values (%s, %s, %s, %s, %s)
+            on conflict (league)
+            do update set
+              signature = excluded.signature,
+              trained_at_utc = excluded.trained_at_utc,
+              model_blob = excluded.model_blob,
+              metrics = excluded.metrics,
+              updated_at = now()
+            """,
+            (LEAGUE, json.dumps(signature), trained_at_utc, blob, json.dumps(metrics)),
+        )
+        conn.commit()
 
 def _serialize_ts(value: Any) -> str:
     if value is None:
@@ -298,19 +362,32 @@ def _load_or_train_calibrators() -> Tuple[Dict[str, Any], Dict[str, Any]]:
     if not CALIBRATE_ENABLE:
         return {}, {}
     db_url = _db_url()
-    if not db_url:
+    if not db_url and not CALIBRATE_MODEL_PATH:
         return {}, {}
 
     blob = _load_calibration_blob(CALIBRATE_MODEL_PATH)
-    try:
-        conn = psycopg2.connect(db_url, connect_timeout=CALIBRATE_DB_TIMEOUT)
-    except Exception:
-        return {}, {}
+    db_blob: Optional[Dict[str, Any]] = None
+    conn = None
+    if db_url:
+        try:
+            conn = psycopg2.connect(db_url, connect_timeout=CALIBRATE_DB_TIMEOUT)
+        except Exception:
+            conn = None
 
     try:
-        signature = _fetch_calibration_signature(conn)
-        if blob and not CALIBRATE_FORCE and blob.get("signature") == signature:
+        signature = None
+        if conn:
+            _ensure_calibration_table(conn)
+            signature = _fetch_calibration_signature(conn)
+            if CALIBRATE_STORE_DB:
+                db_blob = _db_get_calibration(conn)
+                if db_blob and not CALIBRATE_FORCE and db_blob.get("signature") == signature:
+                    return db_blob.get("models") or {}, db_blob.get("metrics") or {}
+        if blob and not CALIBRATE_FORCE and signature and blob.get("signature") == signature:
             return blob.get("models") or {}, blob.get("metrics") or {}
+
+        if not conn:
+            return (blob or {}).get("models") or {}, (blob or {}).get("metrics") or {}
 
         models, metrics = _train_calibrators(conn)
         if models:
@@ -321,12 +398,17 @@ def _load_or_train_calibrators() -> Tuple[Dict[str, Any], Dict[str, Any]]:
                 "metrics": metrics,
             }
             _save_calibration_blob(CALIBRATE_MODEL_PATH, blob_out)
+            if CALIBRATE_STORE_DB:
+                _db_put_calibration(conn, signature, models, metrics)
             return models, metrics
     except Exception:
+        if db_blob:
+            return db_blob.get("models") or {}, db_blob.get("metrics") or {}
         if blob:
             return blob.get("models") or {}, blob.get("metrics") or {}
     finally:
-        conn.close()
+        if conn:
+            conn.close()
 
     return {}, {}
 
