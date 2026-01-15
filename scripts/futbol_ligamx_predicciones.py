@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import pickle
 import re
 import unicodedata
 import uuid
@@ -8,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple, List
 from pathlib import Path
 from dotenv import load_dotenv
+import psycopg2
 
 load_dotenv()
 
@@ -33,6 +35,20 @@ OUT_TSV = os.getenv(
     f"./out/{LEAGUE}/picks_{DAY}.tsv" if DAY else f"./out/{LEAGUE}/picks.tsv",
 )
 PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
+
+# =========================
+# Calibration (optional)
+# =========================
+CALIBRATE_ENABLE = os.getenv("CALIBRATE_ENABLE", "false").lower() == "true"
+CALIBRATE_FORCE = os.getenv("CALIBRATE_FORCE", "false").lower() == "true"
+CALIBRATE_MIN_ROWS = int(os.getenv("CALIBRATE_MIN_ROWS", "150"))
+CALIBRATE_SPLITS = int(os.getenv("CALIBRATE_SPLITS", "4"))
+CALIBRATE_LOG = os.getenv("CALIBRATE_LOG", "false").lower() == "true"
+CALIBRATE_DB_TIMEOUT = float(os.getenv("CALIBRATE_DB_TIMEOUT", "5"))
+CALIBRATE_MODEL_PATH = os.getenv(
+    "CALIBRATE_MODEL_PATH",
+    f"./out/{LEAGUE}/calibration_model.pkl",
+)
 
 # =========================
 # Config (Liga MX)
@@ -149,6 +165,184 @@ MATCH_TIME_TOL_MIN = int(LIGAMX_CONFIG["MATCH_TIME_TOL_MIN"])
 # =========================
 def _clamp(x: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, x))
+
+def _db_url() -> Optional[str]:
+    return os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL")
+
+def _serialize_ts(value: Any) -> str:
+    if value is None:
+        return ""
+    if hasattr(value, "astimezone"):
+        return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return str(value)
+
+def _load_calibration_blob(path: str) -> Optional[Dict[str, Any]]:
+    p = Path(path)
+    if not p.is_file():
+        return None
+    try:
+        return pickle.loads(p.read_bytes())
+    except Exception:
+        return None
+
+def _save_calibration_blob(path: str, blob: Dict[str, Any]) -> None:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(pickle.dumps(blob))
+
+def _fetch_calibration_signature(conn) -> Dict[str, Any]:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            select count(*), max(kickoff_utc)
+            from picks_rows
+            where league = %s
+              and result in ('G', 'P')
+              and p_hat is not null
+            """,
+            (LEAGUE,),
+        )
+        row = cur.fetchone()
+    count = int(row[0] or 0) if row else 0
+    max_kickoff = _serialize_ts(row[1]) if row else ""
+    return {"count": count, "max_kickoff_utc": max_kickoff}
+
+def _fetch_calibration_rows(conn) -> List[Dict[str, Any]]:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            select kickoff_utc, created_at_utc, market, p_hat, result
+            from picks_rows
+            where league = %s
+              and result in ('G', 'P')
+              and p_hat is not null
+            order by kickoff_utc asc, created_at_utc asc
+            """,
+            (LEAGUE,),
+        )
+        rows = cur.fetchall()
+    items: List[Dict[str, Any]] = []
+    for kickoff_utc, created_at_utc, market, p_hat, result in rows:
+        items.append(
+            {
+                "kickoff_utc": _serialize_ts(kickoff_utc),
+                "created_at_utc": _serialize_ts(created_at_utc),
+                "market": (market or "").upper(),
+                "p_hat": p_hat,
+                "result": result or "",
+            }
+        )
+    return items
+
+def _train_calibrators(conn) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    import pandas as pd
+    from sklearn.model_selection import TimeSeriesSplit
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import log_loss, brier_score_loss
+
+    rows = _fetch_calibration_rows(conn)
+    if not rows:
+        return {}, {}
+
+    df = pd.DataFrame(rows)
+    df = df[df["result"].isin(["G", "P"]) & df["p_hat"].notna()].copy()
+    if df.empty:
+        return {}, {}
+
+    df["order_ts"] = df["kickoff_utc"].where(df["kickoff_utc"] != "", df["created_at_utc"])
+    df = df.sort_values("order_ts")
+    df["y"] = (df["result"] == "G").astype(int)
+
+    models: Dict[str, Any] = {}
+    metrics: Dict[str, Any] = {}
+
+    for market in ("ML", "OU", "BTTS"):
+        df_m = df[df["market"] == market]
+        if len(df_m) < CALIBRATE_MIN_ROWS:
+            continue
+        X = df_m[["p_hat"]].astype(float).values
+        y = df_m["y"].values
+
+        model = LogisticRegression(solver="lbfgs")
+
+        n_splits = min(CALIBRATE_SPLITS, max(2, min(len(df_m) - 1, len(df_m) // 10)))
+        split_scores = []
+        if n_splits >= 2:
+            tscv = TimeSeriesSplit(n_splits=n_splits)
+            for train_idx, test_idx in tscv.split(X):
+                model.fit(X[train_idx], y[train_idx])
+                probs = model.predict_proba(X[test_idx])[:, 1]
+                split_scores.append(
+                    {
+                        "log_loss": float(log_loss(y[test_idx], probs, labels=[0, 1])),
+                        "brier": float(brier_score_loss(y[test_idx], probs)),
+                    }
+                )
+
+        model.fit(X, y)
+        models[market] = model
+
+        if split_scores:
+            avg_log_loss = sum(s["log_loss"] for s in split_scores) / len(split_scores)
+            avg_brier = sum(s["brier"] for s in split_scores) / len(split_scores)
+            metrics[market] = {
+                "n_samples": int(len(df_m)),
+                "n_splits": int(n_splits),
+                "log_loss": avg_log_loss,
+                "brier": avg_brier,
+            }
+
+    return models, metrics
+
+def _load_or_train_calibrators() -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    if not CALIBRATE_ENABLE:
+        return {}, {}
+    db_url = _db_url()
+    if not db_url:
+        return {}, {}
+
+    blob = _load_calibration_blob(CALIBRATE_MODEL_PATH)
+    try:
+        conn = psycopg2.connect(db_url, connect_timeout=CALIBRATE_DB_TIMEOUT)
+    except Exception:
+        return {}, {}
+
+    try:
+        signature = _fetch_calibration_signature(conn)
+        if blob and not CALIBRATE_FORCE and blob.get("signature") == signature:
+            return blob.get("models") or {}, blob.get("metrics") or {}
+
+        models, metrics = _train_calibrators(conn)
+        if models:
+            blob_out = {
+                "signature": signature,
+                "trained_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                "models": models,
+                "metrics": metrics,
+            }
+            _save_calibration_blob(CALIBRATE_MODEL_PATH, blob_out)
+            return models, metrics
+    except Exception:
+        if blob:
+            return blob.get("models") or {}, blob.get("metrics") or {}
+    finally:
+        conn.close()
+
+    return {}, {}
+
+def _maybe_calibrate_prob(
+    market: str,
+    p_hat: float,
+    models: Dict[str, Any],
+) -> Tuple[float, bool]:
+    model = models.get(market)
+    if model is None:
+        return p_hat, False
+    try:
+        p = float(model.predict_proba([[float(p_hat)]])[0][1])
+    except Exception:
+        return p_hat, False
+    return _clamp(p, 0.0, 1.0), True
 
 def parse_iso_z(s: str) -> datetime:
     """
@@ -674,6 +868,10 @@ def main() -> None:
 
     odds_by_day = build_odds_index(odds_data or [])
 
+    calibrators, cal_metrics = _load_or_train_calibrators()
+    if CALIBRATE_LOG and cal_metrics:
+        print(f"[calibration] metrics={cal_metrics}")
+
     run_id = uuid.uuid4().hex
     created_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -844,7 +1042,8 @@ def main() -> None:
                 )
 
                 p_fair = imp_norm.get(side)
-                p_hat = anchor_prob(p_hat_raw, float(p_fair), games_eff, ANCHOR_K) if p_fair is not None else p_hat_raw
+                p_hat_model = anchor_prob(p_hat_raw, float(p_fair), games_eff, ANCHOR_K) if p_fair is not None else p_hat_raw
+                p_hat, was_cal = _maybe_calibrate_prob("ML", p_hat_model, calibrators)
 
                 ev = ev_decimal(p_hat, odds, 0.0)
 
@@ -855,6 +1054,8 @@ def main() -> None:
                 flags = list(base_flags)
                 if len(imp_raw) < 3:
                     flags.append("ML_ODDS_INCOMPLETE")
+                if was_cal:
+                    flags.append("CALIBRATED")
 
                 candidates.append({
                     "market": "ML",
@@ -862,6 +1063,7 @@ def main() -> None:
                     "line": None,
                     "p_hat": p_hat,
                     "p_hat_raw": p_hat_raw,
+                    "p_hat_model": p_hat_model,
                     "odds": odds,
                     "book": book,
                     "p_implied": p_be,
@@ -922,7 +1124,8 @@ def main() -> None:
                     p_fair_over, p_fair_under = implied_win_probs_with_push(odds_over, odds_under, p_push_w)
 
                 if odds_over and odds_over > 0:
-                    p_hat = anchor_prob(p_over_raw, float(p_fair_over), games_eff, ANCHOR_K) if p_fair_over is not None else p_over_raw
+                    p_hat_model = anchor_prob(p_over_raw, float(p_fair_over), games_eff, ANCHOR_K) if p_fair_over is not None else p_over_raw
+                    p_hat, was_cal = _maybe_calibrate_prob("OU", p_hat_model, calibrators)
                     ev = ev_decimal(p_hat, odds_over, p_push_w)
                     p_be = break_even_p_win(odds_over, p_push_w)
                     edge_raw = p_over_raw - p_be
@@ -930,12 +1133,15 @@ def main() -> None:
                     flags = list(base_flags)
                     if not two_sided:
                         flags.append("ODDS_ONE_SIDED")
+                    if was_cal:
+                        flags.append("CALIBRATED")
                     candidates.append({
                         "market": "OU",
                         "pick": "OVER",
                         "line": line,
                         "p_hat": p_hat,
                         "p_hat_raw": p_over_raw,
+                        "p_hat_model": p_hat_model,
                         "odds": odds_over,
                         "book": book_over,
                         "p_implied": p_be,
@@ -948,7 +1154,8 @@ def main() -> None:
                     })
 
                 if odds_under and odds_under > 0:
-                    p_hat = anchor_prob(p_under_raw, float(p_fair_under), games_eff, ANCHOR_K) if p_fair_under is not None else p_under_raw
+                    p_hat_model = anchor_prob(p_under_raw, float(p_fair_under), games_eff, ANCHOR_K) if p_fair_under is not None else p_under_raw
+                    p_hat, was_cal = _maybe_calibrate_prob("OU", p_hat_model, calibrators)
                     ev = ev_decimal(p_hat, odds_under, p_push_w)
                     p_be = break_even_p_win(odds_under, p_push_w)
                     edge_raw = p_under_raw - p_be
@@ -956,12 +1163,15 @@ def main() -> None:
                     flags = list(base_flags)
                     if not two_sided:
                         flags.append("ODDS_ONE_SIDED")
+                    if was_cal:
+                        flags.append("CALIBRATED")
                     candidates.append({
                         "market": "OU",
                         "pick": "UNDER",
                         "line": line,
                         "p_hat": p_hat,
                         "p_hat_raw": p_under_raw,
+                        "p_hat_model": p_hat_model,
                         "odds": odds_under,
                         "book": book_under,
                         "p_implied": p_be,
@@ -1010,7 +1220,8 @@ def main() -> None:
             if odds_yes and odds_yes > 0:
                 p_yes_raw = float(probs["p_btts_yes"])
                 p_fair_yes = imp_norm.get("YES")
-                p_yes = anchor_prob(p_yes_raw, float(p_fair_yes), games_eff, ANCHOR_K) if p_fair_yes is not None else p_yes_raw
+                p_yes_model = anchor_prob(p_yes_raw, float(p_fair_yes), games_eff, ANCHOR_K) if p_fair_yes is not None else p_yes_raw
+                p_yes, was_cal = _maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
                 p_be = break_even_p_win(odds_yes, 0.0)
                 edge_raw = p_yes_raw - p_be
@@ -1018,12 +1229,15 @@ def main() -> None:
                 flags = list(base_flags)
                 if len(imp_raw) < 2:
                     flags.append("ODDS_ONE_SIDED")
+                if was_cal:
+                    flags.append("CALIBRATED")
                 candidates.append({
                     "market": "BTTS",
                     "pick": "YES",
                     "line": None,
                     "p_hat": p_yes,
                     "p_hat_raw": p_yes_raw,
+                    "p_hat_model": p_yes_model,
                     "odds": odds_yes,
                     "book": book_yes,
                     "p_implied": p_be,
@@ -1037,7 +1251,8 @@ def main() -> None:
             if odds_no and odds_no > 0:
                 p_no_raw = float(probs["p_btts_no"])
                 p_fair_no = imp_norm.get("NO")
-                p_no = anchor_prob(p_no_raw, float(p_fair_no), games_eff, ANCHOR_K) if p_fair_no is not None else p_no_raw
+                p_no_model = anchor_prob(p_no_raw, float(p_fair_no), games_eff, ANCHOR_K) if p_fair_no is not None else p_no_raw
+                p_no, was_cal = _maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
                 p_be = break_even_p_win(odds_no, 0.0)
                 edge_raw = p_no_raw - p_be
@@ -1045,12 +1260,15 @@ def main() -> None:
                 flags = list(base_flags)
                 if len(imp_raw) < 2:
                     flags.append("ODDS_ONE_SIDED")
+                if was_cal:
+                    flags.append("CALIBRATED")
                 candidates.append({
                     "market": "BTTS",
                     "pick": "NO",
                     "line": None,
                     "p_hat": p_no,
                     "p_hat_raw": p_no_raw,
+                    "p_hat_model": p_no_model,
                     "odds": odds_no,
                     "book": book_no,
                     "p_implied": p_be,
