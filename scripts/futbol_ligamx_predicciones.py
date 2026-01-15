@@ -1,7 +1,6 @@
 import json
 import math
 import os
-import pickle
 import re
 import unicodedata
 import uuid
@@ -9,7 +8,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple, List
 from pathlib import Path
 from dotenv import load_dotenv
-import psycopg2
+
+from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
 
 load_dotenv()
 
@@ -35,21 +35,6 @@ OUT_TSV = os.getenv(
     f"./out/{LEAGUE}/picks_{DAY}.tsv" if DAY else f"./out/{LEAGUE}/picks.tsv",
 )
 PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
-
-# =========================
-# Calibration (optional)
-# =========================
-CALIBRATE_ENABLE = os.getenv("CALIBRATE_ENABLE", "false").lower() == "true"
-CALIBRATE_FORCE = os.getenv("CALIBRATE_FORCE", "false").lower() == "true"
-CALIBRATE_MIN_ROWS = int(os.getenv("CALIBRATE_MIN_ROWS", "150"))
-CALIBRATE_SPLITS = int(os.getenv("CALIBRATE_SPLITS", "4"))
-CALIBRATE_LOG = os.getenv("CALIBRATE_LOG", "false").lower() == "true"
-CALIBRATE_DB_TIMEOUT = float(os.getenv("CALIBRATE_DB_TIMEOUT", "5"))
-CALIBRATE_STORE_DB = os.getenv("CALIBRATE_STORE_DB", "true").lower() == "true"
-CALIBRATE_MODEL_PATH = os.getenv(
-    "CALIBRATE_MODEL_PATH",
-    f"./out/{LEAGUE}/calibration_model.pkl",
-)
 
 # =========================
 # Config (Liga MX)
@@ -166,265 +151,6 @@ MATCH_TIME_TOL_MIN = int(LIGAMX_CONFIG["MATCH_TIME_TOL_MIN"])
 # =========================
 def _clamp(x: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, x))
-
-def _db_url() -> Optional[str]:
-    return os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL")
-
-def _ensure_calibration_table(conn) -> None:
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            create table if not exists calibration_models (
-                id serial primary key,
-                league text not null unique,
-                signature jsonb not null,
-                trained_at_utc text not null,
-                model_blob bytea not null,
-                metrics jsonb,
-                created_at timestamptz default now(),
-                updated_at timestamptz default now()
-            )
-            """
-        )
-        conn.commit()
-
-def _db_get_calibration(conn) -> Optional[Dict[str, Any]]:
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            select signature, trained_at_utc, model_blob, metrics
-            from calibration_models
-            where league = %s
-            """,
-            (LEAGUE,),
-        )
-        row = cur.fetchone()
-    if not row:
-        return None
-    signature, trained_at_utc, model_blob, metrics = row
-    try:
-        models = pickle.loads(model_blob)
-    except Exception:
-        return None
-    return {
-        "signature": signature,
-        "trained_at_utc": trained_at_utc,
-        "models": models,
-        "metrics": metrics,
-    }
-
-def _db_put_calibration(conn, signature: Dict[str, Any], models: Dict[str, Any], metrics: Dict[str, Any]) -> None:
-    blob = psycopg2.Binary(pickle.dumps(models))
-    trained_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            insert into calibration_models (league, signature, trained_at_utc, model_blob, metrics)
-            values (%s, %s, %s, %s, %s)
-            on conflict (league)
-            do update set
-              signature = excluded.signature,
-              trained_at_utc = excluded.trained_at_utc,
-              model_blob = excluded.model_blob,
-              metrics = excluded.metrics,
-              updated_at = now()
-            """,
-            (LEAGUE, json.dumps(signature), trained_at_utc, blob, json.dumps(metrics)),
-        )
-        conn.commit()
-
-def _serialize_ts(value: Any) -> str:
-    if value is None:
-        return ""
-    if hasattr(value, "astimezone"):
-        return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-    return str(value)
-
-def _load_calibration_blob(path: str) -> Optional[Dict[str, Any]]:
-    p = Path(path)
-    if not p.is_file():
-        return None
-    try:
-        return pickle.loads(p.read_bytes())
-    except Exception:
-        return None
-
-def _save_calibration_blob(path: str, blob: Dict[str, Any]) -> None:
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(pickle.dumps(blob))
-
-def _fetch_calibration_signature(conn) -> Dict[str, Any]:
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            select count(*), max(kickoff_utc)
-            from picks_rows
-            where league = %s
-              and result in ('G', 'P')
-              and p_hat is not null
-            """,
-            (LEAGUE,),
-        )
-        row = cur.fetchone()
-    count = int(row[0] or 0) if row else 0
-    max_kickoff = _serialize_ts(row[1]) if row else ""
-    return {"count": count, "max_kickoff_utc": max_kickoff}
-
-def _fetch_calibration_rows(conn) -> List[Dict[str, Any]]:
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            select kickoff_utc, created_at_utc, market, p_hat, result
-            from picks_rows
-            where league = %s
-              and result in ('G', 'P')
-              and p_hat is not null
-            order by kickoff_utc asc, created_at_utc asc
-            """,
-            (LEAGUE,),
-        )
-        rows = cur.fetchall()
-    items: List[Dict[str, Any]] = []
-    for kickoff_utc, created_at_utc, market, p_hat, result in rows:
-        items.append(
-            {
-                "kickoff_utc": _serialize_ts(kickoff_utc),
-                "created_at_utc": _serialize_ts(created_at_utc),
-                "market": (market or "").upper(),
-                "p_hat": p_hat,
-                "result": result or "",
-            }
-        )
-    return items
-
-def _train_calibrators(conn) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    import pandas as pd
-    from sklearn.model_selection import TimeSeriesSplit
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.metrics import log_loss, brier_score_loss
-
-    rows = _fetch_calibration_rows(conn)
-    if not rows:
-        return {}, {}
-
-    df = pd.DataFrame(rows)
-    df = df[df["result"].isin(["G", "P"]) & df["p_hat"].notna()].copy()
-    if df.empty:
-        return {}, {}
-
-    df["order_ts"] = df["kickoff_utc"].where(df["kickoff_utc"] != "", df["created_at_utc"])
-    df = df.sort_values("order_ts")
-    df["y"] = (df["result"] == "G").astype(int)
-
-    models: Dict[str, Any] = {}
-    metrics: Dict[str, Any] = {}
-
-    for market in ("ML", "OU", "BTTS"):
-        df_m = df[df["market"] == market]
-        if len(df_m) < CALIBRATE_MIN_ROWS:
-            continue
-        X = df_m[["p_hat"]].astype(float).values
-        y = df_m["y"].values
-
-        model = LogisticRegression(solver="lbfgs")
-
-        n_splits = min(CALIBRATE_SPLITS, max(2, min(len(df_m) - 1, len(df_m) // 10)))
-        split_scores = []
-        if n_splits >= 2:
-            tscv = TimeSeriesSplit(n_splits=n_splits)
-            for train_idx, test_idx in tscv.split(X):
-                model.fit(X[train_idx], y[train_idx])
-                probs = model.predict_proba(X[test_idx])[:, 1]
-                split_scores.append(
-                    {
-                        "log_loss": float(log_loss(y[test_idx], probs, labels=[0, 1])),
-                        "brier": float(brier_score_loss(y[test_idx], probs)),
-                    }
-                )
-
-        model.fit(X, y)
-        models[market] = model
-
-        if split_scores:
-            avg_log_loss = sum(s["log_loss"] for s in split_scores) / len(split_scores)
-            avg_brier = sum(s["brier"] for s in split_scores) / len(split_scores)
-            metrics[market] = {
-                "n_samples": int(len(df_m)),
-                "n_splits": int(n_splits),
-                "log_loss": avg_log_loss,
-                "brier": avg_brier,
-            }
-
-    return models, metrics
-
-def _load_or_train_calibrators() -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    if not CALIBRATE_ENABLE:
-        return {}, {}
-    db_url = _db_url()
-    if not db_url and not CALIBRATE_MODEL_PATH:
-        return {}, {}
-
-    blob = _load_calibration_blob(CALIBRATE_MODEL_PATH)
-    db_blob: Optional[Dict[str, Any]] = None
-    conn = None
-    if db_url:
-        try:
-            conn = psycopg2.connect(db_url, connect_timeout=CALIBRATE_DB_TIMEOUT)
-        except Exception:
-            conn = None
-
-    try:
-        signature = None
-        if conn:
-            _ensure_calibration_table(conn)
-            signature = _fetch_calibration_signature(conn)
-            if CALIBRATE_STORE_DB:
-                db_blob = _db_get_calibration(conn)
-                if db_blob and not CALIBRATE_FORCE and db_blob.get("signature") == signature:
-                    return db_blob.get("models") or {}, db_blob.get("metrics") or {}
-        if blob and not CALIBRATE_FORCE and signature and blob.get("signature") == signature:
-            return blob.get("models") or {}, blob.get("metrics") or {}
-
-        if not conn:
-            return (blob or {}).get("models") or {}, (blob or {}).get("metrics") or {}
-
-        models, metrics = _train_calibrators(conn)
-        if models:
-            blob_out = {
-                "signature": signature,
-                "trained_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-                "models": models,
-                "metrics": metrics,
-            }
-            _save_calibration_blob(CALIBRATE_MODEL_PATH, blob_out)
-            if CALIBRATE_STORE_DB:
-                _db_put_calibration(conn, signature, models, metrics)
-            return models, metrics
-    except Exception:
-        if db_blob:
-            return db_blob.get("models") or {}, db_blob.get("metrics") or {}
-        if blob:
-            return blob.get("models") or {}, blob.get("metrics") or {}
-    finally:
-        if conn:
-            conn.close()
-
-    return {}, {}
-
-def _maybe_calibrate_prob(
-    market: str,
-    p_hat: float,
-    models: Dict[str, Any],
-) -> Tuple[float, bool]:
-    model = models.get(market)
-    if model is None:
-        return p_hat, False
-    try:
-        p = float(model.predict_proba([[float(p_hat)]])[0][1])
-    except Exception:
-        return p_hat, False
-    return _clamp(p, 0.0, 1.0), True
 
 def parse_iso_z(s: str) -> datetime:
     """
@@ -950,9 +676,7 @@ def main() -> None:
 
     odds_by_day = build_odds_index(odds_data or [])
 
-    calibrators, cal_metrics = _load_or_train_calibrators()
-    if CALIBRATE_LOG and cal_metrics:
-        print(f"[calibration] metrics={cal_metrics}")
+    calibrators, _ = load_or_train_calibrators(LEAGUE)
 
     run_id = uuid.uuid4().hex
     created_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -1125,7 +849,7 @@ def main() -> None:
 
                 p_fair = imp_norm.get(side)
                 p_hat_model = anchor_prob(p_hat_raw, float(p_fair), games_eff, ANCHOR_K) if p_fair is not None else p_hat_raw
-                p_hat, was_cal = _maybe_calibrate_prob("ML", p_hat_model, calibrators)
+                p_hat, was_cal = maybe_calibrate_prob("ML", p_hat_model, calibrators)
 
                 ev = ev_decimal(p_hat, odds, 0.0)
 
@@ -1207,7 +931,7 @@ def main() -> None:
 
                 if odds_over and odds_over > 0:
                     p_hat_model = anchor_prob(p_over_raw, float(p_fair_over), games_eff, ANCHOR_K) if p_fair_over is not None else p_over_raw
-                    p_hat, was_cal = _maybe_calibrate_prob("OU", p_hat_model, calibrators)
+                    p_hat, was_cal = maybe_calibrate_prob("OU", p_hat_model, calibrators)
                     ev = ev_decimal(p_hat, odds_over, p_push_w)
                     p_be = break_even_p_win(odds_over, p_push_w)
                     edge_raw = p_over_raw - p_be
@@ -1237,7 +961,7 @@ def main() -> None:
 
                 if odds_under and odds_under > 0:
                     p_hat_model = anchor_prob(p_under_raw, float(p_fair_under), games_eff, ANCHOR_K) if p_fair_under is not None else p_under_raw
-                    p_hat, was_cal = _maybe_calibrate_prob("OU", p_hat_model, calibrators)
+                    p_hat, was_cal = maybe_calibrate_prob("OU", p_hat_model, calibrators)
                     ev = ev_decimal(p_hat, odds_under, p_push_w)
                     p_be = break_even_p_win(odds_under, p_push_w)
                     edge_raw = p_under_raw - p_be
@@ -1303,7 +1027,7 @@ def main() -> None:
                 p_yes_raw = float(probs["p_btts_yes"])
                 p_fair_yes = imp_norm.get("YES")
                 p_yes_model = anchor_prob(p_yes_raw, float(p_fair_yes), games_eff, ANCHOR_K) if p_fair_yes is not None else p_yes_raw
-                p_yes, was_cal = _maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
+                p_yes, was_cal = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
                 p_be = break_even_p_win(odds_yes, 0.0)
                 edge_raw = p_yes_raw - p_be
@@ -1334,7 +1058,7 @@ def main() -> None:
                 p_no_raw = float(probs["p_btts_no"])
                 p_fair_no = imp_norm.get("NO")
                 p_no_model = anchor_prob(p_no_raw, float(p_fair_no), games_eff, ANCHOR_K) if p_fair_no is not None else p_no_raw
-                p_no, was_cal = _maybe_calibrate_prob("BTTS", p_no_model, calibrators)
+                p_no, was_cal = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
                 p_be = break_even_p_win(odds_no, 0.0)
                 edge_raw = p_no_raw - p_be

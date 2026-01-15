@@ -9,6 +9,8 @@ from typing import Any, Dict, Optional, Tuple, List
 from pathlib import Path
 from dotenv import load_dotenv
 
+from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
+
 load_dotenv()
 
 # =========================
@@ -696,6 +698,8 @@ def main() -> None:
 
     odds_by_day = build_odds_index(odds_data or [])
 
+    calibrators, _ = load_or_train_calibrators(LEAGUE)
+
     run_id = uuid.uuid4().hex
     created_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -835,7 +839,8 @@ def main() -> None:
                     probs["p_away"]
                 )
                 p_fair = imp_norm.get(side)
-                p_hat = anchor_prob(p_hat_raw, float(p_fair), games_eff, ANCHOR_K) if p_fair is not None else p_hat_raw
+                p_hat_model = anchor_prob(p_hat_raw, float(p_fair), games_eff, ANCHOR_K) if p_fair is not None else p_hat_raw
+                p_hat, was_cal = maybe_calibrate_prob("ML", p_hat_model, calibrators)
 
                 ev = ev_decimal(p_hat, odds, 0.0)
                 p_be = break_even_p_win(odds, 0.0)
@@ -845,6 +850,8 @@ def main() -> None:
                 flags = base_flags.copy()
                 if len(imp_raw) != 3:
                     flags.append("ML_ODDS_INCOMPLETE")
+                if was_cal:
+                    flags.append("CALIBRATED")
 
                 candidates.append({
                     "market": "ML",
@@ -852,6 +859,7 @@ def main() -> None:
                     "line": None,
                     "p_hat": p_hat,
                     "p_hat_raw": p_hat_raw,
+                    "p_hat_model": p_hat_model,
                     "odds": odds,
                     "book": book,
                     "p_implied": p_be,  # break-even
@@ -908,7 +916,8 @@ def main() -> None:
                     p_fair_over, p_fair_under = implied_win_probs_with_push(odds_over, odds_under, p_push_w)
 
                 if odds_over and odds_over > 0:
-                    p_hat = anchor_prob(p_over_raw, float(p_fair_over), games_eff, ANCHOR_K) if p_fair_over is not None else p_over_raw
+                    p_hat_model = anchor_prob(p_over_raw, float(p_fair_over), games_eff, ANCHOR_K) if p_fair_over is not None else p_over_raw
+                    p_hat, was_cal = maybe_calibrate_prob("OU", p_hat_model, calibrators)
                     ev = ev_decimal(p_hat, odds_over, p_push_w)
                     p_be = break_even_p_win(odds_over, p_push_w)
                     edge_raw = p_over_raw - p_be
@@ -916,12 +925,15 @@ def main() -> None:
                     flags = base_flags.copy()
                     if not two_sided:
                         flags.append("ODDS_ONE_SIDED")
+                    if was_cal:
+                        flags.append("CALIBRATED")
                     candidates.append({
                         "market": "OU",
                         "pick": "OVER",
                         "line": line,
                         "p_hat": p_hat,
                         "p_hat_raw": p_over_raw,
+                        "p_hat_model": p_hat_model,
                         "odds": odds_over,
                         "book": book_over,
                         "p_implied": p_be,
@@ -933,7 +945,8 @@ def main() -> None:
                     })
 
                 if odds_under and odds_under > 0:
-                    p_hat = anchor_prob(p_under_raw, float(p_fair_under), games_eff, ANCHOR_K) if p_fair_under is not None else p_under_raw
+                    p_hat_model = anchor_prob(p_under_raw, float(p_fair_under), games_eff, ANCHOR_K) if p_fair_under is not None else p_under_raw
+                    p_hat, was_cal = maybe_calibrate_prob("OU", p_hat_model, calibrators)
                     ev = ev_decimal(p_hat, odds_under, p_push_w)
                     p_be = break_even_p_win(odds_under, p_push_w)
                     edge_raw = p_under_raw - p_be
@@ -941,12 +954,15 @@ def main() -> None:
                     flags = base_flags.copy()
                     if not two_sided:
                         flags.append("ODDS_ONE_SIDED")
+                    if was_cal:
+                        flags.append("CALIBRATED")
                     candidates.append({
                         "market": "OU",
                         "pick": "UNDER",
                         "line": line,
                         "p_hat": p_hat,
                         "p_hat_raw": p_under_raw,
+                        "p_hat_model": p_hat_model,
                         "odds": odds_under,
                         "book": book_under,
                         "p_implied": p_be,
@@ -994,7 +1010,8 @@ def main() -> None:
             if odds_yes and odds_yes > 0:
                 p_yes_raw = float(probs["p_btts_yes"])
                 p_fair_yes = imp_norm.get("YES")
-                p_yes = anchor_prob(p_yes_raw, float(p_fair_yes), games_eff, ANCHOR_K) if p_fair_yes is not None else p_yes_raw
+                p_yes_model = anchor_prob(p_yes_raw, float(p_fair_yes), games_eff, ANCHOR_K) if p_fair_yes is not None else p_yes_raw
+                p_yes, was_cal = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
                 p_be = break_even_p_win(odds_yes, 0.0)
                 edge_raw = p_yes_raw - p_be
@@ -1002,12 +1019,15 @@ def main() -> None:
                 flags = base_flags.copy()
                 if len(imp_raw) != 2:
                     flags.append("ODDS_ONE_SIDED")
+                if was_cal:
+                    flags.append("CALIBRATED")
                 candidates.append({
                     "market": "BTTS",
                     "pick": "YES",
                     "line": None,
                     "p_hat": p_yes,
                     "p_hat_raw": p_yes_raw,
+                    "p_hat_model": p_yes_model,
                     "odds": odds_yes,
                     "book": book_yes,
                     "p_implied": p_be,
@@ -1020,7 +1040,8 @@ def main() -> None:
             if odds_no and odds_no > 0:
                 p_no_raw = float(probs["p_btts_no"])
                 p_fair_no = imp_norm.get("NO")
-                p_no = anchor_prob(p_no_raw, float(p_fair_no), games_eff, ANCHOR_K) if p_fair_no is not None else p_no_raw
+                p_no_model = anchor_prob(p_no_raw, float(p_fair_no), games_eff, ANCHOR_K) if p_fair_no is not None else p_no_raw
+                p_no, was_cal = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
                 p_be = break_even_p_win(odds_no, 0.0)
                 edge_raw = p_no_raw - p_be
@@ -1028,12 +1049,15 @@ def main() -> None:
                 flags = base_flags.copy()
                 if len(imp_raw) != 2:
                     flags.append("ODDS_ONE_SIDED")
+                if was_cal:
+                    flags.append("CALIBRATED")
                 candidates.append({
                     "market": "BTTS",
                     "pick": "NO",
                     "line": None,
                     "p_hat": p_no,
                     "p_hat_raw": p_no_raw,
+                    "p_hat_model": p_no_model,
                     "odds": odds_no,
                     "book": book_no,
                     "p_implied": p_be,

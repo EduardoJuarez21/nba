@@ -9,6 +9,8 @@ from typing import Any, Dict, Optional, Tuple, List
 from pathlib import Path
 from dotenv import load_dotenv
 
+from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
+
 load_dotenv()
 
 # =========================
@@ -645,6 +647,8 @@ def main() -> None:
 
     odds_by_day = build_odds_index(odds_data)
 
+    calibrators, _ = load_or_train_calibrators(LEAGUE)
+
     run_id = uuid.uuid4().hex
     created_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -771,7 +775,8 @@ def main() -> None:
                 p_imp = float(imp_norm.get(side) or (1.0 / odds))
 
                 p_hat_raw = float(probs["p_home"] if side == "HOME" else probs["p_draw"] if side == "DRAW" else probs["p_away"])
-                p_hat = anchor_prob(p_hat_raw, p_imp, games_eff, ANCHOR_K) if ml_odds_complete else p_hat_raw
+                p_hat_model = anchor_prob(p_hat_raw, p_imp, games_eff, ANCHOR_K) if ml_odds_complete else p_hat_raw
+                p_hat, _ = maybe_calibrate_prob("ML", p_hat_model, calibrators)
 
                 ev = ev_decimal(p_hat, odds, 0.0)
                 edge_raw = p_hat_raw - p_imp
@@ -783,6 +788,7 @@ def main() -> None:
                     "line": None,
                     "p_hat": p_hat,
                     "p_hat_raw": p_hat_raw,
+                    "p_hat_model": p_hat_model,
                     "odds": odds,
                     "book": book,
                     "p_implied": p_imp,
@@ -849,7 +855,8 @@ def main() -> None:
                 if odds_over and odds_over > 0:
                     p_imp = float(p_imp_over) if p_imp_over is not None else (1.0 / odds_over)
                     # ancla solo si tengo ambos lados (mejor proxy de vig)
-                    p_over = anchor_prob(p_over_raw, p_imp, games_eff, ANCHOR_K) if (odds_under and odds_under > 0) else p_over_raw
+                    p_over_model = anchor_prob(p_over_raw, p_imp, games_eff, ANCHOR_K) if (odds_under and odds_under > 0) else p_over_raw
+                    p_over, _ = maybe_calibrate_prob("OU", p_over_model, calibrators)
                     ev = ev_decimal(p_over, odds_over, p_push_w)
                     edge_raw = p_over_raw - p_imp
                     edge = p_over - p_imp
@@ -860,6 +867,7 @@ def main() -> None:
                         "line": line,
                         "p_hat": p_over,
                         "p_hat_raw": p_over_raw,
+                        "p_hat_model": p_over_model,
                         "odds": odds_over,
                         "book": book_over,
                         "p_implied": p_imp,
@@ -871,7 +879,8 @@ def main() -> None:
 
                 if odds_under and odds_under > 0:
                     p_imp = float(p_imp_under) if p_imp_under is not None else (1.0 / odds_under)
-                    p_under = anchor_prob(p_under_raw, p_imp, games_eff, ANCHOR_K) if (odds_over and odds_over > 0) else p_under_raw
+                    p_under_model = anchor_prob(p_under_raw, p_imp, games_eff, ANCHOR_K) if (odds_over and odds_over > 0) else p_under_raw
+                    p_under, _ = maybe_calibrate_prob("OU", p_under_model, calibrators)
                     ev = ev_decimal(p_under, odds_under, p_push_w)
                     edge_raw = p_under_raw - p_imp
                     edge = p_under - p_imp
@@ -882,6 +891,7 @@ def main() -> None:
                         "line": line,
                         "p_hat": p_under,
                         "p_hat_raw": p_under_raw,
+                        "p_hat_model": p_under_model,
                         "odds": odds_under,
                         "book": book_under,
                         "p_implied": p_imp,
@@ -936,7 +946,8 @@ def main() -> None:
             if odds_yes and odds_yes > 0:
                 p_yes_raw = float(probs["p_btts_yes"])
                 p_imp = float(imp_norm.get("YES") or (1.0 / odds_yes))
-                p_yes = anchor_prob(p_yes_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_yes_raw
+                p_yes_model = anchor_prob(p_yes_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_yes_raw
+                p_yes, _ = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
                 edge_raw = p_yes_raw - p_imp
                 edge = p_yes - p_imp
@@ -947,6 +958,7 @@ def main() -> None:
                     "line": None,
                     "p_hat": p_yes,
                     "p_hat_raw": p_yes_raw,
+                    "p_hat_model": p_yes_model,
                     "odds": odds_yes,
                     "book": book_yes,
                     "p_implied": p_imp,
@@ -958,7 +970,8 @@ def main() -> None:
             if odds_no and odds_no > 0:
                 p_no_raw = float(probs["p_btts_no"])
                 p_imp = float(imp_norm.get("NO") or (1.0 / odds_no))
-                p_no = anchor_prob(p_no_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_no_raw
+                p_no_model = anchor_prob(p_no_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_no_raw
+                p_no, _ = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
                 edge_raw = p_no_raw - p_imp
                 edge = p_no - p_imp
@@ -969,6 +982,7 @@ def main() -> None:
                     "line": None,
                     "p_hat": p_no,
                     "p_hat_raw": p_no_raw,
+                    "p_hat_model": p_no_model,
                     "odds": odds_no,
                     "book": book_no,
                     "p_implied": p_imp,
