@@ -679,7 +679,7 @@ def main() -> None:
 
     out: List[Dict[str, Any]] = []
     tsv_lines: List[str] = []
-    tsv_lines.append("\\t".join([
+    tsv_lines.append("\t".join([
         "run_id",
         "created_at_utc",
         "kickoff_utc",
@@ -1231,7 +1231,7 @@ def main() -> None:
             if best_pick.get("odds") is not None:
                 odds_out = f'{float(best_pick["odds"]):.3f}'
 
-            tsv_lines.append("\\t".join([
+            tsv_lines.append("\t".join([
                 run_id,
                 created_at_utc,
                 kickoff_utc,
@@ -1289,13 +1289,13 @@ def main() -> None:
     os.makedirs(os.path.dirname(OUT_PATH) or ".", exist_ok=True)
     os.makedirs(os.path.dirname(OUT_TSV) or ".", exist_ok=True)
     Path(OUT_PATH).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    Path(OUT_TSV).write_text("\\n".join(tsv_lines), encoding="utf-8")
+    Path(OUT_TSV).write_text("\n".join(tsv_lines), encoding="utf-8")
 
     print(f"OK -> {OUT_PATH} (items={len(out)})")
     print(f"OK -> {OUT_TSV}")
     if PRINT_PICKS_LOG:
         print("PICKS_LOG_START")
-        print("\\n".join(tsv_lines))
+        print("\n".join(tsv_lines))
         print("PICKS_LOG_END")
 
 if __name__ == "__main__":
