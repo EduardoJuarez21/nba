@@ -13,6 +13,8 @@ from src.services import (
     _picks_path,
     _read_picks,
     apply_score_for_match,
+    fetch_goals,
+    list_soccer_leagues,
     queue_job,
     sync_results,
 )
@@ -358,6 +360,23 @@ def get_nfl_picks_for_day():
     data["day"] = day
     data["league"] = "nfl"
     return jsonify(data)
+
+
+@picks_bp.get("/goles")
+def get_goles():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not request.args.get("league"):
+        return jsonify({"status": "ok", "leagues": list_soccer_leagues()}), 200
+    if not day:
+        return jsonify({"status": "error", "error": "Falta day"}), 400
+    league = request.args.get("league", "ligamx").lower()
+    try:
+        items = fetch_goals(league, day)
+    except Exception as exc:
+        return jsonify({"status": "error", "error": str(exc)}), 400
+    return jsonify({"status": "ok" if items else "empty", "league": league, "day": day, "items": items}), 200
 
 
 @picks_bp.get("/predictions")

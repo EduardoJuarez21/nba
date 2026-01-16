@@ -106,6 +106,26 @@ def _apply_league_env(league: str) -> None:
     os.environ["ODDS_SPORT"] = odds
 
 
+def list_soccer_leagues() -> list[str]:
+    defaults = {
+        "epl",
+        "laliga",
+        "ligamx",
+        "seriea",
+        "bundesliga",
+        "ligue1",
+        "championship",
+        "primeiraliga",
+        "eredivisie",
+        "brasileirao",
+        "championsleague",
+        "euro",
+        "worldcup",
+        "facup",
+    }
+    return sorted(defaults)
+
+
 def _picks_path(league: str, day: str) -> str:
     return os.path.join("out", league, f"picks_{day}.tsv")
 
@@ -788,7 +808,7 @@ def _safe_int(val: object) -> int | None:
         return None
 
 
-def _fetch_scores_soccer(league: str, day: str) -> list:
+def _fetch_fixtures_soccer(league: str, day: str) -> list:
     api_key = os.getenv("API_FOOTBALL_KEY")
     if not api_key:
         raise ValueError("Falta API_FOOTBALL_KEY en .env")
@@ -824,23 +844,46 @@ def _fetch_scores_soccer(league: str, day: str) -> list:
         fx = item.get("fixture") or {}
         teams = item.get("teams") or {}
         goals = item.get("goals") or {}
+        status = fx.get("status") or {}
 
         home = (teams.get("home") or {}).get("name") or ""
         away = (teams.get("away") or {}).get("name") or ""
-        home_score = _safe_int(goals.get("home"))
-        away_score = _safe_int(goals.get("away"))
-        if home_score is None or away_score is None:
-            continue
         fixtures.append(
             {
+                "fixture_id": fx.get("id"),
                 "utc_kickoff": fx.get("date"),
                 "home": home,
                 "away": away,
+                "status_short": status.get("short"),
+                "status_long": status.get("long"),
+                "goals": {
+                    "home": _safe_int(goals.get("home")),
+                    "away": _safe_int(goals.get("away")),
+                },
+            }
+        )
+    return fixtures
+
+
+def _fetch_scores_soccer(league: str, day: str) -> list:
+    fixtures = _fetch_fixtures_soccer(league, day)
+    scored = []
+    for fx in fixtures:
+        goals = fx.get("goals") or {}
+        home_score = goals.get("home")
+        away_score = goals.get("away")
+        if home_score is None or away_score is None:
+            continue
+        scored.append(
+            {
+                "utc_kickoff": fx.get("utc_kickoff"),
+                "home": fx.get("home", ""),
+                "away": fx.get("away", ""),
                 "home_score": home_score,
                 "away_score": away_score,
             }
         )
-    return fixtures
+    return scored
 
 
 def _team_name_nba(team: dict) -> str:
@@ -940,6 +983,13 @@ def _fetch_scores(league: str, day: str) -> list:
     if league == "nfl":
         return _fetch_scores_nfl(day)
     return _fetch_scores_soccer(league, day)
+
+
+def fetch_goals(league: str, day: str) -> list:
+    league = league.lower().strip()
+    if league in ("nba", "nfl"):
+        raise ValueError("goles solo aplica a futbol")
+    return _fetch_fixtures_soccer(league, day)
 
 
 def _grade_pick(market: str, pick: str, line: float | None, home: int, away: int) -> str | None:
