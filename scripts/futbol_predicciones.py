@@ -23,7 +23,8 @@ import unicodedata
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
+from scripts.picks_audit import audit_match_picks
 
 from dotenv import load_dotenv
 
@@ -1181,10 +1182,14 @@ def main() -> None:
         if swapped:
             base_flags.append("ODDS_SWAPPED")
 
+        saved_keys: Set[Tuple[Any, Any, Any, Any]] = set()
+
         for best_pick, decision, row_flags in rows:
             flags = base_flags + (row_flags or [])
             if primary_key and _pick_key(best_pick) == primary_key:
                 flags.append("PRIMARY")
+            best_pick["_final_flags"] = flags.copy()
+            saved_keys.add(_pick_key(best_pick))
             flags_str = ",".join(sorted(set(flags))) if flags else ""
 
             tsv_lines.append("\t".join([
@@ -1215,6 +1220,27 @@ def main() -> None:
                 flags_str,
                 "",
             ]))
+
+        audit_match_picks(
+            league=LEAGUE,
+            day=DAY or None,
+            match_label=match_label,
+            kickoff_utc=str(kickoff_utc),
+            picks=[
+                {
+                    "market": pick.get("market"),
+                    "pick": pick.get("pick"),
+                    "line": pick.get("line"),
+                    "odds": pick.get("odds"),
+                    "ev": pick.get("ev"),
+                    "decision": decision,
+                    "flags": pick.get("_final_flags") or pick.get("flags") or [],
+                }
+                for pick, decision, *_ in pairs
+            ],
+            saved_keys=saved_keys,
+            note="auditoría de picks",
+        )
 
         out.append({
             "meta": {"run_id": run_id, "created_at_utc": created_at_utc, "league": LEAGUE, "day": DAY or None},

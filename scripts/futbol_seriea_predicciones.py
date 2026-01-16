@@ -22,7 +22,7 @@ import unicodedata
 import uuid
 import sys
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Tuple, List
+from typing import Any, Dict, Optional, Set, Tuple, List
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -32,6 +32,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
+from scripts.picks_audit import audit_match_picks
 
 load_dotenv()
 
@@ -1120,6 +1121,7 @@ def main() -> None:
             (best_ou_pick, ou_decision, ou_flags),
             (best_btts_pick, btts_decision, btts_flags),
         ]
+        pairs = list(rows)
 
         if ONE_PICK_PER_MATCH:
             bet_rows = [r for r in rows if str(r[1] or "").startswith("BET")]
@@ -1191,11 +1193,14 @@ def main() -> None:
             base_flags.append("ODDS_NOT_FOUND")
         if swapped:
             base_flags.append("ODDS_SWAPPED")
+        saved_keys: Set[Tuple[Any, Any, Any, Any]] = set()
 
         for best_pick, decision, row_flags in rows:
             flags = base_flags + (row_flags or [])
             if primary_key and _pick_key(best_pick) == primary_key:
                 flags.append("PRIMARY")
+            best_pick["_final_flags"] = flags.copy()
+            saved_keys.add(_pick_key(best_pick))
 
             tsv_lines.append(
                 "\t".join(
@@ -1242,6 +1247,27 @@ def main() -> None:
                 "best_ou_pick": {"decision": ou_decision, "pick": best_ou_pick},
                 "best_btts_pick": {"decision": btts_decision, "pick": best_btts_pick},
             }
+        )
+
+        audit_match_picks(
+            league=LEAGUE,
+            day=DAY or None,
+            match_label=match_label,
+            kickoff_utc=kickoff_utc,
+            picks=[
+                {
+                    "market": pick.get("market"),
+                    "pick": pick.get("pick"),
+                    "line": pick.get("line"),
+                    "odds": pick.get("odds"),
+                    "ev": pick.get("ev"),
+                    "decision": decision,
+                    "flags": pick.get("_final_flags") or pick.get("flags") or [],
+                }
+                for pick, decision, *_ in pairs
+            ],
+            saved_keys=saved_keys,
+            note="auditoría de picks",
         )
 
     os.makedirs(os.path.dirname(OUT_PATH) or ".", exist_ok=True)

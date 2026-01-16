@@ -6,7 +6,7 @@ import unicodedata
 import uuid
 import sys
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Tuple, List
+from typing import Any, Dict, Optional, Set, Tuple, List
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -15,6 +15,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
+from scripts.picks_audit import audit_match_picks
 
 load_dotenv()
 
@@ -1237,11 +1238,14 @@ def main() -> None:
         primary_key = _pick_key(primary_pick) if primary_pick else None
 
         books_count = len({c.get("book") for c in candidates if c.get("book")})
+        saved_keys: Set[Tuple[Any, Any, Any, Any]] = set()
 
         for best_pick, decision in rows:
             flags = list(base_flags)
             if primary_key and _pick_key(best_pick) == primary_key:
                 flags.append("PRIMARY")
+            best_pick["_final_flags"] = flags.copy()
+            saved_keys.add(_pick_key(best_pick))
             flags_str = ",".join(flags) if flags else ""
 
             tsv_lines.append(
@@ -1274,6 +1278,27 @@ def main() -> None:
                     "",
                 ])
             )
+
+        audit_match_picks(
+            league=LEAGUE,
+            day=DAY or None,
+            match_label=match_label,
+            kickoff_utc=str(kickoff_utc),
+            picks=[
+                {
+                    "market": pick.get("market"),
+                    "pick": pick.get("pick"),
+                    "line": pick.get("line"),
+                    "odds": pick.get("odds"),
+                    "ev": pick.get("ev"),
+                    "decision": decision,
+                    "flags": pick.get("_final_flags") or pick.get("flags") or [],
+                }
+                for pick, decision, *_ in pairs
+            ],
+            saved_keys=saved_keys,
+            note="auditoría de picks",
+        )
 
         out.append({
             "match": m,
