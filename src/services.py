@@ -130,6 +130,16 @@ def _picks_path(league: str, day: str) -> str:
     return os.path.join("out", league, f"picks_{day}.tsv")
 
 
+def _float_env(name: str, default: str) -> float:
+    try:
+        return float(os.getenv(name, default))
+    except (TypeError, ValueError):
+        return float(default)
+
+PICKS_ODDS_MIN = _float_env("PICKS_ODDS_MIN", "1.30")
+PICKS_EV_MIN = _float_env("PICKS_EV_MIN", "0.0")
+
+
 def _db_url() -> str | None:
     return os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL")
 
@@ -205,12 +215,26 @@ def _parse_picks_rows(tsv_text: str):
             return int(float(val)) if val else None
 
         decision = (row.get("decision") or "").strip().upper()
-        bet_flag = 1 if decision.startswith("BET") else 0
+        flags_raw = row.get("flags") or ""
+        flag_list = [f.strip().upper() for f in flags_raw.split(",") if f.strip()]
+        is_primary = "PRIMARY" in flag_list
         line_val = row.get("line") or ""
         market = row.get("pick_market") or row.get("market") or "NO_PICK"
         if not line_val and str(market).upper() in ("ML", "BTTS"):
             line_val = "0"
         pick = row.get("pick") or "NO_PICK"
+        odds_val = to_float(row.get("odds", ""))
+        ev_val = to_float(row.get("ev", ""))
+        eligible_for_filters = (
+            odds_val is not None
+            and ev_val is not None
+            and odds_val >= PICKS_ODDS_MIN
+            and ev_val >= PICKS_EV_MIN
+        )
+        if eligible_for_filters:
+            bet_flag = 1 if is_primary else 2
+        else:
+            bet_flag = 0
         rows.append(
             {
                 "run_id": row.get("run_id") or None,
@@ -221,7 +245,7 @@ def _parse_picks_rows(tsv_text: str):
                 "market": market,
                 "pick": pick,
                 "line": float(line_val) if line_val else None,
-                "odds": to_float(row.get("odds", "")),
+                "odds": odds_val,
                 "book": row.get("book") or None,
                 "books_count": to_int(row.get("books_count", "")),
                 "lambda_home": to_float(row.get("lambda_home", "")),
@@ -232,7 +256,7 @@ def _parse_picks_rows(tsv_text: str):
                 "p_hat": to_float(row.get("p_hat", "")),
                 "p_implied": to_float(row.get("p_implied", "")),
                 "edge": to_float(row.get("edge", "")),
-                "ev": to_float(row.get("ev", "")),
+                "ev": ev_val,
                 "hh_games": to_int(row.get("hh_games", "")),
                 "aa_games": to_int(row.get("aa_games", "")),
                 "decision": row.get("decision") or None,
