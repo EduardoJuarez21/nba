@@ -584,7 +584,6 @@ def find_odds_for_match(
     best = None
     best_diff = 10**18
     swapped_best = False
-    tol = MATCH_TIME_TOL_MIN * 60
 
     for ev in odds_by_day.get(day, []):
         ko = ev.get("kickoff_utc")
@@ -595,8 +594,6 @@ def find_odds_for_match(
         except Exception:
             continue
         diff = abs((dt2 - dt).total_seconds())
-        if diff > tol:
-            continue
 
         eh = ev.get("home_norm") or norm_team(ev.get("home", ""))
         ea = ev.get("away_norm") or norm_team(ev.get("away", ""))
@@ -1154,6 +1151,21 @@ def main() -> None:
 
         if BETS_ONLY:
             rows = [r for r in rows if str(r[1] or "").startswith("BET")]
+
+        def _eligible_output(pick: Dict[str, Any]) -> bool:
+            odds = pick.get("odds")
+            ev = pick.get("ev")
+            if odds is None or ev is None:
+                return False
+            try:
+                return float(odds) >= ODDS_MIN and float(ev) >= 0.0
+            except Exception:
+                return False
+
+        rows = [r for r in rows if _eligible_output(r[0])]
+        if not rows:
+            if not WRITE_NO_BET:
+                continue
 
         def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
             return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))

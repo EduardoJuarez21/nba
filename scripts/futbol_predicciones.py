@@ -1134,6 +1134,21 @@ def main() -> None:
         if BETS_ONLY:
             rows = [r for r in rows if str(r[1] or "").startswith("BET")]
 
+        def _eligible_output(pick: Dict[str, Any]) -> bool:
+            odds = pick.get("odds")
+            ev = pick.get("ev")
+            if odds is None or ev is None:
+                return False
+            try:
+                return float(odds) >= ODDS_MIN and float(ev) >= 0.0
+            except Exception:
+                return False
+
+        rows = [r for r in rows if _eligible_output(r[0])]
+        if not rows:
+            if not WRITE_NO_BET:
+                continue
+
         def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
             return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
 
