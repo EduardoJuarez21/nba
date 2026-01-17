@@ -181,7 +181,7 @@ def main() -> None:
         Path(OUT_TSV).parent.mkdir(parents=True, exist_ok=True)
         Path(OUT_PATH).write_text(json.dumps([], ensure_ascii=False, indent=2), encoding="utf-8")
         Path(OUT_TSV).write_text(
-            "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tmatch_id\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult\n",
+            "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tmatch_id\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\texp_total\texp_margin\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult\n",
             encoding="utf-8",
         )
         print(f"OK -> {OUT_PATH} (items=0)")
@@ -193,7 +193,7 @@ def main() -> None:
 
     out: List[Dict[str, Any]] = []
     tsv_lines = [
-        "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tmatch_id\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult"
+        "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tmatch_id\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\texp_total\texp_margin\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult"
     ]
 
     for item in ctx:
@@ -455,6 +455,8 @@ def main() -> None:
                         f"{p_home_base:.4f}",
                         f"{p_draw_base:.4f}",
                         f"{p_away_base:.4f}",
+                        f"{exp_total:.4f}",
+                        f"{exp_margin:.4f}",
                         f"{p_hat:.4f}" if isinstance(p_hat, (int, float)) else "",
                         f"{p_imp:.4f}" if isinstance(p_imp, (int, float)) else "",
                         f"{edge:.4f}" if isinstance(edge, (int, float)) else "",

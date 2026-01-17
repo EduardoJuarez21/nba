@@ -50,14 +50,29 @@ EPL_CONFIG = {
     "OU_LINES": [2.0, 2.5, 3.0],
     "ALLOWED_STATUS": {"TIMED", "SCHEDULED"},
 
-    # betting rules
-    "ODDS_MIN": 1.40,
+    # === base minima (modelo) ===
     "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.0,
     "P_MIN_OU": 0.50,
-    "EV_MIN_OU": 0.0,
     "P_MIN_BTTS": 0.50,
-    "EV_MIN_BTTS": 0.0,
+
+    # === TIERS (bet=1 / bet=2) ===
+    # Tier 1 (apostable)
+    "ODDS_MIN_1": 1.55,
+    "EV_MIN_ML_1": 0.02,
+    "EV_MIN_OU_1": 0.02,
+    "EV_MIN_BTTS_1": 0.02,
+    "EDGE_MIN_ML_1": 0.02,
+    "EDGE_MIN_OU_1": 0.02,
+    "EDGE_MIN_BTTS_1": 0.02,
+
+    # Tier 2 (secundario, más volumen)
+    "ODDS_MIN_2": 1.40,
+    "EV_MIN_ML_2": 0.005,
+    "EV_MIN_OU_2": 0.005,
+    "EV_MIN_BTTS_2": 0.005,
+    "EDGE_MIN_ML_2": 0.005,
+    "EDGE_MIN_OU_2": 0.005,
+    "EDGE_MIN_BTTS_2": 0.005,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -67,7 +82,7 @@ EPL_CONFIG = {
 
     # market anchoring
     "ANCHOR_TO_MARKET": True,
-    "ANCHOR_K": 20.0,  # lower -> more anchoring for small samples
+    "ANCHOR_K": 20.0,  # lower -> más anchoring
 
     # normalize totals
     "TOTAL_NORM_TO_LEAGUE_AVG": True,
@@ -106,14 +121,28 @@ H2H_MIN_N = int(EPL_CONFIG["H2H_MIN_N"])
 OU_LINES = list(EPL_CONFIG["OU_LINES"])
 ALLOWED_STATUS = set(EPL_CONFIG["ALLOWED_STATUS"])
 
-# betting rules
-ODDS_MIN = float(EPL_CONFIG["ODDS_MIN"])
+# base minima
 P_MIN_ML = float(EPL_CONFIG["P_MIN_ML"])
-EV_MIN_ML = float(EPL_CONFIG["EV_MIN_ML"])
 P_MIN_OU = float(EPL_CONFIG["P_MIN_OU"])
-EV_MIN_OU = float(EPL_CONFIG["EV_MIN_OU"])
-P_MIN_BTTS = float(EPL_CONFIG.get("P_MIN_BTTS", 0.52))
-EV_MIN_BTTS = float(EPL_CONFIG.get("EV_MIN_BTTS", 0.02))
+P_MIN_BTTS = float(EPL_CONFIG["P_MIN_BTTS"])
+
+# tiers
+ODDS_MIN_1 = float(EPL_CONFIG["ODDS_MIN_1"])
+ODDS_MIN_2 = float(EPL_CONFIG["ODDS_MIN_2"])
+
+EV_MIN_ML_1 = float(EPL_CONFIG["EV_MIN_ML_1"])
+EV_MIN_OU_1 = float(EPL_CONFIG["EV_MIN_OU_1"])
+EV_MIN_BTTS_1 = float(EPL_CONFIG["EV_MIN_BTTS_1"])
+EDGE_MIN_ML_1 = float(EPL_CONFIG["EDGE_MIN_ML_1"])
+EDGE_MIN_OU_1 = float(EPL_CONFIG["EDGE_MIN_OU_1"])
+EDGE_MIN_BTTS_1 = float(EPL_CONFIG["EDGE_MIN_BTTS_1"])
+
+EV_MIN_ML_2 = float(EPL_CONFIG["EV_MIN_ML_2"])
+EV_MIN_OU_2 = float(EPL_CONFIG["EV_MIN_OU_2"])
+EV_MIN_BTTS_2 = float(EPL_CONFIG["EV_MIN_BTTS_2"])
+EDGE_MIN_ML_2 = float(EPL_CONFIG["EDGE_MIN_ML_2"])
+EDGE_MIN_OU_2 = float(EPL_CONFIG["EDGE_MIN_OU_2"])
+EDGE_MIN_BTTS_2 = float(EPL_CONFIG["EDGE_MIN_BTTS_2"])
 
 # guardrails
 ODDS_MAX_ML = float(EPL_CONFIG["ODDS_MAX_ML"])
@@ -165,14 +194,12 @@ ALIASES_BY_LEAGUE = {
         "brighton and hove albion": "brighton",
         "nottingham forest": "nottingham forest",
     },
-    # keep other leagues in case you reuse this file
     "laliga": {},
     "seriea": {},
     "bundesliga": {},
     "ligamx": {},
     "ligue1": {},
 }
-
 ALIASES = ALIASES_BY_LEAGUE.get(LEAGUE, {})
 
 def norm_team(name: str) -> str:
@@ -186,17 +213,9 @@ def norm_team(name: str) -> str:
     return ALIASES.get(s, s)
 
 def parse_iso_z(s: str) -> datetime:
-    """
-    Soporta:
-    - '2026-01-08 20:00:00+00'
-    - '2026-01-08 20:00:00+00:00'
-    - '2026-01-08T20:00:00Z'
-    - '2026-01-08T20:00:00+00:00'
-    """
     if not s:
         raise ValueError("empty datetime")
     x = str(s).strip().replace("Z", "+00:00")
-    # '+00' -> '+00:00'
     if re.search(r"[+-]\d{2}$", x):
         x = x + ":00"
     return datetime.fromisoformat(x).astimezone(timezone.utc)
@@ -260,9 +279,6 @@ def probs_from_lambdas(lh: float, la: float, max_goals: int = 10) -> Dict[str, f
     }
 
 def shrink_btts_prob(p_yes: float, games_eff: int, min_games: int = 6) -> float:
-    """
-    Con poca muestra, mezcla con 50/50 para evitar BTTS extremos por ruido.
-    """
     if games_eff is None or games_eff <= 0:
         return 0.5
     if games_eff >= min_games:
@@ -277,18 +293,15 @@ def prob_total_leq(k: int, lam_total: float, max_goals: int) -> float:
     return s
 
 def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: int) -> Dict[str, float]:
-    """
-    Para líneas .0 y .5. (Las .25/.75 se componen afuera con split 50/50)
-    """
     lam_total = lam_home + lam_away
     frac = round(line - int(line), 2)
     base = int(line)
 
     def over_x(x: float) -> float:
         if x % 1 == 0.0:
-            return 1.0 - prob_total_leq(int(x), lam_total, max_goals)  # T >= x+1
+            return 1.0 - prob_total_leq(int(x), lam_total, max_goals)
         if x % 1 == 0.5:
-            return 1.0 - prob_total_leq(int(x), lam_total, max_goals)  # T >= base+1
+            return 1.0 - prob_total_leq(int(x), lam_total, max_goals)
         raise ValueError("Solo soporta x.0 o x.5")
 
     def under_x(x: float) -> float:
@@ -312,11 +325,6 @@ def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: 
     return {"line": line, "p_over": 0.0, "p_under": 0.0, "p_push": 0.0}
 
 def asian_total_components(line: float) -> List[Tuple[float, float]]:
-    """
-    Soporta .25 y .75 como split 50/50:
-      2.25 -> 2.0 (50%) + 2.5 (50%)
-      2.75 -> 2.5 (50%) + 3.0 (50%)
-    """
     frac = round(line - math.floor(line), 2)
     base = float(math.floor(line))
 
@@ -335,11 +343,6 @@ def ev_decimal(p_win: float, odds: float, p_push: float = 0.0) -> float:
     return p_win * (float(odds) - 1.0) - p_lose
 
 def break_even_p_win(odds: float, p_push: float = 0.0) -> float:
-    """
-    Prob mínima de ganar (sin incluir push) para EV>=0.
-    - sin push: 1/odds
-    - con push: (1-p_push)/odds
-    """
     odds = float(odds or 0.0)
     if odds <= 0:
         return 1.0
@@ -361,9 +364,6 @@ def implied_win_probs_with_push(odds_over: float, odds_under: float, p_push: flo
     return _clamp(p_over_share * mass, 0.0, 1.0), _clamp(p_under_share * mass, 0.0, 1.0)
 
 def anchor_prob(p_hat: float, p_market_fair: float, games_eff: int, k: float) -> float:
-    """
-    Mezcla p_hat con p_market_fair (no-vig) según evidencia (games_eff).
-    """
     p_hat = _clamp(float(p_hat), 0.0, 1.0)
     p_market_fair = _clamp(float(p_market_fair), 0.0, 1.0)
     if not ANCHOR_TO_MARKET:
@@ -569,9 +569,6 @@ def load_json_if_exists(path: str) -> Any:
     return json.loads(p.read_text(encoding="utf-8"))
 
 def build_odds_index(odds_items: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
-    """
-    Index por día robusto (usa parse_iso_z) y cachea home_norm/away_norm.
-    """
     idx: Dict[str, List[Dict[str, Any]]] = {}
     for ev in odds_items or []:
         ko = ev.get("kickoff_utc")
@@ -657,7 +654,7 @@ TSV_HEADER = "\t".join([
     "p_draw",
     "p_away",
     "p_hat",
-    "p_implied",  # break-even (win prob)
+    "p_implied",
     "edge",
     "edge_raw",
     "ev",
@@ -677,6 +674,88 @@ def _uniq_keep_order(items: List[str]) -> List[str]:
             seen.add(x)
             out.append(x)
     return out
+
+# =========================
+# Tiers helpers
+# =========================
+def _tier_thresholds(market: str, tier: int) -> Tuple[float, float, float]:
+    """
+    returns: (odds_min, ev_min, edge_min)
+    """
+    if tier == 1:
+        if market == "ML":
+            return ODDS_MIN_1, EV_MIN_ML_1, EDGE_MIN_ML_1
+        if market == "OU":
+            return ODDS_MIN_1, EV_MIN_OU_1, EDGE_MIN_OU_1
+        return ODDS_MIN_1, EV_MIN_BTTS_1, EDGE_MIN_BTTS_1
+
+    # tier 2
+    if market == "ML":
+        return ODDS_MIN_2, EV_MIN_ML_2, EDGE_MIN_ML_2
+    if market == "OU":
+        return ODDS_MIN_2, EV_MIN_OU_2, EDGE_MIN_OU_2
+    return ODDS_MIN_2, EV_MIN_BTTS_2, EDGE_MIN_BTTS_2
+
+def _passes_common_filters(market: str, c: Dict[str, Any]) -> bool:
+    odds = c.get("odds")
+    p_hat = c.get("p_hat")
+    ev = c.get("ev")
+    edge = c.get("edge")
+
+    if odds is None or p_hat is None or ev is None or edge is None:
+        return False
+
+    try:
+        odds = float(odds)
+        p_hat = float(p_hat)
+        ev = float(ev)
+        edge = float(edge)
+    except Exception:
+        return False
+
+    # base mins
+    if market == "ML" and p_hat < P_MIN_ML:
+        return False
+    if market == "OU" and p_hat < P_MIN_OU:
+        return False
+    if market == "BTTS" and p_hat < P_MIN_BTTS:
+        return False
+
+    # ML max odds guardrail
+    if market == "ML" and odds > ODDS_MAX_ML:
+        return False
+
+    # longshot guardrails
+    if odds >= 3.0:
+        if edge > EDGE_MAX:
+            return False
+        if ev > EV_MAX:
+            return False
+
+    return True
+
+def _classify_tier(market: str, c: Dict[str, Any]) -> int:
+    """
+    returns: 1, 2, or 3 (3 = no bet)
+    """
+    if not _passes_common_filters(market, c):
+        return 3
+
+    odds = float(c["odds"])
+    ev = float(c["ev"])
+    edge = float(c["edge"])
+
+    # try tier 1 first
+    o_min, ev_min, ed_min = _tier_thresholds(market, 1)
+    if odds >= o_min and ev >= ev_min and edge >= ed_min:
+        return 1
+
+    # then tier 2
+    o_min, ev_min, ed_min = _tier_thresholds(market, 2)
+    if odds >= o_min and ev >= ev_min and edge >= ed_min:
+        return 2
+
+    return 3
 
 # =========================
 # Main
@@ -704,7 +783,6 @@ def main() -> None:
             enriched_by_id[mid] = it
 
     odds_by_day = build_odds_index(odds_data or [])
-
     calibrators, _ = load_or_train_calibrators(LEAGUE)
 
     run_id = uuid.uuid4().hex
@@ -787,7 +865,6 @@ def main() -> None:
         lam_home, lam_away = normalize_lambdas_to_league_avg(lam_home, lam_away, league_total)
 
         probs = probs_from_lambdas(lam_home, lam_away, MAX_GOALS)
-
         odds_ev, swapped = find_odds_for_match(odds_by_day, kickoff_utc, home, away)
 
         # evidence
@@ -829,7 +906,6 @@ def main() -> None:
                 odds_map[side] = (odds, q.get("book"))
                 imp_raw[side] = 1.0 / odds
 
-            # anchor ONLY if 3-way available (safer)
             imp_norm: Dict[str, float] = {}
             if len(imp_raw) == 3:
                 s = sum(imp_raw.values())
@@ -869,7 +945,7 @@ def main() -> None:
                     "p_hat_model": p_hat_model,
                     "odds": odds,
                     "book": book,
-                    "p_implied": p_be,  # break-even
+                    "p_implied": p_be,
                     "edge": edge,
                     "edge_raw": edge_raw,
                     "ev": ev,
@@ -1074,16 +1150,8 @@ def main() -> None:
                     "flags": flags,
                 })
 
-        def pick_best(market: str, cand_list: List[Dict[str, Any]], ml_quality_ok: bool) -> Tuple[Dict[str, Any], str]:
-            if market == "ML":
-                p_min, ev_min = P_MIN_ML, EV_MIN_ML
-                required_sides = 3
-            elif market == "BTTS":
-                p_min, ev_min = P_MIN_BTTS, EV_MIN_BTTS
-                required_sides = 2
-            else:
-                p_min, ev_min = P_MIN_OU, EV_MIN_OU
-                required_sides = None
+        def pick_best(market: str, cand_list: List[Dict[str, Any]], ml_quality_ok: bool) -> Tuple[Dict[str, Any], str, int]:
+            required_sides = 3 if market == "ML" else 2 if market == "BTTS" else None
 
             decision_suffix = None
             if market == "ML" and not ml_quality_ok:
@@ -1096,46 +1164,58 @@ def main() -> None:
                     odds_complete = False
                     decision_suffix = decision_suffix or "ODDS_INCOMPLETE"
 
-            bettable: List[Dict[str, Any]] = []
-            for c in cand_list:
-                odds = c.get("odds")
-                ev = c.get("ev")
-                p_hat = c.get("p_hat")
-                if odds is None or ev is None or p_hat is None:
-                    continue
-                if float(odds) < ODDS_MIN:
-                    continue
-                if market == "ML" and float(odds) > ODDS_MAX_ML:
-                    continue
-                if float(p_hat) < p_min:
-                    continue
-                if float(ev) < ev_min:
-                    continue
-
-                if float(odds) >= 3.0:
-                    edge = c.get("edge")
-                    if edge is not None and float(edge) > EDGE_MAX:
-                        continue
-                    if float(ev) > EV_MAX:
-                        continue
-
-                bettable.append(c)
-
             if market == "ML" and not ml_quality_ok:
-                bettable = []
+                odds_complete = False
+
             if not odds_complete:
-                bettable = []
+                if cand_list:
+                    best = max(cand_list, key=lambda x: (x.get("ev", -9999.0), x.get("edge", -9999.0), x.get("p_hat", 0.0)))
+                    return best, f"NO_BET_{decision_suffix}", 3
+                # fallback lean
+                return ({
+                    "market": market,
+                    "pick": "HOME",
+                    "line": None,
+                    "p_hat": None,
+                    "odds": None,
+                    "book": None,
+                    "p_implied": None,
+                    "edge": None,
+                    "edge_raw": None,
+                    "ev": None,
+                    "flags": base_flags.copy(),
+                }, f"NO_BET_{decision_suffix}", 3)
 
-            if bettable:
-                return max(bettable, key=lambda x: (x.get("p_hat", 0.0), x.get("ev", -9999.0))), "BET"
+            # classify tiers
+            tier1 = []
+            tier2 = []
+            for c in cand_list:
+                t = _classify_tier(market, c)
+                if t == 1:
+                    tier1.append(c)
+                elif t == 2:
+                    tier2.append(c)
 
+            def best_by_value(items: List[Dict[str, Any]]) -> Dict[str, Any]:
+                # EV-first, luego edge, luego p_hat
+                return max(items, key=lambda x: (x.get("ev", -9999.0), x.get("edge", -9999.0), x.get("p_hat", 0.0)))
+
+            if tier1:
+                best = best_by_value(tier1)
+                return best, "BET", 1
+
+            if tier2:
+                best = best_by_value(tier2)
+                return best, "BET_2", 2
+
+            # no bet: mostrar el "mejor" candidato (EV-first) solo informativo
             if cand_list:
-                best = max(cand_list, key=lambda x: (x.get("p_hat", 0.0), (x.get("ev") if x.get("ev") is not None else -9999.0)))
+                best = best_by_value(cand_list)
                 if decision_suffix:
-                    return best, f"NO_BET_{decision_suffix}"
-                return best, "NO_BET"
+                    return best, f"NO_BET_{decision_suffix}", 3
+                return best, "NO_BET", 3
 
-            # fallback lean
+            # fallback lean sin odds
             if market == "ML":
                 ml_best = max([("HOME", probs["p_home"]), ("DRAW", probs["p_draw"]), ("AWAY", probs["p_away"])], key=lambda x: x[1])
                 return ({
@@ -1151,7 +1231,7 @@ def main() -> None:
                     "edge_raw": None,
                     "ev": None,
                     "flags": base_flags.copy(),
-                }, "LEAN_NO_ODDS")
+                }, "LEAN_NO_ODDS", 3)
 
             if market == "BTTS":
                 btts_pick = "YES" if probs["p_btts_yes"] >= probs["p_btts_no"] else "NO"
@@ -1169,7 +1249,7 @@ def main() -> None:
                     "edge_raw": None,
                     "ev": None,
                     "flags": base_flags.copy(),
-                }, "LEAN_NO_ODDS")
+                }, "LEAN_NO_ODDS", 3)
 
             best_ou = None
             for line in OU_LINES:
@@ -1191,7 +1271,7 @@ def main() -> None:
                         "ev": None,
                         "flags": base_flags.copy(),
                     }
-            return best_ou, "LEAN_NO_ODDS"
+            return best_ou, "LEAN_NO_ODDS", 3
 
         ml_candidates = [c for c in candidates if c["market"] == "ML"]
         ou_candidates = [c for c in candidates if c["market"] == "OU"]
@@ -1199,70 +1279,75 @@ def main() -> None:
 
         ml_quality_ok = (hh_games >= MIN_GAMES_SPLIT and aa_games >= MIN_GAMES_SPLIT)
 
-        best_ml_pick, ml_decision = pick_best("ML", ml_candidates, ml_quality_ok)
-        best_ou_pick, ou_decision = pick_best("OU", ou_candidates, ml_quality_ok)
-        best_btts_pick, btts_decision = pick_best("BTTS", btts_candidates, ml_quality_ok)
+        best_ml_pick, ml_decision, ml_bet = pick_best("ML", ml_candidates, ml_quality_ok)
+        best_ou_pick, ou_decision, ou_bet = pick_best("OU", ou_candidates, ml_quality_ok)
+        best_btts_pick, btts_decision, btts_bet = pick_best("BTTS", btts_candidates, ml_quality_ok)
 
         match_label = f"{home} vs {away}"
-        pairs = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision), (best_btts_pick, btts_decision)]
-        rows = pairs
+
+        rows: List[Tuple[Dict[str, Any], str, int]] = [
+            (best_ml_pick, ml_decision, ml_bet),
+            (best_ou_pick, ou_decision, ou_bet),
+            (best_btts_pick, btts_decision, btts_bet),
+        ]
+
+        # ONE_PICK_PER_MATCH: si hay bettable (1/2), quédate con el mejor global
+        if ONE_PICK_PER_MATCH:
+            bettable_rows = [r for r in rows if r[2] in (1, 2)]
+            if bettable_rows:
+                # prefer tier 1, luego EV, edge, p_hat
+                best_row = min(
+                    bettable_rows,
+                    key=lambda r: (
+                        r[2],
+                        -float(r[0].get("ev") or -9999.0),
+                        -float(r[0].get("edge") or -9999.0),
+                        -float(r[0].get("p_hat") or 0.0),
+                    ),
+                )
+                rows = [best_row]
+            elif BETS_ONLY:
+                rows = []
+            # si no hay bettable y no BETS_ONLY, se queda con los 3 informativos (o podrías dejar 1 LEAN)
 
         if BETS_ONLY:
-            rows = [r for r in rows if str(r[1] or "").startswith("BET")]
+            rows = [r for r in rows if r[2] in (1, 2)]
 
         if not rows and not WRITE_NO_BET:
             continue
 
-        def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
-            return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
-
-        def _pick_primary(rows_list: List[Tuple[Dict[str, Any], str]]) -> Optional[Dict[str, Any]]:
-            # prefer a BET pick if present
-            bet_rows = [r for r in rows_list if str(r[1] or "").startswith("BET")]
-            scan = bet_rows if bet_rows else rows_list
-
-            best_pick = None
-            best_p = None
-            for pick, _ in scan:
-                odds = pick.get("odds")
-                p_hat = pick.get("p_hat")
-                if odds is None or p_hat is None:
-                    continue
-                try:
-                    odds_val = float(odds)
-                    p_val = float(p_hat)
-                except Exception:
-                    continue
-                if odds_val < 1.60:
-                    continue
-                if best_pick is None or p_val > best_p:
-                    best_pick = pick
-                    best_p = p_val
-            return best_pick
-
-        primary_pick = _pick_primary(rows)
-        primary_key = _pick_key(primary_pick) if primary_pick else None
-        def _bet_level(pick: Dict[str, Any], decision: Optional[str]) -> int:
-            d = str(decision or "")
-            if not d.startswith("BET"):
-                return 3
-            if primary_key and _pick_key(pick) == primary_key:
-                return 1
-            return 2
+        # PRIMARY solo si hay al menos un bettable (1/2)
+        primary_key = None
+        bettable_rows = [r for r in rows if r[2] in (1, 2)]
+        if bettable_rows:
+            primary_row = min(
+                bettable_rows,
+                key=lambda r: (
+                    r[2],
+                    -float(r[0].get("ev") or -9999.0),
+                    -float(r[0].get("edge") or -9999.0),
+                    -float(r[0].get("p_hat") or 0.0),
+                ),
+            )
+            primary_pick = primary_row[0]
+            primary_key = (primary_pick.get("market"), primary_pick.get("pick"), primary_pick.get("line"), primary_pick.get("odds"))
 
         books_count = len({c.get("book") for c in candidates if c.get("book")})
-        saved_keys: Set[Tuple[Any, Any, Any, Any]] = set()
 
-        for best_pick, decision in rows:
+        for best_pick, decision, bet_level in rows:
             row_flags = list(best_pick.get("flags") or base_flags.copy())
-            if primary_key and _pick_key(best_pick) == primary_key:
-                row_flags.append("PRIMARY")
-            best_pick["_final_flags"] = row_flags.copy()
-            saved_keys.add(_pick_key(best_pick))
+            if primary_key:
+                key = (best_pick.get("market"), best_pick.get("pick"), best_pick.get("line"), best_pick.get("odds"))
+                if key == primary_key:
+                    row_flags.append("PRIMARY")
+
+            # tier flags (útiles para análisis)
+            if bet_level == 1:
+                row_flags.append("TIER1")
+            elif bet_level == 2:
+                row_flags.append("TIER2")
+
             flags_str = ",".join(_uniq_keep_order(row_flags))
-            bet_level = _bet_level(best_pick, decision)
-            best_pick["_bet_level"] = bet_level
-            best_pick["bet"] = bet_level
 
             odds_val = best_pick.get("odds")
             odds_str = ""
@@ -1303,7 +1388,7 @@ def main() -> None:
                     flags_str,
                     str(bet_level),
                     "",
-             ])
+                ])
             )
 
         out.append({
@@ -1326,9 +1411,9 @@ def main() -> None:
                 "event": odds_ev,
             },
             "candidates_value": candidates,
-            "best_ml_pick": {"decision": ml_decision, "pick": best_ml_pick},
-            "best_ou_pick": {"decision": ou_decision, "pick": best_ou_pick},
-            "best_btts_pick": {"decision": btts_decision, "pick": best_btts_pick},
+            "best_ml_pick": {"decision": ml_decision, "bet": ml_bet, "pick": best_ml_pick},
+            "best_ou_pick": {"decision": ou_decision, "bet": ou_bet, "pick": best_ou_pick},
+            "best_btts_pick": {"decision": btts_decision, "bet": btts_bet, "pick": best_btts_pick},
         })
 
     os.makedirs(os.path.dirname(OUT_PATH) or ".", exist_ok=True)
