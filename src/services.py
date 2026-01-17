@@ -1098,54 +1098,34 @@ def _fetch_scores_soccer(league: str, day: str) -> list:
     return scored
 
 
-def _team_name_nba(team: dict) -> str:
-    city = team.get("TEAM_CITY_NAME") or ""
-    name = team.get("TEAM_NICKNAME") or ""
-    if city and name:
-        return f"{city} {name}".strip()
-    return team.get("TEAM_NAME") or team.get("TEAM_ABBREVIATION") or ""
-
-
 def _fetch_scores_nba(day: str) -> list:
-    try:
-        from nba_api.stats.endpoints import scoreboardv2
-    except Exception as exc:
-        raise ValueError(f"nba_api not available: {exc}") from exc
-
-    data = scoreboardv2.ScoreboardV2(game_date=day).get_dict()
-    result_sets = data.get("resultSets") or []
-    sets_by_name = {rs.get("name"): rs for rs in result_sets if isinstance(rs, dict)}
-    game_header = sets_by_name.get("GameHeader") or {}
-    line_score = sets_by_name.get("LineScore") or {}
-
-    gh_headers = game_header.get("headers") or []
-    gh_rows = game_header.get("rowSet") or []
-    ls_headers = line_score.get("headers") or []
-    ls_rows = line_score.get("rowSet") or []
-
-    teams_by_id = {}
-    for row in ls_rows:
-        row_map = {ls_headers[i]: row[i] for i in range(len(ls_headers))}
-        tid = row_map.get("TEAM_ID")
-        if tid is not None:
-            teams_by_id[int(tid)] = row_map
+    dates = day.replace("-", "")
+    url = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+    r = requests.get(url, params={"dates": dates}, timeout=30)
+    if r.status_code >= 400:
+        raise ValueError(f"Error ESPN scoreboard: {r.status_code} {r.text[:200]}")
+    data = r.json()
 
     fixtures = []
-    for row in gh_rows:
-        g = {gh_headers[i]: row[i] for i in range(len(gh_headers))}
-        home_id = g.get("HOME_TEAM_ID")
-        away_id = g.get("VISITOR_TEAM_ID")
-        home = teams_by_id.get(int(home_id)) if home_id is not None else {}
-        away = teams_by_id.get(int(away_id)) if away_id is not None else {}
-        home_score = _safe_int(home.get("PTS"))
-        away_score = _safe_int(away.get("PTS"))
+    for ev in data.get("events") or []:
+        comps = ev.get("competitions") or []
+        if not comps:
+            continue
+        comp = comps[0]
+        competitors = comp.get("competitors") or []
+        home = next((c for c in competitors if c.get("homeAway") == "home"), {}) or {}
+        away = next((c for c in competitors if c.get("homeAway") == "away"), {}) or {}
+        home_team = (home.get("team") or {}).get("displayName") or ""
+        away_team = (away.get("team") or {}).get("displayName") or ""
+        home_score = _safe_int(home.get("score"))
+        away_score = _safe_int(away.get("score"))
         if home_score is None or away_score is None:
             continue
         fixtures.append(
             {
-                "utc_kickoff": g.get("GAME_DATE_EST") or day,
-                "home": _team_name_nba(home),
-                "away": _team_name_nba(away),
+                "utc_kickoff": ev.get("date") or day,
+                "home": home_team,
+                "away": away_team,
                 "home_score": home_score,
                 "away_score": away_score,
             }
