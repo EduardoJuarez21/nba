@@ -157,6 +157,21 @@ MATCH_TIME_TOL_MIN = int(LIGAMX_CONFIG["MATCH_TIME_TOL_MIN"])
 def _clamp(x: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, x))
 
+def p_min_ml_for_odds(odds: float) -> float:
+    """
+    P_MIN dinámico para ML:
+      - favoritos: mantenemos el filtro duro
+      - underdogs: permitimos p_hat < 0.50 si hay EV/edge real
+    """
+    o = float(odds or 0.0)
+    if o >= 3.0:
+        return 0.38
+    if o >= 2.40:
+        return 0.42
+    if o >= 2.00:
+        return 0.45
+    return P_MIN_ML  # default (favoritos)
+
 def parse_iso_z(s: str) -> datetime:
     """
     Soporta:
@@ -1092,15 +1107,15 @@ def main() -> None:
                     "flags": flags,
                 })
 
+        # =========================
+        # Selection (UPDATED)
+        # =========================
         def pick_best(market: str, cand_list: List[Dict[str, Any]], ml_quality_ok: bool) -> Tuple[Dict[str, Any], str]:
             if market == "ML":
-                p_min = P_MIN_ML
                 ev_min = EV_MIN_ML
             elif market == "BTTS":
-                p_min = P_MIN_BTTS
                 ev_min = EV_MIN_BTTS
             else:
-                p_min = P_MIN_OU
                 ev_min = EV_MIN_OU
 
             decision_suffix = None
@@ -1117,32 +1132,74 @@ def main() -> None:
                 odds = c.get("odds")
                 ev = c.get("ev")
                 p_hat = c.get("p_hat")
+                edge = c.get("edge")
+
                 if odds is None or ev is None or p_hat is None:
                     continue
+
+                try:
+                    odds = float(odds)
+                    ev = float(ev)
+                    p_hat = float(p_hat)
+                except Exception:
+                    continue
+
                 if odds < ODDS_MIN:
                     continue
                 if market == "ML" and odds > ODDS_MAX_ML:
                     continue
+
+                # ML: P_MIN dinámico por odds (permite underdogs con EV>0)
+                if market == "ML":
+                    p_min = p_min_ml_for_odds(odds)
+                elif market == "BTTS":
+                    p_min = P_MIN_BTTS
+                else:
+                    p_min = P_MIN_OU
+
                 if p_hat < p_min:
                     continue
                 if ev < ev_min:
                     continue
+
+                # guardrails para longshots
                 if odds >= 3.0:
-                    edge = c.get("edge")
-                    if edge is not None and edge > EDGE_MAX:
-                        continue
+                    if edge is not None:
+                        try:
+                            if float(edge) > EDGE_MAX:
+                                continue
+                        except Exception:
+                            pass
                     if ev > EV_MAX:
                         continue
+
                 bettable.append(c)
 
+            # si la calidad ML no pasa, anula ML BET (mantiene NO_BET)
             if market == "ML" and not ml_quality_ok:
                 bettable = []
 
+            # ✅ elegir por EV primero (luego edge, luego p_hat)
             if bettable:
-                return max(bettable, key=lambda x: (x.get("p_hat", 0.0), x.get("ev", -9999.0))), "BET"
+                best = max(
+                    bettable,
+                    key=lambda x: (
+                        float(x.get("ev") if x.get("ev") is not None else -9999.0),
+                        float(x.get("edge") if x.get("edge") is not None else -9999.0),
+                        float(x.get("p_hat") if x.get("p_hat") is not None else 0.0),
+                    ),
+                )
+                return best, "BET"
 
+            # NO_BET: aún así devuelve el “mejor candidato” por EV/p_hat para logging
             if cand_list:
-                best = max(cand_list, key=lambda x: (x.get("p_hat", 0.0), (x.get("ev") if x.get("ev") is not None else -9999.0)))
+                best = max(
+                    cand_list,
+                    key=lambda x: (
+                        float(x.get("ev") if x.get("ev") is not None else -9999.0),
+                        float(x.get("p_hat") if x.get("p_hat") is not None else 0.0),
+                    ),
+                )
                 if decision_suffix:
                     return best, f"NO_BET_{decision_suffix}"
                 return best, "NO_BET"
@@ -1217,7 +1274,6 @@ def main() -> None:
 
         match_label = f"{home} vs {away}"
         rows = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision), (best_btts_pick, btts_decision)]
-        pairs = list(rows)
 
         if BETS_ONLY:
             rows = [r for r in rows if str(r[1] or "").startswith("BET")]
@@ -1228,10 +1284,13 @@ def main() -> None:
         def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
             return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
 
+        # UPDATED: PRIMARY por EV (solo entre BET)
         def _pick_primary(rows_list: List[Tuple[Dict[str, Any], str]]) -> Optional[Dict[str, Any]]:
             best_pick = None
-            best_p = None
+            best_score = None
             for pick, decision in rows_list:
+                if not str(decision or "").startswith("BET"):
+                    continue
                 odds = pick.get("odds")
                 p_hat = pick.get("p_hat")
                 if odds is None or p_hat is None:
@@ -1241,14 +1300,19 @@ def main() -> None:
                     p_val = float(p_hat)
                 except Exception:
                     continue
-                if odds_val < 1.60:
-                    continue
-                # prioriza picks BET; si no hay, toma el mejor p_hat con odds>=1.60
-                bonus = 1.0 if str(decision).startswith("BET") else 0.0
-                score = (bonus, p_val)
-                if best_pick is None or score > (1.0 if best_p is None else best_p[0], 0.0 if best_p is None else best_p[1]):
+
+                ev_val = pick.get("ev")
+                edge_val = pick.get("edge")
+                try:
+                    ev_val = float(ev_val) if ev_val is not None else -9999.0
+                    edge_val = float(edge_val) if edge_val is not None else -9999.0
+                except Exception:
+                    ev_val, edge_val = -9999.0, -9999.0
+
+                score = (ev_val, edge_val, p_val, odds_val)
+                if best_pick is None or (best_score is not None and score > best_score) or best_score is None:
                     best_pick = pick
-                    best_p = score
+                    best_score = score
             return best_pick
 
         primary_pick = _pick_primary(rows)
