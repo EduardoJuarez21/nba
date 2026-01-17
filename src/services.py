@@ -3,7 +3,7 @@ import re
 import threading
 import unicodedata
 import uuid
-from datetime import timezone
+from datetime import date, datetime, timedelta, timezone
 from contextlib import contextmanager
 
 import psycopg2
@@ -190,6 +190,45 @@ def _db_put_picks(league: str, day: str, tsv_text: str) -> None:
                 (league, day, tsv_text),
             )
             conn.commit()
+
+
+def _db_upsert_calendar(league: str, fixtures: list[dict]) -> int:
+    if not fixtures:
+        return 0
+    with _db_conn() as conn:
+        if conn is None:
+            return 0
+        with conn.cursor() as cur:
+            values = [
+                (
+                    league,
+                    fx.get("match_id"),
+                    fx.get("kickoff_utc"),
+                    fx.get("home"),
+                    fx.get("away"),
+                    fx.get("status"),
+                    fx.get("matchday"),
+                )
+                for fx in fixtures
+            ]
+            cur.executemany(
+                """
+                insert into fixtures_calendar
+                (league, match_id, kickoff_utc, home, away, status, matchday)
+                values (%s, %s, %s, %s, %s, %s, %s)
+                on conflict (league, match_id)
+                do update set
+                  kickoff_utc = excluded.kickoff_utc,
+                  home = excluded.home,
+                  away = excluded.away,
+                  status = excluded.status,
+                  matchday = excluded.matchday,
+                  updated_at = now()
+                """,
+                values,
+            )
+            conn.commit()
+    return len(fixtures)
 
 
 def _parse_picks_rows(tsv_text: str):
@@ -894,6 +933,96 @@ def _fetch_fixtures_soccer(league: str, day: str) -> list:
             }
         )
     return fixtures
+
+
+def _to_utc_iso(dt_str: str) -> str:
+    dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).astimezone(timezone.utc)
+    return dt.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _status_to_internal(short: str) -> str:
+    short = (short or "").upper()
+    if short in ("NS", "TBD"):
+        return "SCHEDULED"
+    if short in ("1H", "2H", "HT", "ET", "P", "BT", "LIVE"):
+        return "TIMED"
+    if short in ("FT", "AET", "PEN"):
+        return "FINISHED"
+    return short or "SCHEDULED"
+
+
+def _fetch_calendar_apifootball(league: str, day: str | None, days_ahead: int) -> list:
+    api_key = os.getenv("API_FOOTBALL_KEY")
+    if not api_key:
+        raise ValueError("Falta API_FOOTBALL_KEY en .env")
+
+    league_id = (
+        os.getenv(f"{league.upper()}_LEAGUE_ID")
+        or os.getenv("API_FOOTBALL_LEAGUE_ID")
+        or os.getenv("LIGAMX_LEAGUE_ID")
+    )
+    if not league_id:
+        raise ValueError(f"Falta <LEAGUE>_LEAGUE_ID para '{league}' en .env")
+
+    if day:
+        base_day = date.fromisoformat(day)
+    else:
+        base_day = date.today()
+
+    season = (
+        os.getenv("API_FOOTBALL_SEASON")
+        or os.getenv(f"{league.upper()}_SEASON")
+        or str(base_day.year)
+    )
+    timezone_param = os.getenv("API_FOOTBALL_TIMEZONE", "")
+    base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
+
+    date_from = base_day.isoformat()
+    date_to = (base_day + timedelta(days=days_ahead)).isoformat()
+
+    headers = {"x-apisports-key": api_key}
+    params = {"league": league_id, "season": season, "from": date_from, "to": date_to}
+    if timezone_param:
+        params["timezone"] = timezone_param
+
+    r = requests.get(f"{base}/fixtures", headers=headers, params=params, timeout=25)
+    if r.status_code >= 400:
+        raise ValueError(f"API-Football error {r.status_code}: {r.text[:800]}")
+    payload = r.json()
+    if payload.get("errors"):
+        raise ValueError(f"API-Football error payload: {payload.get('errors')}")
+
+    fixtures = []
+    for item in payload.get("response", []):
+        fx = item.get("fixture") or {}
+        teams = item.get("teams") or {}
+        league_obj = item.get("league") or {}
+        status = fx.get("status") or {}
+
+        kickoff = fx.get("date")
+        home = (teams.get("home") or {}).get("name")
+        away = (teams.get("away") or {}).get("name")
+        match_id = fx.get("id")
+        if not match_id or not kickoff or not home or not away:
+            continue
+
+        fixtures.append(
+            {
+                "match_id": match_id,
+                "kickoff_utc": _to_utc_iso(kickoff),
+                "status": _status_to_internal(status.get("short")),
+                "matchday": league_obj.get("round"),
+                "home": home,
+                "away": away,
+            }
+        )
+    return fixtures
+
+
+def fetch_calendar_and_store(league: str, day: str | None, days_ahead: int) -> tuple[list[dict], int]:
+    fixtures = _fetch_calendar_apifootball(league, day, days_ahead)
+    saved = _db_upsert_calendar(league, fixtures)
+    return fixtures, saved
 
 
 def _fetch_scores_soccer(league: str, day: str) -> list:

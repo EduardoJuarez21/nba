@@ -3,7 +3,7 @@ import uuid
 
 from flask import Blueprint, jsonify, request
 
-from src.services import _db_conn, _db_put_picks_rows, _normalize_day, _picks_path
+from src.services import _db_conn, _db_put_picks_rows, _normalize_day, _picks_path, fetch_calendar_and_store
 
 db_bp = Blueprint("db", __name__)
 
@@ -93,3 +93,40 @@ def db_picks_rows_backfill():
     tsv_text = open(tsv_path, "r", encoding="utf-8").read()
     _db_put_picks_rows(league, day, tsv_text)
     return jsonify({"status": "ok", "league": league, "day": day})
+
+
+@db_bp.post("/calendario")
+def calendario_post():
+    payload = request.get_json(silent=True) or {}
+    league = (payload.get("league") or "").lower().strip()
+    if not league:
+        return jsonify({"status": "error", "error": "Falta league"}), 400
+
+    day_raw = payload.get("day")
+    day = _normalize_day(day_raw) if day_raw else None
+    if day_raw and not day:
+        return jsonify({"status": "error", "error": "Formato invalido para day. Usa YYYY-MM-DD."}), 400
+
+    days_ahead = payload.get("days_ahead", 0)
+    try:
+        days_ahead = int(days_ahead)
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "error": "days_ahead invalido"}), 400
+    if days_ahead < 0:
+        return jsonify({"status": "error", "error": "days_ahead no puede ser negativo"}), 400
+
+    try:
+        fixtures, saved = fetch_calendar_and_store(league, day, days_ahead)
+    except Exception as exc:
+        return jsonify({"status": "error", "error": str(exc)}), 400
+
+    return jsonify(
+        {
+            "status": "ok",
+            "league": league,
+            "day": day,
+            "days_ahead": days_ahead,
+            "fixtures": len(fixtures),
+            "saved": saved,
+        }
+    )
