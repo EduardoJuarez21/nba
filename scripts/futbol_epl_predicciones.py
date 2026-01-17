@@ -51,7 +51,7 @@ EPL_CONFIG = {
     "ALLOWED_STATUS": {"TIMED", "SCHEDULED"},
 
     # betting rules
-    "ODDS_MIN": 1.30,
+    "ODDS_MIN": 1.40,
     "P_MIN_ML": 0.50,
     "EV_MIN_ML": 0.0,
     "P_MIN_OU": 0.54,
