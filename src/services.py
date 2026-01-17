@@ -1115,8 +1115,8 @@ def _fetch_scores_nba(day: str) -> list:
         competitors = comp.get("competitors") or []
         home = next((c for c in competitors if c.get("homeAway") == "home"), {}) or {}
         away = next((c for c in competitors if c.get("homeAway") == "away"), {}) or {}
-        home_team = (home.get("team") or {}).get("displayName") or ""
-        away_team = (away.get("team") or {}).get("displayName") or ""
+        home_team = (home.get("team") or {}).get("shortDisplayName") or (home.get("team") or {}).get("displayName") or ""
+        away_team = (away.get("team") or {}).get("shortDisplayName") or (away.get("team") or {}).get("displayName") or ""
         home_score = _safe_int(home.get("score"))
         away_score = _safe_int(away.get("score"))
         if home_score is None or away_score is None:
