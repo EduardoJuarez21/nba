@@ -15,6 +15,7 @@ from src.services import (
     apply_score_for_match,
     fetch_goals,
     list_soccer_leagues,
+    picks_for_match_id,
     queue_job,
     sync_results,
 )
@@ -442,4 +443,19 @@ def apply_score():
         return jsonify({"status": "error", "error": "Score invalido"}), 400
 
     resp, code = apply_score_for_match(league, day, home, away, kickoff_utc, home_score, away_score)
+    return jsonify(resp), code
+
+
+@picks_bp.post("/picks/match")
+def picks_for_match():
+    payload = request.get_json(silent=True) or {}
+    league = (payload.get("league") or "").lower().strip()
+    match_id = payload.get("match_id")
+    if not league:
+        return jsonify({"status": "error", "error": "Falta league"}), 400
+    try:
+        match_id_val = int(match_id)
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "error": "match_id invalido"}), 400
+    resp, code = picks_for_match_id(league, match_id_val)
     return jsonify(resp), code
