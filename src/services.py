@@ -317,6 +317,8 @@ def _parse_picks_rows(tsv_text: str):
                 bet_flag = 1 if is_primary else 2
             else:
                 bet_flag = 3
+        if decision.startswith("LEAN"):
+            bet_flag = 2
         rows.append(
             {
                 "run_id": row.get("run_id") or None,
