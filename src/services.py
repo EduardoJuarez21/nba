@@ -281,6 +281,14 @@ def _parse_picks_rows(tsv_text: str):
         def to_int(val: str):
             return int(float(val)) if val else None
 
+        def to_int_or_str(val: str):
+            if val is None or val == "":
+                return None
+            try:
+                return int(float(val))
+            except Exception:
+                return None
+
         decision = (row.get("decision") or "").strip().upper()
         flags_raw = row.get("flags") or ""
         flag_list = [f.strip().upper() for f in flags_raw.split(",") if f.strip()]
@@ -314,6 +322,7 @@ def _parse_picks_rows(tsv_text: str):
                 "run_id": row.get("run_id") or None,
                 "created_at_utc": row.get("created_at_utc") or None,
                 "kickoff_utc": row.get("kickoff_utc") or None,
+                "match_id": to_int_or_str(row.get("match_id", "")),
                 "home": home,
                 "away": away,
                 "market": market,
@@ -522,6 +531,7 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
                 (
                     league,
                     day,
+                    r["match_id"],
                     r["run_id"],
                     r["created_at_utc"],
                     r["kickoff_utc"],
@@ -554,12 +564,13 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
             cur.executemany(
                 """
                 insert into picks_rows
-                (league, day, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet)
-                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                   on conflict (league, day, kickoff_utc, home, away, market, pick, line)
                 do update set
                   home = excluded.home,
                   away = excluded.away,
+                  match_id = excluded.match_id,
                   run_id = excluded.run_id,
                   created_at_utc = excluded.created_at_utc,
                   odds = excluded.odds,
@@ -694,7 +705,7 @@ def _db_get_picks_rows_raw(league: str, day: str) -> list:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                select kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
+                select kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
                 from picks_rows
                 where league = %s and day = %s
                 order by kickoff_utc asc, market asc
@@ -703,12 +714,13 @@ def _db_get_picks_rows_raw(league: str, day: str) -> list:
             )
             rows = cur.fetchall()
     items = []
-    for kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
+    for kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
         items.append(
             {
                 "kickoff_utc": kickoff_utc,
                 "home": home or "",
                 "away": away or "",
+                "match_id": match_id,
                 "market": market or "",
                 "pick": pick or "",
                 "line": line,
@@ -730,7 +742,7 @@ def _parse_tsv(tsv_text: str):
         return jsonify({"status": "empty", "items": []}), 200
     headers = lines[0].split("\t")
     items = []
-    keep = {"kickoff_utc", "match", "pick_market", "pick", "line", "p_hat", "ev"}
+    keep = {"kickoff_utc", "match_id", "match", "pick_market", "pick", "line", "p_hat", "ev"}
     for line in lines[1:]:
         parts = line.split("\t")
         row = {headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))}
@@ -745,7 +757,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                select kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
+                select kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
                 from picks_rows
                 where league = %s and day = %s
                 order by kickoff_utc asc, market asc
@@ -754,7 +766,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
             )
             rows = cur.fetchall()
     items = []
-    for kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
+    for kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
         if hasattr(kickoff_utc, "astimezone"):
             ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         else:
@@ -768,6 +780,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
         items.append(
             {
                 "kickoff_utc": ko,
+                "match_id": match_id,
                 "match": f"{home} vs {away}",
                 "home": home,
                 "away": away,
@@ -1400,12 +1413,16 @@ def _run_pipeline_for_day(league: str, day: str) -> str:
     return "ok"
 
 
-def _filter_match_picks(items: list[dict], home: str, away: str, kickoff_utc: object) -> list[dict]:
+def _filter_match_picks(items: list[dict], home: str, away: str, kickoff_utc: object, match_id: int | None) -> list[dict]:
     home_key = _normalize_team(home or "")
     away_key = _normalize_team(away or "")
     kickoff_str = _kickoff_str(kickoff_utc) if kickoff_utc else ""
+    match_id_str = str(match_id) if match_id is not None else ""
     matched = []
     for it in items:
+        if match_id_str and str(it.get("match_id") or "") == match_id_str:
+            matched.append(it)
+            continue
         if _normalize_team(it.get("home", "")) != home_key:
             continue
         if _normalize_team(it.get("away", "")) != away_key:
@@ -1471,7 +1488,13 @@ def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
             return {"status": "empty", "error": "No hay partidos para ese dia"}, 200
 
     items = _db_get_picks_rows(league, day)
-    matched = _filter_match_picks(items, fixture.get("home", ""), fixture.get("away", ""), kickoff_utc)
+    matched = _filter_match_picks(
+        items,
+        fixture.get("home", ""),
+        fixture.get("away", ""),
+        kickoff_utc,
+        fixture.get("match_id"),
+    )
 
     tsv_path = _picks_path(league, day)
     if os.path.exists(tsv_path):

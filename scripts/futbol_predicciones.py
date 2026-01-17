@@ -695,7 +695,7 @@ def main() -> None:
     created_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
     header = [
-        "run_id","created_at_utc","kickoff_utc","home","away","match",
+        "run_id","created_at_utc","kickoff_utc","home","away","match","match_id",
         "pick_market","pick","line","odds","book","books_count",
         "lambda_home","lambda_away","p_home","p_draw","p_away",
         "p_hat","p_implied","edge","ev","hh_games","aa_games",
@@ -1195,6 +1195,7 @@ def main() -> None:
                 str(home),
                 str(away),
                 match_label,
+                match_id,
                 str(best_pick.get("market") or ""),
                 str(best_pick.get("pick") or ""),
                 "" if best_pick.get("line") is None else str(best_pick.get("line")),

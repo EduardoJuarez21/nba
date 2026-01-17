@@ -705,7 +705,7 @@ def main() -> None:
     out: List[Dict[str, Any]] = []
     tsv_lines: List[str] = []
     tsv_lines.append("\t".join([
-        "run_id","created_at_utc","kickoff_utc","home","away","match",
+        "run_id","created_at_utc","kickoff_utc","home","away","match","match_id",
         "pick_market","pick","line","odds","book","books_count",
         "lambda_home","lambda_away","p_home","p_draw","p_away",
         "p_hat","p_implied_raw","p_implied_vigfree","edge_raw","edge_vigfree","ev",
@@ -1337,6 +1337,7 @@ def main() -> None:
                 home,
                 away,
                 match_label,
+                match_id,
                 best_pick["market"],
                 str(best_pick["pick"]),
                 "" if best_pick.get("line") is None else str(best_pick["line"]),
