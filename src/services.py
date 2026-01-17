@@ -800,20 +800,31 @@ def _db_get_picks_rows(league: str, day: str) -> list:
     return items
 
 
-def _db_has_picks_rows(league: str, day: str) -> bool:
+def _db_has_picks_rows(league: str, day: str, match_id: int | None = None) -> bool:
     with _db_conn() as conn:
         if conn is None:
             return False
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                select 1
-                from picks_rows
-                where league = %s and day = %s
-                limit 1
-                """,
-                (league, day),
-            )
+            if match_id is None:
+                cur.execute(
+                    """
+                    select 1
+                    from picks_rows
+                    where league = %s and day = %s
+                    limit 1
+                    """,
+                    (league, day),
+                )
+            else:
+                cur.execute(
+                    """
+                    select 1
+                    from picks_rows
+                    where league = %s and day = %s and match_id = %s
+                    limit 1
+                    """,
+                    (league, day, match_id),
+                )
             row = cur.fetchone()
     return bool(row)
 
@@ -1482,7 +1493,7 @@ def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
     if not day:
         return {"status": "error", "error": "No se pudo resolver el day del kickoff"}, 400
 
-    if not _db_has_picks_rows(league, day):
+    if not _db_has_picks_rows(league, day, fixture.get("match_id")):
         result = _run_pipeline_for_day(league, day)
         if result == "no_fixtures":
             return {"status": "empty", "error": "No hay partidos para ese dia"}, 200
