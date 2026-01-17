@@ -1485,9 +1485,7 @@ def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
         return {"status": "error", "error": "No se pudo resolver el day del kickoff"}, 400
 
     if not _db_has_picks_rows(league, day, fixture.get("match_id")):
-        result = _run_pipeline_for_day(league, day)
-        if result == "no_fixtures":
-            return {"status": "empty", "error": "No hay partidos para ese dia"}, 200
+        return {"status": "empty", "error": "No hay picks para ese partido"}, 200
 
     items = _db_get_picks_rows(league, day)
     matched = _filter_match_picks(

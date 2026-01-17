@@ -1024,7 +1024,7 @@ def main() -> None:
                 bettable = []
 
             if bettable:
-                best = max(bettable, key=lambda x: (x.get("ev", -9999.0), x.get("p_hat", 0.0)))
+                best = max(bettable, key=lambda x: (x.get("p_hat", 0.0), x.get("ev", -9999.0)))
                 return best, "BET", flags
 
             if cand_list:
