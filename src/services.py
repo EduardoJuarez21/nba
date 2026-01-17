@@ -1113,6 +1113,10 @@ def _fetch_scores_nba(day: str) -> list:
         if not comps:
             continue
         comp = comps[0]
+        status = comp.get("status") or {}
+        status_type = status.get("type") or {}
+        if not status_type.get("completed", False):
+            continue
         competitors = comp.get("competitors") or []
         home = next((c for c in competitors if c.get("homeAway") == "home"), {}) or {}
         away = next((c for c in competitors if c.get("homeAway") == "away"), {}) or {}
