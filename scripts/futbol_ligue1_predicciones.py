@@ -15,7 +15,6 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
-from scripts.picks_audit import audit_match_picks
 
 load_dotenv()
 
@@ -1153,20 +1152,8 @@ def main() -> None:
         if BETS_ONLY:
             rows = [r for r in rows if str(r[1] or "").startswith("BET")]
 
-        def _eligible_output(pick: Dict[str, Any]) -> bool:
-            odds = pick.get("odds")
-            ev = pick.get("ev")
-            if odds is None or ev is None:
-                return False
-            try:
-                return float(odds) >= ODDS_MIN and float(ev) >= 0.0
-            except Exception:
-                return False
-
-        rows = [r for r in rows if _eligible_output(r[0])]
-        if not rows:
-            if not WRITE_NO_BET:
-                continue
+        if not rows and not WRITE_NO_BET:
+            continue
 
         def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
             return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
@@ -1193,6 +1180,13 @@ def main() -> None:
 
         primary_pick = _pick_primary(rows)
         primary_key = _pick_key(primary_pick) if primary_pick else None
+        def _bet_level(pick: Dict[str, Any], decision: Optional[str]) -> int:
+            d = str(decision or "")
+            if not d.startswith("BET"):
+                return 3
+            if primary_key and _pick_key(pick) == primary_key:
+                return 1
+            return 2
 
         books_count = len({c.get("book") for c in candidates if c.get("book")})
         saved_keys: Set[Tuple[Any, Any, Any, Any]] = set()
@@ -1204,6 +1198,8 @@ def main() -> None:
             best_pick["_final_flags"] = row_flags.copy()
             saved_keys.add(_pick_key(best_pick))
             flags_str = ",".join(sorted(set(row_flags))) if row_flags else ""
+            result_level = _bet_level(best_pick, decision)
+            best_pick["_result_level"] = result_level
 
             tsv_lines.append("\t".join([
                 run_id,
@@ -1232,7 +1228,7 @@ def main() -> None:
                 str(aa_games),
                 str(decision),
                 flags_str,
-                "",
+                str(result_level),
             ]))
 
         out.append({
@@ -1259,27 +1255,6 @@ def main() -> None:
             "best_btts_pick": {"decision": btts_decision, "pick": best_btts_pick},
             "flags": sorted(set(flags)),
         })
-
-        audit_match_picks(
-            league=LEAGUE,
-            day=DAY or None,
-            match_label=match_label,
-            kickoff_utc=str(kickoff_utc),
-            picks=[
-                {
-                    "market": pick.get("market"),
-                    "pick": pick.get("pick"),
-                    "line": pick.get("line"),
-                    "odds": pick.get("odds"),
-                    "ev": pick.get("ev"),
-                    "decision": decision,
-                    "flags": pick.get("_final_flags") or pick.get("flags") or [],
-                }
-                for pick, decision, *_ in pairs
-            ],
-            saved_keys=saved_keys,
-            note="auditoría de picks",
-        )
 
     Path(OUT_PATH).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     Path(OUT_TSV).write_text("\n".join(tsv_lines) + "\n", encoding="utf-8")
