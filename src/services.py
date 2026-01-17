@@ -1106,6 +1106,7 @@ def _fetch_scores_nba(day: str) -> list:
         raise ValueError(f"Error ESPN scoreboard: {r.status_code} {r.text[:200]}")
     data = r.json()
 
+
     fixtures = []
     for ev in data.get("events") or []:
         comps = ev.get("competitions") or []
@@ -1311,10 +1312,16 @@ def sync_results(league: str, day: str) -> tuple[dict, int]:
     except Exception as exc:
         return {"status": "error", "error": str(exc)}, 400
 
+    match_by_team_only = league.lower().strip() == "nba"
+    if match_by_team_only:
+        score_key = lambda _day, home, away: f"{_normalize_team(home)}|{_normalize_team(away)}"
+    else:
+        score_key = lambda use_day, home, away: _score_key(use_day, home, away)
+
     score_map = {}
     for fx in fixtures:
         ko_day = _date_from_kickoff(fx.get("utc_kickoff")) or day
-        key = _score_key(ko_day, fx.get("home", ""), fx.get("away", ""))
+        key = score_key(ko_day, fx.get("home", ""), fx.get("away", ""))
         score_map[key] = fx
 
     rows = _db_get_picks_rows_raw(league, day)
@@ -1324,7 +1331,7 @@ def sync_results(league: str, day: str) -> tuple[dict, int]:
 
     for row in rows:
         ko_day = _date_from_kickoff(row.get("kickoff_utc")) or day
-        key = _score_key(ko_day, row.get("home", ""), row.get("away", ""))
+        key = score_key(ko_day, row.get("home", ""), row.get("away", ""))
         fx = score_map.get(key)
         if not fx:
             missing += 1
@@ -1351,7 +1358,7 @@ def sync_results(league: str, day: str) -> tuple[dict, int]:
     for it in items:
         home, away = _split_match_label(it.get("match", ""))
         item_day = _date_from_kickoff(it.get("kickoff_utc")) or day
-        key = _score_key(item_day, home, away)
+        key = score_key(item_day, home, away)
         fx = score_map.get(key)
         if fx:
             it["score_home"] = fx["home_score"]
