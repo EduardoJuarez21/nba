@@ -25,7 +25,7 @@ OUT_TSV = os.getenv("OUT_TSV", f"./out/{LEAGUE}/picks_{DAY}.tsv")
 
 # ===== thresholds =====
 # P-only defaults (puedes override con .env)
-P_MIN = float(os.getenv("P_MIN", "0.60"))
+P_MIN = float(os.getenv("P_MIN", "0.55"))
 ODDS_MIN = float(os.getenv("ODDS_MIN", "1.30"))
 EV_MIN = float(os.getenv("EV_MIN", "0.00"))  # informativo (fallback)
 RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
@@ -33,7 +33,7 @@ RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
 # ===== market-specific thresholds (override con .env) =====
 P_MIN_ML = float(os.getenv("P_MIN_ML", str(P_MIN)))
 P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", str(P_MIN)))
-P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.75"))  # más estricto por leak (SPREAD)
+P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.60"))  # más estricto por leak (SPREAD)
 
 EV_MIN_ML = float(os.getenv("EV_MIN_ML", "0.00"))
 EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "0.00"))
@@ -52,7 +52,7 @@ STAKE_CAP_LEAN = float(os.getenv("STAKE_CAP_LEAN", "0.10"))
 STAKE_CAP_SPREAD_INJ_SEV1 = float(os.getenv("STAKE_CAP_SPREAD_INJ_SEV1", "0.10"))
 
 # ===== consensus =====
-MIN_BOOKS_BET = int(os.getenv("MIN_BOOKS_BET", "2"))
+MIN_BOOKS_BET = int(os.getenv("MIN_BOOKS_BET", "1"))
 MIN_BOOKS_LEAN = int(os.getenv("MIN_BOOKS_LEAN", "1"))
 
 # ===== injuries tuning (spread conditional gate) =====
@@ -109,6 +109,7 @@ TSV_COLS = [
     "aa_games",
     "decision",
     "flags",
+    "bet",
     "result",
 ]
 TSV_HEADER = "\t".join(TSV_COLS)
@@ -900,6 +901,12 @@ def main() -> None:
             except Exception:
                 return False
 
+        def _bet_level(pick: Dict[str, Any], decision: str) -> int:
+            d = str(decision or "").upper()
+            if d not in ("BET", "LEAN"):
+                return 3
+            return 1 if _is_primary(pick) else 2
+
         rows: List[Tuple[Dict[str, Any], str, List[str]]] = []
         best_picks: Dict[str, Any] = {}
         for market in ("ML", "SPREAD", "TOTAL"):
@@ -952,6 +959,8 @@ def main() -> None:
             p_implied = row_pick.get("p_implied")
             edge = row_pick.get("edge")
             stake_u = row_pick.get("stake_u", 0.0)
+            bet_level = _bet_level(row_pick, decision)
+            row_pick["bet"] = bet_level
 
             # Escribe TSV alineado EXACTO a TSV_COLS
             tsv_lines.append(
@@ -994,6 +1003,7 @@ def main() -> None:
                         "" if aa_games is None else str(aa_games),
                         decision,
                         ";".join(row_flags),
+                        str(bet_level),
                         "",
                     ]
                 )
