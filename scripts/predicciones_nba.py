@@ -58,6 +58,13 @@ MIN_BOOKS_LEAN = int(os.getenv("MIN_BOOKS_LEAN", "1"))
 # ===== injuries tuning (spread conditional gate) =====
 INJ_SPREAD_SEV1_P_ADD = float(os.getenv("INJ_SPREAD_SEV1_P_ADD", "0.05"))
 
+# ===== degraded mode (cuando INJ_UNKNOWN) =====
+# Esto evita que se "descarten" todos los picks cuando INJ_UNKNOWN es 100%.
+DEG_INJ_ODDS_MIN = float(os.getenv("DEG_INJ_ODDS_MIN", "1.85"))
+DEG_INJ_P_MIN = float(os.getenv("DEG_INJ_P_MIN", "0.70"))
+DEG_INJ_EV_MIN = float(os.getenv("DEG_INJ_EV_MIN", "0.10"))
+DEG_INJ_STAKE_CAP = float(os.getenv("DEG_INJ_STAKE_CAP", "0.05"))
+
 # ===== calibration params =====
 # margen esperado ~ Normal(mu=exp_margin, sigma=MARGIN_SIGMA)
 # total esperado  ~ Normal(mu=exp_total,  sigma=TOTAL_SIGMA)
@@ -486,11 +493,11 @@ def _annotate_books_counts(candidates: List[Dict[str, Any]]) -> None:
 
 def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
     """
-    Decide BET/LEAN/NO_BET para un candidato, usando el análisis actual:
-      - SPREAD: big spreads fuera; lesiones condicionales (sev1 => más estricto; sev2+ => fuera)
-      - TOTAL: sigma extra ya se aplicó al calcular p̂; opcional auto-lean en high lines
-      - Consenso mínimo por books_count para BET
-      - EV usado como filtro mínimo (sobre todo SPREAD)
+    Decide BET / BET_DEGRADED / LEAN / NO_BET para un candidato.
+
+    Cambio clave:
+      - INJ_UNKNOWN ya NO fuerza LEAN.
+      - Si INJ_UNKNOWN: permitimos BET_DEGRADED SOLO en TOTAL/SPREAD con thresholds más duros.
     """
     market = c.get("market")
     p_hat = c.get("p_hat")
@@ -508,6 +515,9 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
     if books_count < MIN_BOOKS_LEAN:
         return "NO_BET"
 
+    inj_unknown = "INJ_UNKNOWN" in flags
+    inj_suspect = "INJ_SUSPECT" in flags
+
     # thresholds base por mercado
     p_min, ev_min = _market_thresholds(market, line)
 
@@ -521,6 +531,23 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
         if isinstance(line, (int, float)) and abs(line) >= BIG_SPREAD_ABS:
             return "NO_BET"
 
+    # ===== MODO DEGRADADO (INJ_UNKNOWN) =====
+    if inj_unknown:
+        # no ML en degradado (alta varianza sin info)
+        if market == "ML":
+            return "NO_BET"
+        if market not in ("TOTAL", "SPREAD"):
+            return "NO_BET"
+
+        # thresholds duros (los que validaste con SQL)
+        if odds >= DEG_INJ_ODDS_MIN and p_hat >= DEG_INJ_P_MIN and isinstance(ev, (int, float)) and ev >= DEG_INJ_EV_MIN:
+            # BET exige consenso mínimo
+            if books_count < MIN_BOOKS_BET:
+                return "LEAN"
+            return "BET_DEGRADED"
+        return "LEAN"
+
+    # ===== NORMAL (cuando NO es INJ_UNKNOWN) =====
     if p_hat < p_min:
         return "NO_BET"
     if isinstance(ev, (int, float)) and ev < ev_min:
@@ -533,7 +560,7 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
     if books_count < MIN_BOOKS_BET:
         risk = True
 
-    if "DATA_LOW" in flags or "INJ_UNKNOWN" in flags or "INJ_SUSPECT" in flags:
+    if "DATA_LOW" in flags or inj_suspect:
         risk = True
 
     # si spread con sev1, aunque pase, lo dejamos como LEAN (más realista)
@@ -550,7 +577,7 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
 def _pick_best_v2(candidates: List[Dict[str, Any]], flags: List[str]) -> Tuple[Dict[str, Any], str]:
     """
     Selecciona el mejor candidato considerando:
-      - status BET/LEAN/NO_BET por mercado y flags
+      - status BET/BET_DEGRADED/LEAN/NO_BET por mercado y flags
       - desempate por p_hat y EV
     """
     if not candidates:
@@ -561,19 +588,19 @@ def _pick_best_v2(candidates: List[Dict[str, Any]], flags: List[str]) -> Tuple[D
         status = _candidate_status(c, flags)
         scored.append((status, c))
 
-    priority = {"BET": 2, "LEAN": 1, "NO_BET": 0}
+    priority = {"BET": 3, "BET_DEGRADED": 2, "LEAN": 1, "NO_BET": 0}
 
     best_status, best = max(
         scored,
         key=lambda t: (
-            priority[t[0]],
+            priority.get(t[0], 0),
             t[1].get("p_hat") or 0.0,
             t[1].get("ev") if isinstance(t[1].get("ev"), (int, float)) else -9999.0,
         ),
     )
 
-    if best_status == "BET":
-        return best, "BET"
+    if best_status in ("BET", "BET_DEGRADED"):
+        return best, best_status
     if best_status == "LEAN":
         return best, "LEAN"
     return best, "NO_BET"
@@ -869,31 +896,48 @@ def main() -> None:
             }
 
         def _adjust_decision(decision: str, pick: Dict[str, Any]) -> str:
+            """
+            Ajustes post-selección:
+              - DATA_LOW: si BET => LEAN (y si EV<0 => NO_PICK)
+              - INJ_UNKNOWN: si BET => BET_DEGRADED (ya NO lo bajamos a LEAN)
+              - INJ_SUSPECT: si BET => LEAN
+            """
             best_ev = pick.get("ev") if isinstance(pick, dict) else None
+
             if data_quality == "LOW":
                 if isinstance(best_ev, (int, float)) and best_ev < 0:
                     return "NO_PICK"
                 if decision == "BET":
                     decision = "LEAN"
+
             if injuries_unknown and decision == "BET":
-                decision = "LEAN"
+                decision = "BET_DEGRADED"
+
             if injuries_suspect and decision == "BET":
                 decision = "LEAN"
+
             return decision
 
         def _stake_for_pick(pick: Dict[str, Any], decision: str, flags_list: List[str]) -> float:
-            if decision not in ("BET", "LEAN"):
+            if decision not in ("BET", "LEAN", "BET_DEGRADED"):
                 return 0.0
+
             stake = _stake_units(pick.get("p_hat"))
             mkt = pick.get("market")
+
             if mkt == "TOTAL":
                 stake = min(stake, STAKE_CAP_TOTAL)
             elif mkt == "SPREAD":
                 stake = min(stake, STAKE_CAP_SPREAD)
                 if "INJ_SEV1" in flags_list:
                     stake = min(stake, STAKE_CAP_SPREAD_INJ_SEV1)
+
             if decision == "LEAN":
                 stake = min(stake, STAKE_CAP_LEAN)
+
+            if decision == "BET_DEGRADED":
+                stake = min(stake, DEG_INJ_STAKE_CAP)
+
             return stake
 
         def _is_primary(pick: Dict[str, Any]) -> bool:
@@ -903,24 +947,34 @@ def main() -> None:
                 return False
 
         def _bet_level(pick: Dict[str, Any], decision: str) -> int:
+            """
+            Antes: LEAN también podía salir como "1".
+            Ahora: bet=1 SOLO para BET o BET_DEGRADED.
+            """
             d = str(decision or "").upper()
-            if d not in ("BET", "LEAN"):
-                return 3
-            return 1 if _is_primary(pick) else 2
+            if d in ("BET", "BET_DEGRADED"):
+                return 1
+            return 0
 
         rows: List[Tuple[Dict[str, Any], str, List[str]]] = []
         best_picks: Dict[str, Any] = {}
+
         for market in ("ML", "SPREAD", "TOTAL"):
             market_candidates = [c for c in candidates if c.get("market") == market]
             pick, decision = _pick_best_v2(market_candidates, base_flags)
             if not pick:
                 pick = _empty_pick(market)
+
             decision = _adjust_decision(decision, pick)
             pick = dict(pick)
             pick["stake_u"] = _stake_for_pick(pick, decision, base_flags)
+
             row_flags = list(base_flags)
+            if decision == "BET_DEGRADED":
+                row_flags.append("DEGRADED_INJ_UNKNOWN")
             if _is_primary(pick):
                 row_flags.append("PRIMARY")
+
             rows.append((pick, decision, row_flags))
             best_picks[market] = {
                 "decision": decision,
@@ -933,10 +987,13 @@ def main() -> None:
         overall_pick, overall_decision = _pick_best_v2(candidates, base_flags)
         if not overall_pick:
             overall_pick = _empty_pick("NO_PICK")
+
         overall_decision = _adjust_decision(overall_decision, overall_pick)
         overall_pick = dict(overall_pick)
         overall_pick["stake_u"] = _stake_for_pick(overall_pick, overall_decision, base_flags)
         overall_flags = list(base_flags)
+        if overall_decision == "BET_DEGRADED":
+            overall_flags.append("DEGRADED_INJ_UNKNOWN")
         if _is_primary(overall_pick):
             overall_flags.append("PRIMARY")
         overall_books_count = int(overall_pick.get("books_count") or 0)
@@ -960,12 +1017,13 @@ def main() -> None:
             p_implied = row_pick.get("p_implied")
             edge = row_pick.get("edge")
             stake_u = row_pick.get("stake_u", 0.0)
+
             bet_level = _bet_level(row_pick, decision)
             row_pick["bet"] = bet_level
 
             # Escribe TSV alineado EXACTO a TSV_COLS
             tsv_lines.append(
-                "	".join(
+                "\t".join(
                     [
                         run_id,
                         created_at_utc,
@@ -981,7 +1039,7 @@ def main() -> None:
                         "" if row_pick.get("book") is None else str(row_pick.get("book")),
                         str(books_count),
 
-                        # lambda_*
+                        # lambda_* (placeholders / compat)
                         f"{exp_home:.4f}",
                         f"{exp_away:.4f}",
 
@@ -1030,6 +1088,15 @@ def main() -> None:
                         "pace_used": exp_pos,
                         "sigma_sample_ref": SIGMA_SAMPLE_REF,
                         "sigma_sample_cap": SIGMA_SAMPLE_CAP,
+                    },
+                    "degraded_mode": {
+                        "enabled_when": "INJ_UNKNOWN",
+                        "odds_min": DEG_INJ_ODDS_MIN,
+                        "p_min": DEG_INJ_P_MIN,
+                        "ev_min": DEG_INJ_EV_MIN,
+                        "stake_cap": DEG_INJ_STAKE_CAP,
+                        "markets_allowed": ["TOTAL", "SPREAD"],
+                        "ml_blocked": True,
                     },
                 },
                 "best_pick": {
