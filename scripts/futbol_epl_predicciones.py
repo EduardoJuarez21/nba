@@ -1338,10 +1338,10 @@ def main() -> None:
 
     print(f"OK -> {OUT_PATH} (items={len(out)})")
     print(f"OK -> {OUT_TSV}")
-        if PRINT_PICKS_LOG:
-            print("PICKS_LOG_START")
-            print("\n".join(tsv_lines))
-            print("PICKS_LOG_END")
+    if PRINT_PICKS_LOG:
+        print("PICKS_LOG_START")
+        print("\n".join(tsv_lines))
+        print("PICKS_LOG_END")
 
 if __name__ == "__main__":
     main()
