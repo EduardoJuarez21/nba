@@ -181,7 +181,7 @@ def main() -> None:
         Path(OUT_TSV).parent.mkdir(parents=True, exist_ok=True)
         Path(OUT_PATH).write_text(json.dumps([], ensure_ascii=False, indent=2), encoding="utf-8")
         Path(OUT_TSV).write_text(
-            "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult\n",
+            "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tmatch_id\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult\n",
             encoding="utf-8",
         )
         print(f"OK -> {OUT_PATH} (items=0)")
@@ -193,7 +193,7 @@ def main() -> None:
 
     out: List[Dict[str, Any]] = []
     tsv_lines = [
-        "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult"
+        "run_id\tcreated_at_utc\tkickoff_utc\thome\taway\tmatch\tmatch_id\tpick_market\tpick\tline\todds\tbook\tbooks_count\tlambda_home\tlambda_away\tp_home\tp_draw\tp_away\tp_hat\tp_implied\tedge\tev\thh_games\taa_games\tdecision\tflags\tresult"
     ]
 
     for item in ctx:
@@ -204,6 +204,7 @@ def main() -> None:
         home = match.get("home") or ""
         away = match.get("away") or ""
         kickoff = match.get("utc_kickoff") or ""
+        match_id = match.get("match_id") or match.get("id") or ""
 
         home_strength = context.get("home_strength") or {}
         away_strength = context.get("away_strength") or {}
@@ -442,6 +443,7 @@ def main() -> None:
                         home,
                         away,
                         match_label,
+                        str(match_id),
                         row_pick.get("market", ""),
                         str(row_pick.get("pick", "")),
                         "" if row_pick.get("line") is None else str(row_pick.get("line")),
