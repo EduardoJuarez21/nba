@@ -175,6 +175,34 @@ def _db_get_picks(league: str, day: str) -> str | None:
             return row[0] if row else None
 
 
+def _db_get_fixture_by_match_id(league: str, match_id: int) -> dict | None:
+    with _db_conn() as conn:
+        if conn is None:
+            return None
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                select match_id, kickoff_utc, home, away, status, matchday
+                from fixtures_calendar
+                where league = %s and match_id = %s
+                limit 1
+                """,
+                (league, match_id),
+            )
+            row = cur.fetchone()
+    if not row:
+        return None
+    match_id_val, kickoff_utc, home, away, status, matchday = row
+    return {
+        "match_id": match_id_val,
+        "kickoff_utc": kickoff_utc,
+        "home": home,
+        "away": away,
+        "status": status,
+        "matchday": matchday,
+    }
+
+
 def _db_put_picks(league: str, day: str, tsv_text: str) -> None:
     with _db_conn() as conn:
         if conn is None:
@@ -1357,6 +1385,113 @@ def queue_job(league: str, payload: dict | None):
     t = threading.Thread(target=_run_job, args=(job_id, day_value, league), daemon=True)
     t.start()
     return jsonify({"status": "queued", "job_id": job_id, "day": day_value or os.getenv("DAY"), "league": league}), 202
+
+
+def _run_pipeline_for_day(league: str, day: str) -> str:
+    _apply_league_env(league)
+    os.environ["DAY"] = day
+    result = main.main()
+    if result == "no_fixtures":
+        return result
+    tsv_path = _picks_path(league, day)
+    if os.path.exists(tsv_path):
+        tsv_text = open(tsv_path, "r", encoding="utf-8").read()
+        _db_put_picks_rows(league, day, tsv_text)
+    return "ok"
+
+
+def _filter_match_picks(items: list[dict], home: str, away: str, kickoff_utc: object) -> list[dict]:
+    home_key = _normalize_team(home or "")
+    away_key = _normalize_team(away or "")
+    kickoff_str = _kickoff_str(kickoff_utc) if kickoff_utc else ""
+    matched = []
+    for it in items:
+        if _normalize_team(it.get("home", "")) != home_key:
+            continue
+        if _normalize_team(it.get("away", "")) != away_key:
+            continue
+        if kickoff_str and it.get("kickoff_utc") and it.get("kickoff_utc") != kickoff_str:
+            continue
+        matched.append(it)
+    if matched:
+        return matched
+    # fallback by home/away only
+    return [
+        it
+        for it in items
+        if _normalize_team(it.get("home", "")) == home_key
+        and _normalize_team(it.get("away", "")) == away_key
+    ]
+
+
+def _filter_tsv_for_match(tsv_text: str, home: str, away: str, kickoff_utc: object) -> str | None:
+    lines = [ln.rstrip("\n") for ln in tsv_text.splitlines() if ln.strip()]
+    if not lines:
+        return None
+    headers = lines[0].split("\t")
+    idx = {name: i for i, name in enumerate(headers)}
+    home_key = _normalize_team(home or "")
+    away_key = _normalize_team(away or "")
+    kickoff_str = _kickoff_str(kickoff_utc) if kickoff_utc else ""
+
+    def _get(parts: list[str], key: str) -> str:
+        i = idx.get(key)
+        return parts[i] if i is not None and i < len(parts) else ""
+
+    filtered = [lines[0]]
+    for line in lines[1:]:
+        parts = line.split("\t")
+        match_val = _get(parts, "match")
+        home_val = _get(parts, "home") or (match_val.split(" vs ", 1)[0] if " vs " in match_val else "")
+        away_val = _get(parts, "away") or (match_val.split(" vs ", 1)[1] if " vs " in match_val else "")
+        if _normalize_team(home_val) != home_key or _normalize_team(away_val) != away_key:
+            continue
+        if kickoff_str:
+            ko_val = _get(parts, "kickoff_utc")
+            if ko_val and ko_val != kickoff_str:
+                continue
+        filtered.append(line)
+    if len(filtered) <= 1:
+        return None
+    return "\n".join(filtered)
+
+
+def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
+    fixture = _db_get_fixture_by_match_id(league, match_id)
+    if not fixture:
+        return {"status": "not_found", "error": "match_id no existe"}, 404
+    kickoff_utc = fixture.get("kickoff_utc")
+    day = _date_from_kickoff(kickoff_utc)
+    if not day:
+        return {"status": "error", "error": "No se pudo resolver el day del kickoff"}, 400
+
+    if not _db_has_picks_rows(league, day):
+        result = _run_pipeline_for_day(league, day)
+        if result == "no_fixtures":
+            return {"status": "empty", "error": "No hay partidos para ese dia"}, 200
+
+    items = _db_get_picks_rows(league, day)
+    matched = _filter_match_picks(items, fixture.get("home", ""), fixture.get("away", ""), kickoff_utc)
+
+    tsv_path = _picks_path(league, day)
+    if os.path.exists(tsv_path):
+        tsv_text = open(tsv_path, "r", encoding="utf-8").read()
+        tsv_match = _filter_tsv_for_match(tsv_text, fixture.get("home", ""), fixture.get("away", ""), kickoff_utc)
+        if tsv_match:
+            _send_telegram_picks(tsv_match, league, day, max_chars=3500, single_message=True)
+    return (
+        {
+            "status": "ok" if matched else "empty",
+            "league": league,
+            "day": day,
+            "match_id": match_id,
+            "kickoff_utc": _kickoff_str(kickoff_utc),
+            "home": fixture.get("home"),
+            "away": fixture.get("away"),
+            "items": matched,
+        },
+        200,
+    )
 
 
 def get_status(job_id: str):
