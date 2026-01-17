@@ -62,9 +62,9 @@ BUNDESLIGA_CONFIG = {
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.50,
     "EV_MIN_ML": 0.0,
-    "P_MIN_OU": 0.54,
+    "P_MIN_OU": 0.50,
     "EV_MIN_OU": 0.0,
-    "P_MIN_BTTS": 0.64,
+    "P_MIN_BTTS": 0.50,
     "EV_MIN_BTTS": 0.0,
 
     # guardrails anti-longshot/outlier
