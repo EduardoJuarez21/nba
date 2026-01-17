@@ -709,7 +709,7 @@ def main() -> None:
         "pick_market","pick","line","odds","book","books_count",
         "lambda_home","lambda_away","p_home","p_draw","p_away",
         "p_hat","p_implied_raw","p_implied_vigfree","edge_raw","edge_vigfree","ev",
-        "hh_games","aa_games","games_eff","decision","flags","result"
+        "hh_games","aa_games","games_eff","decision","flags","bet","result"
     ]))
 
     for m in ctx_data:
@@ -1321,8 +1321,9 @@ def main() -> None:
                 row_flags.append("PRIMARY")
             best_pick["_final_flags"] = row_flags.copy()
             saved_keys.add(_pick_key(best_pick))
-            result_level = _bet_level(best_pick, decision)
-            best_pick["_result_level"] = result_level
+            bet_level = _bet_level(best_pick, decision)
+            best_pick["_bet_level"] = bet_level
+            best_pick["bet"] = bet_level
 
             p_imp_raw = best_pick.get("p_implied_raw")
             p_imp_vf = best_pick.get("p_implied_vigfree")
@@ -1358,7 +1359,8 @@ def main() -> None:
                 str(games_eff),
                 decision,
                 ",".join(sorted(set(row_flags))),
-                str(result_level),
+                str(bet_level),
+                "",
             ]))
 
         out.append({

@@ -1198,8 +1198,9 @@ def main() -> None:
             best_pick["_final_flags"] = row_flags.copy()
             saved_keys.add(_pick_key(best_pick))
             flags_str = ",".join(sorted(set(row_flags))) if row_flags else ""
-            result_level = _bet_level(best_pick, decision)
-            best_pick["_result_level"] = result_level
+            bet_level = _bet_level(best_pick, decision)
+            best_pick["_bet_level"] = bet_level
+            best_pick["bet"] = bet_level
 
             tsv_lines.append("\t".join([
                 run_id,
@@ -1228,7 +1229,8 @@ def main() -> None:
                 str(aa_games),
                 str(decision),
                 flags_str,
-                str(result_level),
+                str(bet_level),
+                "",
             ]))
 
         out.append({

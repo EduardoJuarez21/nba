@@ -231,10 +231,17 @@ def _parse_picks_rows(tsv_text: str):
             and odds_val >= PICKS_ODDS_MIN
             and ev_val >= PICKS_EV_MIN
         )
-        if eligible_for_filters:
-            bet_flag = 1 if is_primary else 2
+        bet_col = (row.get("bet") or "").strip()
+        if bet_col:
+            try:
+                bet_flag = int(bet_col)
+            except ValueError:
+                bet_flag = 0
         else:
-            bet_flag = 0
+            if eligible_for_filters:
+                bet_flag = 1 if is_primary else 2
+            else:
+                bet_flag = 3
         rows.append(
             {
                 "run_id": row.get("run_id") or None,

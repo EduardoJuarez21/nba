@@ -664,6 +664,7 @@ TSV_HEADER = "\t".join([
     "aa_games",
     "decision",
     "flags",
+    "bet",
     "result",
 ])
 
@@ -1258,8 +1259,9 @@ def main() -> None:
             best_pick["_final_flags"] = row_flags.copy()
             saved_keys.add(_pick_key(best_pick))
             flags_str = ",".join(_uniq_keep_order(row_flags))
-            result_level = _bet_level(best_pick, decision)
-            best_pick["_result_level"] = result_level
+            bet_level = _bet_level(best_pick, decision)
+            best_pick["_bet_level"] = bet_level
+            best_pick["bet"] = bet_level
 
             odds_val = best_pick.get("odds")
             odds_str = ""
@@ -1297,7 +1299,8 @@ def main() -> None:
                     str(aa_games),
                     str(decision),
                     flags_str,
-                    str(result_level),
+                    str(bet_level),
+                    "",
              ])
             )
 
