@@ -31,13 +31,13 @@ EV_MIN = float(os.getenv("EV_MIN", "0.00"))  # informativo (fallback)
 RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
 
 # ===== market-specific thresholds (override con .env) =====
-P_MIN_ML = float(os.getenv("P_MIN_ML", str(P_MIN)))
-P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", str(P_MIN)))
-P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.60"))  # más estricto por leak (SPREAD)
+P_MIN_ML = float(os.getenv("P_MIN_ML", "0.52"))
+P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", "0.52"))
+P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.56"))  # más estricto por leak (SPREAD)
 
-EV_MIN_ML = float(os.getenv("EV_MIN_ML", "0.00"))
-EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "0.00"))
-EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.05"))
+EV_MIN_ML = float(os.getenv("EV_MIN_ML", "-0.02"))
+EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "-0.02"))
+EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.00"))
 
 TOTAL_HIGH_LINE = float(os.getenv("TOTAL_HIGH_LINE", "238.0"))
 P_MIN_TOTAL_HIGH = float(os.getenv("P_MIN_TOTAL_HIGH", "0.72"))
