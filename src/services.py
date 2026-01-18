@@ -714,6 +714,138 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
     return len(rows)
 
 
+def _db_put_picks_rows_match(league: str, day: str, tsv_text: str, match_id: int) -> int:
+    rows = _parse_picks_rows(tsv_text)
+    if not rows:
+        return 0
+    match_id_str = str(match_id)
+    rows = [r for r in rows if str(r.get("match_id") or "") == match_id_str]
+    if not rows:
+        return 0
+    with _db_conn() as conn:
+        if conn is None:
+            return 0
+        with conn.cursor() as cur:
+            has_extra_json = _db_has_column(conn, "picks_rows", "extra_json")
+            cur.execute(
+                """
+                delete from picks_rows
+                where league = %s
+                  and day = %s
+                  and match_id = %s
+                """,
+                (league, day, match_id),
+            )
+            values = []
+            for r in rows:
+                extra_value = None
+                if has_extra_json and r.get("extra_json") is not None:
+                    extra_value = Json(r.get("extra_json"))
+                base = (
+                    league,
+                    day,
+                    r["match_id"],
+                    r["run_id"],
+                    r["created_at_utc"],
+                    r["kickoff_utc"],
+                    r["home"],
+                    r["away"],
+                    r["market"],
+                    r["pick"],
+                    r["line"],
+                    r["odds"],
+                    r["book"],
+                    r["books_count"],
+                    r["lambda_home"],
+                    r["lambda_away"],
+                    r["p_home"],
+                    r["p_draw"],
+                    r["p_away"],
+                    r["p_hat"],
+                    r["p_implied"],
+                    r["edge"],
+                    r["ev"],
+                    r["hh_games"],
+                    r["aa_games"],
+                    r["decision"],
+                    r["flags"],
+                    r["result"],
+                    r["bet"],
+                )
+                values.append(base + (extra_value,) if has_extra_json else base)
+            if has_extra_json:
+                cur.executemany(
+                    """
+                    insert into picks_rows
+                    (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet, extra_json)
+                    values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                      on conflict (league, day, kickoff_utc, home, away, market, pick, line)
+                    do update set
+                      home = excluded.home,
+                      away = excluded.away,
+                      match_id = excluded.match_id,
+                      run_id = excluded.run_id,
+                      created_at_utc = excluded.created_at_utc,
+                      odds = excluded.odds,
+                      book = excluded.book,
+                      books_count = excluded.books_count,
+                      lambda_home = excluded.lambda_home,
+                      lambda_away = excluded.lambda_away,
+                      p_home = excluded.p_home,
+                      p_draw = excluded.p_draw,
+                      p_away = excluded.p_away,
+                      p_hat = excluded.p_hat,
+                      p_implied = excluded.p_implied,
+                      edge = excluded.edge,
+                      ev = excluded.ev,
+                      hh_games = excluded.hh_games,
+                      aa_games = excluded.aa_games,
+                      decision = excluded.decision,
+                      flags = excluded.flags,
+                      bet = excluded.bet,
+                      extra_json = excluded.extra_json,
+                      created_at = now()
+                    """,
+                    values,
+                )
+            else:
+                cur.executemany(
+                    """
+                    insert into picks_rows
+                    (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet)
+                    values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                      on conflict (league, day, kickoff_utc, home, away, market, pick, line)
+                    do update set
+                      home = excluded.home,
+                      away = excluded.away,
+                      match_id = excluded.match_id,
+                      run_id = excluded.run_id,
+                      created_at_utc = excluded.created_at_utc,
+                      odds = excluded.odds,
+                      book = excluded.book,
+                      books_count = excluded.books_count,
+                      lambda_home = excluded.lambda_home,
+                      lambda_away = excluded.lambda_away,
+                      p_home = excluded.p_home,
+                      p_draw = excluded.p_draw,
+                      p_away = excluded.p_away,
+                      p_hat = excluded.p_hat,
+                      p_implied = excluded.p_implied,
+                      edge = excluded.edge,
+                      ev = excluded.ev,
+                      hh_games = excluded.hh_games,
+                      aa_games = excluded.aa_games,
+                      decision = excluded.decision,
+                      flags = excluded.flags,
+                      bet = excluded.bet,
+                      created_at = now()
+                    """,
+                    values,
+                )
+            conn.commit()
+    return len(rows)
+
+
 def _db_update_pick_result(
     league: str,
     day: str,
@@ -983,6 +1115,55 @@ def _db_get_all_picks_rows(day: str) -> list:
                 "odds": "" if odds is None else str(odds),
                 "p_hat": "" if p_hat is None else str(p_hat),
                 "ev": "" if ev is None else str(ev),
+                "result": result or "",
+                "bet": 0 if bet in (None, "") else int(bet),
+                "score_home": "" if home_score is None else str(home_score),
+                "score_away": "" if away_score is None else str(away_score),
+                "score": score,
+            }
+        )
+    return items
+
+
+def _db_get_soccer_picks_rows(day: str) -> list:
+    with _db_conn() as conn:
+        if conn is None:
+            return []
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
+                from picks_rows
+                where day = %s
+                  and league not in ('nba', 'nfl')
+                order by day desc, kickoff_utc desc, league asc, market asc
+                """,
+                (day,),
+            )
+            rows = cur.fetchall()
+    items = []
+    for league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
+        if hasattr(kickoff_utc, "astimezone"):
+            ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        else:
+            ko = str(kickoff_utc)
+        score = ""
+        if home_score is not None and away_score is not None:
+            score = f"{home_score}-{away_score}"
+        items.append(
+            {
+                "league": league,
+                "day": day,
+                "kickoff_utc": ko,
+                "match": f"{home} vs {away}",
+                "home": home,
+                "away": away,
+                "pick_market": market,
+                "pick": pick,
+                "line": line,
+                "odds": odds,
+                "p_hat": p_hat,
+                "ev": ev,
                 "result": result or "",
                 "bet": 0 if bet in (None, "") else int(bet),
                 "score_home": "" if home_score is None else str(home_score),
@@ -1518,14 +1699,14 @@ def queue_job(league: str, payload: dict | None):
     return jsonify({"status": "queued", "job_id": job_id, "day": day_value or os.getenv("DAY"), "league": league}), 202
 
 
-def _run_pipeline_for_day(league: str, day: str) -> str:
+def _run_pipeline_for_day(league: str, day: str, store_to_db: bool = True) -> str:
     _apply_league_env(league)
     os.environ["DAY"] = day
     result = main.main()
     if result == "no_fixtures":
         return result
     tsv_path = _picks_path(league, day)
-    if os.path.exists(tsv_path):
+    if store_to_db and os.path.exists(tsv_path):
         tsv_text = open(tsv_path, "r", encoding="utf-8").read()
         _db_put_picks_rows(league, day, tsv_text)
     return "ok"
@@ -1599,6 +1780,18 @@ def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
     day = _date_from_kickoff(kickoff_utc)
     if not day:
         return {"status": "error", "error": "No se pudo resolver el day del kickoff"}, 400
+
+    if not _db_has_picks_rows(league, day) or not _db_has_picks_rows(league, day, fixture.get("match_id")):
+        try:
+            result = _run_pipeline_for_day(league, day, store_to_db=False)
+        except Exception as exc:
+            return {"status": "error", "error": f"pipeline_failed: {exc}"}, 500
+        if result == "no_fixtures":
+            return {"status": "empty", "error": "No hay fixtures para ese dia"}, 200
+        tsv_path = _picks_path(league, day)
+        if os.path.exists(tsv_path):
+            tsv_text = open(tsv_path, "r", encoding="utf-8").read()
+            _db_put_picks_rows_match(league, day, tsv_text, match_id)
 
     if not _db_has_picks_rows(league, day, fixture.get("match_id")):
         return {"status": "empty", "error": "No hay picks para ese partido"}, 200

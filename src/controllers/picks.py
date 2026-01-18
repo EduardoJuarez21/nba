@@ -7,6 +7,7 @@ DATA_DIR = os.getenv("DATA_DIR", "data")
 
 from src.services import (
     _db_get_all_picks_rows,
+    _db_get_soccer_picks_rows,
     _db_get_picks_rows,
     _db_update_pick_result,
     _normalize_day,
@@ -40,6 +41,17 @@ def get_all_picks():
     if not day:
         return jsonify({"status": "error", "error": "Falta day"}), 400
     items = _db_get_all_picks_rows(day)
+    return jsonify({"status": "ok" if items else "empty", "day": day, "items": items}), 200
+
+
+@picks_bp.get("/picks/soccer")
+def get_soccer_picks():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return jsonify({"status": "error", "error": "Falta day"}), 400
+    items = _db_get_soccer_picks_rows(day)
     return jsonify({"status": "ok" if items else "empty", "day": day, "items": items}), 200
 
 
