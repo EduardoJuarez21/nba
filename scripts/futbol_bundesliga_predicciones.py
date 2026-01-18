@@ -71,6 +71,8 @@ BUNDESLIGA_CONFIG = {
     "ODDS_MAX_ML": 4.50,
     "EDGE_MAX": 0.20,
     "EV_MAX": 0.60,
+    # EV discount (suave) para relajar vs el actual
+    "EV_DISCOUNT": 0.97,
 
     # calidad mínima de sample home/away (split)
     "MIN_GAMES_SPLIT": 4,
@@ -139,6 +141,7 @@ EV_MIN_BTTS = float(BUNDESLIGA_CONFIG["EV_MIN_BTTS"])
 ODDS_MAX_ML = float(BUNDESLIGA_CONFIG["ODDS_MAX_ML"])
 EDGE_MAX = float(BUNDESLIGA_CONFIG["EDGE_MAX"])
 EV_MAX = float(BUNDESLIGA_CONFIG["EV_MAX"])
+EV_DISCOUNT = float(BUNDESLIGA_CONFIG["EV_DISCOUNT"])
 MIN_GAMES_SPLIT = int(BUNDESLIGA_CONFIG["MIN_GAMES_SPLIT"])
 BTTS_MIN_GAMES = int(BUNDESLIGA_CONFIG["BTTS_MIN_GAMES"])
 MIN_BOOKS_BET = int(BUNDESLIGA_CONFIG["MIN_BOOKS_BET"])
@@ -367,7 +370,8 @@ def ev_decimal(p_win: float, odds: float, p_push: float = 0.0) -> float:
     p_win = _clamp(float(p_win), 0.0, 1.0)
     p_push = _clamp(float(p_push or 0.0), 0.0, 1.0)
     p_lose = max(0.0, 1.0 - p_win - p_push)
-    return p_win * (odds - 1.0) - p_lose
+    ev = p_win * (odds - 1.0) - p_lose
+    return ev * EV_DISCOUNT
 
 def implied_probs_two_way(odds_a: float, odds_b: float) -> Tuple[float, float]:
     ia = 1.0 / odds_a

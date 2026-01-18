@@ -79,6 +79,8 @@ LIGAMX_CONFIG = {
     "ODDS_MAX_ML": 4.50,
     "EDGE_MAX": 0.20,
     "EV_MAX": 0.60,
+    # EV discount (suave) para relajar vs el actual
+    "EV_DISCOUNT": 0.97,
 
     # Liga MX: pide un poquito más de sample para ML
     "MIN_GAMES_SPLIT": 2,
@@ -141,6 +143,7 @@ EV_MIN_BTTS = float(LIGAMX_CONFIG["EV_MIN_BTTS"])
 ODDS_MAX_ML = float(LIGAMX_CONFIG["ODDS_MAX_ML"])
 EDGE_MAX = float(LIGAMX_CONFIG["EDGE_MAX"])
 EV_MAX = float(LIGAMX_CONFIG["EV_MAX"])
+EV_DISCOUNT = float(LIGAMX_CONFIG["EV_DISCOUNT"])
 MIN_GAMES_SPLIT = int(LIGAMX_CONFIG["MIN_GAMES_SPLIT"])
 
 ANCHOR_TO_MARKET = bool(LIGAMX_CONFIG["ANCHOR_TO_MARKET"])
@@ -376,7 +379,8 @@ def ev_decimal(p_win: float, odds: float, p_push: float = 0.0) -> float:
     p_win = _clamp(float(p_win), 0.0, 1.0)
     p_push = _clamp(float(p_push or 0.0), 0.0, 1.0)
     p_lose = max(0.0, 1.0 - p_win - p_push)
-    return p_win * (odds - 1.0) - p_lose
+    ev = p_win * (odds - 1.0) - p_lose
+    return ev * EV_DISCOUNT
 
 def anchor_prob(p_hat: float, p_market: float, games_eff: int, k: float) -> float:
     p_hat = _clamp(float(p_hat), 0.0, 1.0)
