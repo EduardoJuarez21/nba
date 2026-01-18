@@ -510,9 +510,15 @@ def _send_telegram_picks(
         odds = row.get("odds") or ""
         line_val = row.get("line") or ""
         decision = (row.get("decision") or "").upper()
-        bet_label = "✅ BET" if decision.startswith("BET") else "❌ NO BET"
-        if not decision:
-            bet_label = "✅ BET" if str(row.get("bet") or "").strip() == "1" else "❌ NO BET"
+        bet_val = (row.get("bet") or "").strip()
+        if bet_val == "1":
+            bet_label = "?"
+        elif bet_val == "2":
+            bet_label = "??"
+        elif bet_val == "3":
+            bet_label = "?"
+        else:
+            bet_label = "?" if decision.startswith("BET") else "?"
 
         entry = matches.setdefault(match, {"kickoff": kickoff, "lines": []})
         entry["lines"].append(
