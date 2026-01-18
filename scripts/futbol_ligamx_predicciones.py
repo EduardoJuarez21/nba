@@ -60,6 +60,8 @@ LIGAMX_CONFIG = {
     "OU_HIGH_EV_MIN": 0.04,
     "OU_HIGH_EDGE_MIN": 0.03,
     "OU_HIGH_REQUIRE_TWO_SIDED": True,
+    # Selecciona la linea OU mas cercana al total esperado
+    "OU_LINE_GAP": 0.40,
     "ALLOWED_STATUS": {"SCHEDULED", "TIMED"},
 
     # betting rules
@@ -125,6 +127,7 @@ OU_HIGH_P_MIN = float(LIGAMX_CONFIG["OU_HIGH_P_MIN"])
 OU_HIGH_EV_MIN = float(LIGAMX_CONFIG["OU_HIGH_EV_MIN"])
 OU_HIGH_EDGE_MIN = float(LIGAMX_CONFIG["OU_HIGH_EDGE_MIN"])
 OU_HIGH_REQUIRE_TWO_SIDED = bool(LIGAMX_CONFIG["OU_HIGH_REQUIRE_TWO_SIDED"])
+OU_LINE_GAP = float(LIGAMX_CONFIG["OU_LINE_GAP"])
 ALLOWED_STATUS = set(LIGAMX_CONFIG["ALLOWED_STATUS"])
 
 ODDS_MIN = float(LIGAMX_CONFIG["ODDS_MIN"])
@@ -942,6 +945,8 @@ def main() -> None:
         # ---------------- OU candidates ----------------
         if odds_ev and odds_ev.get("best", {}).get("totals_by_line"):
             totals = odds_ev["best"]["totals_by_line"] or {}
+            lam_total = lam_home + lam_away
+            valid_lines: List[Tuple[str, float, Dict[str, Any]]] = []
             for line_str, sides in totals.items():
                 try:
                     line = float(line_str)
@@ -953,7 +958,17 @@ def main() -> None:
                     if line < OU_LINE_MIN or line > OU_LINE_MAX:
                         if line < OU_HIGH_LINE_MIN:
                             continue
+                valid_lines.append((line_str, line, sides))
+            if not valid_lines:
+                pass
+            else:
+                closest = min(valid_lines, key=lambda item: abs(lam_total - item[1]))
+                if abs(lam_total - closest[1]) > OU_LINE_GAP:
+                    valid_lines = []
+                else:
+                    valid_lines = [closest]
 
+            for _, line, sides in valid_lines:
                 oup = ou_probs_for_line(lam_home, lam_away, line, MAX_GOALS)
                 p_over_raw = float(oup["p_over"])
                 p_under_raw = float(oup["p_under"])
