@@ -81,6 +81,9 @@ LIGAMX_CONFIG = {
     "EV_MAX": 0.60,
     # EV discount (suave) para relajar vs el actual
     "EV_DISCOUNT": 0.97,
+    # Dixon-Coles + Kelly
+    "DC_RHO": -0.11,
+    "KELLY_FRACTION": 0.10,
 
     # Liga MX: pide un poquito más de sample para ML
     "MIN_GAMES_SPLIT": 2,
@@ -144,6 +147,8 @@ ODDS_MAX_ML = float(LIGAMX_CONFIG["ODDS_MAX_ML"])
 EDGE_MAX = float(LIGAMX_CONFIG["EDGE_MAX"])
 EV_MAX = float(LIGAMX_CONFIG["EV_MAX"])
 EV_DISCOUNT = float(LIGAMX_CONFIG["EV_DISCOUNT"])
+DC_RHO = float(LIGAMX_CONFIG["DC_RHO"])
+KELLY_FRACTION = float(LIGAMX_CONFIG["KELLY_FRACTION"])
 MIN_GAMES_SPLIT = int(LIGAMX_CONFIG["MIN_GAMES_SPLIT"])
 
 ANCHOR_TO_MARKET = bool(LIGAMX_CONFIG["ANCHOR_TO_MARKET"])
@@ -317,6 +322,57 @@ def probs_from_lambdas(lh: float, la: float, max_goals: int = 10) -> Dict[str, f
         "p_btts_no": 1.0 - p_btts_yes,
     }
 
+def dixon_coles_adjustment(home_goals: int, away_goals: int, lh: float, la: float, rho: float) -> float:
+    if rho == 0:
+        return 1.0
+    if home_goals == 0 and away_goals == 0:
+        return 1.0 - (lh * la * rho)
+    if home_goals == 0 and away_goals == 1:
+        return 1.0 + (lh * rho)
+    if home_goals == 1 and away_goals == 0:
+        return 1.0 + (la * rho)
+    if home_goals == 1 and away_goals == 1:
+        return 1.0 - rho
+    return 1.0
+
+def probs_from_lambdas_dc(lh: float, la: float, max_goals: int = 10, rho: float = -0.11) -> Dict[str, float]:
+    ph = [poisson_pmf(i, lh) for i in range(max_goals + 1)]
+    pa = [poisson_pmf(j, la) for j in range(max_goals + 1)]
+
+    p_home = p_draw = p_away = 0.0
+    p_btts_yes = 0.0
+
+    for i in range(max_goals + 1):
+        for j in range(max_goals + 1):
+            adj = dixon_coles_adjustment(i, j, lh, la, rho)
+            p = ph[i] * pa[j] * adj
+            if i > j:
+                p_home += p
+            elif i < j:
+                p_away += p
+            else:
+                p_draw += p
+            if i > 0 and j > 0:
+                p_btts_yes += p
+
+    total_p = p_home + p_draw + p_away
+    if total_p <= 0:
+        return {
+            "p_home": 0.0,
+            "p_draw": 0.0,
+            "p_away": 0.0,
+            "p_btts_yes": 0.0,
+            "p_btts_no": 1.0,
+        }
+    p_btts_yes = p_btts_yes / total_p
+    return {
+        "p_home": p_home / total_p,
+        "p_draw": p_draw / total_p,
+        "p_away": p_away / total_p,
+        "p_btts_yes": p_btts_yes,
+        "p_btts_no": 1.0 - p_btts_yes,
+    }
+
 def shrink_btts_prob(p_yes: float, games_eff: int, min_games: int = 6) -> float:
     if games_eff is None or games_eff <= 0:
         return 0.5
@@ -381,6 +437,15 @@ def ev_decimal(p_win: float, odds: float, p_push: float = 0.0) -> float:
     p_lose = max(0.0, 1.0 - p_win - p_push)
     ev = p_win * (odds - 1.0) - p_lose
     return ev * EV_DISCOUNT
+
+def calculate_kelly(p: float, odds: float, fraction: float) -> float:
+    if odds <= 1.0:
+        return 0.0
+    b = odds - 1.0
+    q = 1.0 - p
+    kelly_f = (p * b - q) / b
+    suggestion = max(0.0, kelly_f * fraction)
+    return round(suggestion * 100.0, 2)
 
 def anchor_prob(p_hat: float, p_market: float, games_eff: int, k: float) -> float:
     p_hat = _clamp(float(p_hat), 0.0, 1.0)
@@ -771,6 +836,7 @@ def main() -> None:
         "edge",
         "edge_raw",
         "ev",
+        "kelly_pct",
         "hh_games",
         "aa_games",
         "decision",
@@ -854,7 +920,7 @@ def main() -> None:
         # suaviza totales hacia promedio de liga
         lam_home, lam_away = normalize_lambdas_to_league_avg(lam_home, lam_away, league_total)
 
-        probs = probs_from_lambdas(lam_home, lam_away, MAX_GOALS)
+        probs = probs_from_lambdas_dc(lam_home, lam_away, MAX_GOALS, DC_RHO)
 
         odds_ev, swapped = find_odds_for_match(odds_by_day, kickoff_utc, home, away)
 
@@ -918,6 +984,7 @@ def main() -> None:
                 p_hat, was_cal = maybe_calibrate_prob("ML", p_hat_model, calibrators)
 
                 ev = ev_decimal(p_hat, odds, 0.0)
+                kelly_pct = calculate_kelly(p_hat, odds, KELLY_FRACTION)
 
                 p_be = break_even_p_win(odds, 0.0)
                 edge_raw = p_hat_raw - p_be
@@ -943,6 +1010,7 @@ def main() -> None:
                     "edge": edge,
                     "edge_raw": edge_raw,
                     "ev": ev,
+                    "kelly_pct": kelly_pct,
                     "flags": flags,
                 })
 
@@ -1027,6 +1095,7 @@ def main() -> None:
                         p_over_model = anchor_prob(p_over_raw, float(p_imp_over), games_eff, ANCHOR_K)
                         p_hat, was_cal = maybe_calibrate_prob("OU", p_over_model, calibrators)
                         ev = ev_decimal(p_hat, float(odds_over), p_push)
+                        kelly_pct = calculate_kelly(p_hat, float(odds_over), KELLY_FRACTION)
 
                         edge_raw = p_over_raw - float(p_imp_over)
                         edge = p_hat - float(p_imp_over)
@@ -1050,18 +1119,20 @@ def main() -> None:
                                 "odds": float(odds_over),
                                 "book": book_over,
                                 "p_implied": float(p_imp_over),
-                                "edge": edge,
-                                "edge_raw": edge_raw,
-                                "ev": ev,
-                                "p_push": p_push,
-                                "flags": flags,
-                            })
+                            "edge": edge,
+                            "edge_raw": edge_raw,
+                            "ev": ev,
+                            "kelly_pct": kelly_pct,
+                            "p_push": p_push,
+                            "flags": flags,
+                        })
 
                     # -------- UNDER --------
                     if odds_under and odds_under > 0 and p_imp_under is not None:
                         p_under_model = anchor_prob(p_under_raw, float(p_imp_under), games_eff, ANCHOR_K)
                         p_hat, was_cal = maybe_calibrate_prob("OU", p_under_model, calibrators)
                         ev = ev_decimal(p_hat, float(odds_under), p_push)
+                        kelly_pct = calculate_kelly(p_hat, float(odds_under), KELLY_FRACTION)
 
                         edge_raw = p_under_raw - float(p_imp_under)
                         edge = p_hat - float(p_imp_under)
@@ -1085,12 +1156,13 @@ def main() -> None:
                                 "odds": float(odds_under),
                                 "book": book_under,
                                 "p_implied": float(p_imp_under),
-                                "edge": edge,
-                                "edge_raw": edge_raw,
-                                "ev": ev,
-                                "p_push": p_push,
-                                "flags": flags,
-                            })
+                            "edge": edge,
+                            "edge_raw": edge_raw,
+                            "ev": ev,
+                            "kelly_pct": kelly_pct,
+                            "p_push": p_push,
+                            "flags": flags,
+                        })
 
 
         # ---------------- BTTS candidates ----------------
@@ -1133,6 +1205,7 @@ def main() -> None:
                 p_yes_model = anchor_prob(p_yes_raw, float(p_fair_yes), games_eff, ANCHOR_K) if p_fair_yes is not None else p_yes_raw
                 p_yes, was_cal = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
+                kelly_pct = calculate_kelly(p_yes, odds_yes, KELLY_FRACTION)
                 p_be = break_even_p_win(odds_yes, 0.0)
                 edge_raw = p_yes_raw - p_be
                 edge = p_yes - p_be
@@ -1155,6 +1228,7 @@ def main() -> None:
                     "edge": edge,
                     "edge_raw": edge_raw,
                     "ev": ev,
+                    "kelly_pct": kelly_pct,
                     "flags": flags,
                 })
 
@@ -1164,6 +1238,7 @@ def main() -> None:
                 p_no_model = anchor_prob(p_no_raw, float(p_fair_no), games_eff, ANCHOR_K) if p_fair_no is not None else p_no_raw
                 p_no, was_cal = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
+                kelly_pct = calculate_kelly(p_no, odds_no, KELLY_FRACTION)
                 p_be = break_even_p_win(odds_no, 0.0)
                 edge_raw = p_no_raw - p_be
                 edge = p_no - p_be
@@ -1186,6 +1261,7 @@ def main() -> None:
                     "edge": edge,
                     "edge_raw": edge_raw,
                     "ev": ev,
+                    "kelly_pct": kelly_pct,
                     "flags": flags,
                 })
 
@@ -1400,13 +1476,21 @@ def main() -> None:
         primary_pick = _pick_primary(rows)
         primary_key = _pick_key(primary_pick) if primary_pick else None
 
-        def _bet_level(pick: Dict[str, Any], decision: Optional[str]) -> int:
-            d = str(decision or "")
-            if not d.startswith("BET"):
-                return 3
-            if primary_key and _pick_key(pick) == primary_key:
+        def _bet_level(pick: Dict[str, Any]) -> int:
+            kelly_pct = pick.get("kelly_pct")
+            if kelly_pct is None:
+                return 0
+            try:
+                k = float(kelly_pct)
+            except Exception:
+                return 0
+            if k > 2.5:
                 return 1
-            return 2
+            if k > 1.0:
+                return 2
+            if k > 0.0:
+                return 3
+            return 0
 
         books_count = len({c.get("book") for c in candidates if c.get("book")})
         saved_keys: Set[Tuple[Any, Any, Any, Any]] = set()
@@ -1418,9 +1502,11 @@ def main() -> None:
             best_pick["_final_flags"] = row_flags.copy()
             saved_keys.add(_pick_key(best_pick))
             flags_str = ",".join(row_flags)
-            bet_level = _bet_level(best_pick, decision)
+            bet_level = _bet_level(best_pick)
             best_pick["_bet_level"] = bet_level
             best_pick["bet"] = bet_level
+            if bet_level == 0 and str(decision or "").startswith("BET"):
+                decision = "NO_BET_KELLY"
 
             odds_out = ""
             if best_pick.get("odds") is not None:
@@ -1450,6 +1536,7 @@ def main() -> None:
                 f'{best_pick["edge"]:.4f}' if best_pick.get("edge") is not None else "",
                 f'{best_pick["edge_raw"]:.4f}' if best_pick.get("edge_raw") is not None else "",
                 "" if best_pick.get("ev") is None else f'{best_pick["ev"]:.4f}',
+                "" if best_pick.get("kelly_pct") is None else f'{best_pick["kelly_pct"]:.2f}',
                 str(hh_games),
                 str(aa_games),
                 decision,
