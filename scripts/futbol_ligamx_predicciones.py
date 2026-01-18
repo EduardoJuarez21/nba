@@ -65,8 +65,8 @@ LIGAMX_CONFIG = {
     # betting rules
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.0,
-    "P_MIN_OU": 0.50,
+    "EV_MIN_ML": -0.02,
+    "P_MIN_OU": 0.48,
     "EV_MIN_OU": 0.0,
 
     # BTTS separado
