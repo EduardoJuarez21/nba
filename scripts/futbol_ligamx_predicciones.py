@@ -947,28 +947,22 @@ def main() -> None:
                     line = float(line_str)
                 except Exception:
                     continue
+                if not (abs(line * 2 - round(line * 2)) < 1e-9):
+                    continue
                 if OU_LINE_MIN is not None and OU_LINE_MAX is not None:
                     if line < OU_LINE_MIN or line > OU_LINE_MAX:
                         if line < OU_HIGH_LINE_MIN:
                             continue
 
-                components = asian_total_components(line)
-                if not components:
-                    continue
-
-                p_over_raw = 0.0
-                p_under_raw = 0.0
-                p_push_w = 0.0
-
-                for comp_line, w in components:
-                    oup = ou_probs_for_line(lam_home, lam_away, comp_line, MAX_GOALS)
-                    p_over_raw += w * float(oup["p_over"])
-                    p_under_raw += w * float(oup["p_under"])
-                    p_push_w += w * float(oup.get("p_push", 0.0))
+                oup = ou_probs_for_line(lam_home, lam_away, line, MAX_GOALS)
+                p_over_raw = float(oup["p_over"])
+                p_under_raw = float(oup["p_under"])
+                p_push = float(oup.get("p_push", 0.0))
 
                 over_q = (sides or {}).get("over")
                 under_q = (sides or {}).get("under")
 
+                imp_raw: Dict[str, float] = {}
                 odds_over = odds_under = None
                 book_over = book_under = None
 
@@ -976,6 +970,8 @@ def main() -> None:
                     try:
                         odds_over = float(over_q["odds"])
                         book_over = over_q.get("book")
+                        if odds_over > 0:
+                            imp_raw["OVER"] = 1.0 / odds_over
                     except Exception:
                         odds_over = None
 
@@ -983,22 +979,25 @@ def main() -> None:
                     try:
                         odds_under = float(under_q["odds"])
                         book_under = under_q.get("book")
+                        if odds_under > 0:
+                            imp_raw["UNDER"] = 1.0 / odds_under
                     except Exception:
                         odds_under = None
 
-                two_sided = bool(odds_over and odds_under and odds_over > 0 and odds_under > 0)
-
-                p_fair_over = p_fair_under = None
+                two_sided = len(imp_raw) >= 2
+                imp_norm: Dict[str, float] = {}
                 if two_sided:
-                    p_fair_over, p_fair_under = implied_win_probs_with_push(odds_over, odds_under, p_push_w)
+                    imp_sum = sum(imp_raw.values())
+                    if imp_sum > 0:
+                        imp_norm = {k: (v / imp_sum) for k, v in imp_raw.items()}
 
                 if odds_over and odds_over > 0:
-                    p_hat_model = anchor_prob(p_over_raw, float(p_fair_over), games_eff, ANCHOR_K) if p_fair_over is not None else p_over_raw
-                    p_hat, was_cal = maybe_calibrate_prob("OU", p_hat_model, calibrators)
-                    ev = ev_decimal(p_hat, odds_over, p_push_w)
-                    p_be = break_even_p_win(odds_over, p_push_w)
-                    edge_raw = p_over_raw - p_be
-                    edge = p_hat - p_be
+                    p_imp_over = float(imp_norm.get("OVER") or (1.0 / odds_over))
+                    p_over_model = anchor_prob(p_over_raw, p_imp_over, games_eff, ANCHOR_K)
+                    p_hat, was_cal = maybe_calibrate_prob("OU", p_over_model, calibrators)
+                    ev = ev_decimal(p_hat, odds_over, p_push)
+                    edge_raw = p_over_raw - p_imp_over
+                    edge = p_hat - p_imp_over
                     if not allow_high_ou_line(line, p_hat, edge, ev, two_sided):
                         continue
                     flags = list(base_flags)
@@ -1012,25 +1011,24 @@ def main() -> None:
                         "line": line,
                         "p_hat": p_hat,
                         "p_hat_raw": p_over_raw,
-                        "p_hat_model": p_hat_model,
+                        "p_hat_model": p_over_model,
                         "odds": odds_over,
                         "book": book_over,
-                        "p_implied": p_be,
-                        "p_fair": p_fair_over,
+                        "p_implied": p_imp_over,
                         "edge": edge,
                         "edge_raw": edge_raw,
                         "ev": ev,
-                        "p_push": p_push_w,
+                        "p_push": p_push,
                         "flags": flags,
                     })
 
                 if odds_under and odds_under > 0:
-                    p_hat_model = anchor_prob(p_under_raw, float(p_fair_under), games_eff, ANCHOR_K) if p_fair_under is not None else p_under_raw
-                    p_hat, was_cal = maybe_calibrate_prob("OU", p_hat_model, calibrators)
-                    ev = ev_decimal(p_hat, odds_under, p_push_w)
-                    p_be = break_even_p_win(odds_under, p_push_w)
-                    edge_raw = p_under_raw - p_be
-                    edge = p_hat - p_be
+                    p_imp_under = float(imp_norm.get("UNDER") or (1.0 / odds_under))
+                    p_under_model = anchor_prob(p_under_raw, p_imp_under, games_eff, ANCHOR_K)
+                    p_hat, was_cal = maybe_calibrate_prob("OU", p_under_model, calibrators)
+                    ev = ev_decimal(p_hat, odds_under, p_push)
+                    edge_raw = p_under_raw - p_imp_under
+                    edge = p_hat - p_imp_under
                     if not allow_high_ou_line(line, p_hat, edge, ev, two_sided):
                         continue
                     flags = list(base_flags)
@@ -1044,15 +1042,14 @@ def main() -> None:
                         "line": line,
                         "p_hat": p_hat,
                         "p_hat_raw": p_under_raw,
-                        "p_hat_model": p_hat_model,
+                        "p_hat_model": p_under_model,
                         "odds": odds_under,
                         "book": book_under,
-                        "p_implied": p_be,
-                        "p_fair": p_fair_under,
+                        "p_implied": p_imp_under,
                         "edge": edge,
                         "edge_raw": edge_raw,
                         "ev": ev,
-                        "p_push": p_push_w,
+                        "p_push": p_push,
                         "flags": flags,
                     })
 
