@@ -54,6 +54,12 @@ LIGAMX_CONFIG = {
 
     # odds/lines
     "OU_LINES": [2.0, 2.5, 3.0],
+    # Permite 4.5 solo si hay valor claro
+    "OU_HIGH_LINE_MIN": 4.5,
+    "OU_HIGH_P_MIN": 0.55,
+    "OU_HIGH_EV_MIN": 0.04,
+    "OU_HIGH_EDGE_MIN": 0.03,
+    "OU_HIGH_REQUIRE_TWO_SIDED": True,
     "ALLOWED_STATUS": {"SCHEDULED", "TIMED"},
 
     # betting rules
@@ -112,6 +118,13 @@ SHRINK_K = float(LIGAMX_CONFIG["SHRINK_K"])
 H2H_WEIGHT = float(LIGAMX_CONFIG["H2H_WEIGHT"])
 H2H_MIN_N = int(LIGAMX_CONFIG["H2H_MIN_N"])
 OU_LINES = list(LIGAMX_CONFIG["OU_LINES"])
+OU_LINE_MIN = min(OU_LINES) if OU_LINES else None
+OU_LINE_MAX = max(OU_LINES) if OU_LINES else None
+OU_HIGH_LINE_MIN = float(LIGAMX_CONFIG["OU_HIGH_LINE_MIN"])
+OU_HIGH_P_MIN = float(LIGAMX_CONFIG["OU_HIGH_P_MIN"])
+OU_HIGH_EV_MIN = float(LIGAMX_CONFIG["OU_HIGH_EV_MIN"])
+OU_HIGH_EDGE_MIN = float(LIGAMX_CONFIG["OU_HIGH_EDGE_MIN"])
+OU_HIGH_REQUIRE_TWO_SIDED = bool(LIGAMX_CONFIG["OU_HIGH_REQUIRE_TWO_SIDED"])
 ALLOWED_STATUS = set(LIGAMX_CONFIG["ALLOWED_STATUS"])
 
 ODDS_MIN = float(LIGAMX_CONFIG["ODDS_MIN"])
@@ -404,6 +417,30 @@ def break_even_p_win(odds: float, p_push: float = 0.0) -> float:
         return 1.0
     p_push = _clamp(float(p_push or 0.0), 0.0, 1.0)
     return _clamp((1.0 - p_push) / odds, 0.0, 1.0)
+
+def allow_high_ou_line(
+    line: float,
+    p_hat: Optional[float],
+    edge: Optional[float],
+    ev: Optional[float],
+    two_sided: bool,
+) -> bool:
+    if line < OU_HIGH_LINE_MIN:
+        return True
+    if OU_HIGH_REQUIRE_TWO_SIDED and not two_sided:
+        return False
+    if p_hat is None or edge is None or ev is None:
+        return False
+    try:
+        if float(p_hat) < OU_HIGH_P_MIN:
+            return False
+        if float(edge) < OU_HIGH_EDGE_MIN:
+            return False
+        if float(ev) < OU_HIGH_EV_MIN:
+            return False
+    except Exception:
+        return False
+    return True
 
 # =========================
 # Injuries / rest / lineup / stats
@@ -910,6 +947,10 @@ def main() -> None:
                     line = float(line_str)
                 except Exception:
                     continue
+                if OU_LINE_MIN is not None and OU_LINE_MAX is not None:
+                    if line < OU_LINE_MIN or line > OU_LINE_MAX:
+                        if line < OU_HIGH_LINE_MIN:
+                            continue
 
                 components = asian_total_components(line)
                 if not components:
@@ -958,6 +999,8 @@ def main() -> None:
                     p_be = break_even_p_win(odds_over, p_push_w)
                     edge_raw = p_over_raw - p_be
                     edge = p_hat - p_be
+                    if not allow_high_ou_line(line, p_hat, edge, ev, two_sided):
+                        continue
                     flags = list(base_flags)
                     if not two_sided:
                         flags.append("ODDS_ONE_SIDED")
@@ -988,6 +1031,8 @@ def main() -> None:
                     p_be = break_even_p_win(odds_under, p_push_w)
                     edge_raw = p_under_raw - p_be
                     edge = p_hat - p_be
+                    if not allow_high_ou_line(line, p_hat, edge, ev, two_sided):
+                        continue
                     flags = list(base_flags)
                     if not two_sided:
                         flags.append("ODDS_ONE_SIDED")
