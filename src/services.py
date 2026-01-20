@@ -481,6 +481,23 @@ def _format_day_es(day: str) -> str:
     return f"{dd} {meses.get(mm, mm)} {yyyy}"
 
 
+def _format_kickoff_local(kickoff: str, offset_hours: int = -6) -> str:
+    if not kickoff:
+        return ""
+    try:
+        s = str(kickoff)
+        if s.endswith("Z"):
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        else:
+            dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        local_dt = dt.astimezone(timezone(timedelta(hours=offset_hours)))
+        return local_dt.strftime("%H:%M")
+    except Exception:
+        return ""
+
+
 def _send_telegram_picks(
     tsv_text: str,
     league: str,
@@ -539,13 +556,13 @@ def _send_telegram_picks(
         "nba": "NBA",
     }
     league_title = league_labels.get(league.lower(), league.upper())
-    header = f"📅 {league_title} — {_format_day_es(day)}"
+    header = f"?? {league_title} ? {_format_day_es(day)}"
     league_key = league.lower()
-    match_icon = "⚽"
+    match_icon = "?"
     if league_key == "nfl":
-        match_icon = "🏈"
+        match_icon = "??"
     elif league_key == "nba":
-        match_icon = "🏀"
+        match_icon = "??"
 
     def sort_key(item: tuple[str, dict]) -> tuple:
         kickoff = item[1].get("kickoff") or ""
@@ -553,7 +570,9 @@ def _send_telegram_picks(
 
     body_lines: list[str] = [header, ""]
     for match, info in sorted(matches.items(), key=sort_key):
-        body_lines.append(f"{match_icon} {match}")
+        local_time = _format_kickoff_local(info.get("kickoff") or "")
+        time_suffix = f" - {local_time}" if local_time else ""
+        body_lines.append(f"{match_icon} {match}{time_suffix}")
         lines_by_market = {ln["market"]: ln for ln in info["lines"]}
         market_order = ["ML", "OU", "BTTS"]
         if league.lower() == "nfl":
