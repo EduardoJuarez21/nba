@@ -556,13 +556,13 @@ def _send_telegram_picks(
         "nba": "NBA",
     }
     league_title = league_labels.get(league.lower(), league.upper())
-    header = f"?? {league_title} ? {_format_day_es(day)}"
+    header = f"📅 {league_title} — {_format_day_es(day)}"
     league_key = league.lower()
-    match_icon = "?"
+    match_icon = "⚽"
     if league_key == "nfl":
-        match_icon = "??"
+        match_icon = "🏈"
     elif league_key == "nba":
-        match_icon = "??"
+        match_icon = "🏀"
 
     def sort_key(item: tuple[str, dict]) -> tuple:
         kickoff = item[1].get("kickoff") or ""
