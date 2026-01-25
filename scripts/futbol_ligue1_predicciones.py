@@ -627,7 +627,7 @@ def main() -> None:
         "pick_market","pick","line","odds","book","books_count",
         "lambda_home","lambda_away","p_home","p_draw","p_away",
         "p_hat","p_implied","edge","edge_raw","ev",
-        "hh_games","aa_games","decision","flags","result"
+        "hh_games","aa_games","decision","flags","bet","result"
     ]
 
     # Si no hay contexto, igual escribe archivos válidos (JSON vacío + TSV con encabezado)
