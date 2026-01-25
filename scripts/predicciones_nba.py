@@ -213,7 +213,7 @@ def _rest_penalty(rest_flags: Dict[str, Any] | None) -> float:
 # =========================
 # TOTAL calibrator (NBA)
 # =========================
-TOTAL_CAL_PATH = "./calib/nba_total_cal_v1.json"
+TOTAL_CAL_PATH = os.getenv("NBA_TOTAL_CAL_PATH", "./scripts/calib/nba_total_cal_v1.json")
 TOTAL_CAL_USE = True  # <- apágalo/préndelo aquí
 
 def _load_total_calibrator() -> dict | None:

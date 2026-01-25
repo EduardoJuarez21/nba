@@ -6,3 +6,4 @@
 !render.yaml
 !requirements.txt
 !.gitignore
+!.json*
