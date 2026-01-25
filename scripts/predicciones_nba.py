@@ -210,6 +210,68 @@ def _rest_penalty(rest_flags: Dict[str, Any] | None) -> float:
     if rest_flags.get("three_in_four"):
         p += 1.0
     return p
+# =========================
+# TOTAL calibrator (NBA)
+# =========================
+TOTAL_CAL_PATH = "./calib/nba_total_cal_v1.json"
+TOTAL_CAL_USE = True  # <- apágalo/préndelo aquí
+
+def _load_total_calibrator() -> dict | None:
+    if not TOTAL_CAL_USE:
+        return None
+    p = Path(TOTAL_CAL_PATH)
+    if not p.is_file():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+TOTAL_CAL = _load_total_calibrator()
+
+
+
+TOTAL_CAL = _load_total_calibrator()
+
+def _sigmoid(x: float) -> float:
+    if x >= 0:
+        z = math.exp(-x)
+        return 1.0 / (1.0 + z)
+    z = math.exp(x)
+    return z / (1.0 + z)
+
+def _calibrate_total_p(
+    z: float,
+    odds: float,
+    line: float,
+    pick: str,  # "OVER"|"UNDER"
+) -> float:
+    """
+    Calibración aprendida:
+      p = sigmoid(bias + w_z*z + w_logodds*log(odds) + w_line*((line-225)/10) + w_over*I[OVER])
+
+    Si no hay archivo de calibración, fallback a p_raw = Phi(z).
+    """
+    p_raw = _norm_cdf(z)
+    if not TOTAL_CAL:
+        return p_raw
+
+    w = (TOTAL_CAL.get("weights") or {})
+    bias = float(w.get("bias", 0.0))
+    w_z = float(w.get("z", 1.0))
+    w_logodds = float(w.get("log_odds", 0.0))
+    w_line = float(w.get("line_norm", 0.0))
+    w_over = float(w.get("pick_is_over", 0.0))
+
+    log_odds = math.log(max(1.01, float(odds)))
+    line_norm = (float(line) - 225.0) / 10.0
+    is_over = 1.0 if str(pick) == "OVER" else 0.0
+
+    score = bias + (w_z * float(z)) + (w_logodds * log_odds) + (w_line * line_norm) + (w_over * is_over)
+    p = _sigmoid(score)
+
+    # clamp seguridad
+    return max(0.0001, min(0.9999, p))
 
 
 def _apply_rest_bidirectional(
@@ -748,11 +810,11 @@ def main() -> None:
                 p_imp_over = _p_implied_decimal(odds_over)
             if p_imp_under is None and odds_under:
                 p_imp_under = _p_implied_decimal(odds_under)
-
             sigma_used = sigma_total * (TOTAL_HIGH_SIGMA_MULT if line >= TOTAL_HIGH_LINE else 1.0)
 
             if over_side and odds_over:
-                p_hat = _norm_cdf((exp_total - line) / sigma_used)
+                z = (exp_total - line) / sigma_used
+                p_hat = _calibrate_total_p(z=z, odds=odds_over, line=float(line), pick="OVER")
                 candidates.append(
                     {
                         "market": "TOTAL",
@@ -768,7 +830,8 @@ def main() -> None:
                 )
 
             if under_side and odds_under:
-                p_hat = _norm_cdf((line - exp_total) / sigma_used)
+                z = (line - exp_total) / sigma_used
+                p_hat = _calibrate_total_p(z=z, odds=odds_under, line=float(line), pick="UNDER")
                 candidates.append(
                     {
                         "market": "TOTAL",
@@ -782,6 +845,8 @@ def main() -> None:
                         "ev": _ev_decimal(p_hat, odds_under),
                     }
                 )
+
+
 
         # ======================
         # SPREAD
