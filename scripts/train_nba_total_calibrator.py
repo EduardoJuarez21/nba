@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Tuple, Dict, Any, Optional
 
-# Requiere psycopg2 o psycopg (elige el que tengas)
+# Requiere psycopg2
 # pip install psycopg2-binary
 import psycopg2
 
@@ -18,10 +18,8 @@ def _inv_norm_cdf(p: float) -> float:
     Approx inverse CDF for standard normal using Peter John Acklam's approximation.
     Good enough for calibration use.
     """
-    # clamp to avoid inf
     p = min(1.0 - 1e-12, max(1e-12, float(p)))
 
-    # Coeffs
     a = [
         -3.969683028665376e01,
         2.209460984245205e01,
@@ -78,13 +76,16 @@ def _sigmoid(x: float) -> float:
     if x >= 0:
         z = math.exp(-x)
         return 1.0 / (1.0 + z)
-    else:
-        z = math.exp(x)
-        return z / (1.0 + z)
+    z = math.exp(x)
+    return z / (1.0 + z)
 
 
+# =========================
+# Data model
+# =========================
 @dataclass
 class TrainRow:
+    day: str
     pick: str
     line: float
     odds: float
@@ -101,23 +102,36 @@ def _fetch_rows(conn, day_from: Optional[str] = None) -> List[TrainRow]:
         "odds is not null",
         "line is not null",
         "pick in ('OVER','UNDER')",
+        "day is not null",
     ]
     params: List[Any] = []
     if day_from:
         where.append("day >= %s")
         params.append(day_from)
 
+    # Importante: order by day para split temporal
     sql = f"""
-    select pick, line::numeric, odds::numeric, p_hat::numeric, result
+    select day, pick, line::numeric, odds::numeric, p_hat::numeric, result
     from picks_rows
     where {" and ".join(where)}
+    order by day asc
     """
+
     out: List[TrainRow] = []
     with conn.cursor() as cur:
         cur.execute(sql, params)
-        for pick, line, odds, p_hat, result in cur.fetchall():
-            y = 1 if result == "G" else 0
-            out.append(TrainRow(str(pick), float(line), float(odds), float(p_hat), y))
+        for day, pick, line, odds, p_hat, result in cur.fetchall():
+            y = 1 if str(result) == "G" else 0
+            out.append(
+                TrainRow(
+                    day=str(day),
+                    pick=str(pick),
+                    line=float(line),
+                    odds=float(odds),
+                    p_hat=float(p_hat),
+                    y=y,
+                )
+            )
     return out
 
 
@@ -135,13 +149,13 @@ def _make_features(rows: List[TrainRow]) -> Tuple[List[List[float]], List[int]]:
     X: List[List[float]] = []
     y: List[int] = []
     for r in rows:
-        # p_hat histórico puede venir "inflado"; igual sirve para aprender el mapeo
-        z = _inv_norm_cdf(min(0.999999, max(0.000001, r.p_hat)))
-        log_odds = math.log(max(1.01, r.odds))
-        line_norm = (r.line - 225.0) / 10.0
+        p = min(0.999999, max(0.000001, r.p_hat))
+        z = _inv_norm_cdf(p)
+        log_odds = math.log(max(1.01, float(r.odds)))
+        line_norm = (float(r.line) - 225.0) / 10.0
         is_over = 1.0 if r.pick == "OVER" else 0.0
         X.append([1.0, z, log_odds, line_norm, is_over])
-        y.append(r.y)
+        y.append(int(r.y))
     return X, y
 
 
@@ -162,8 +176,8 @@ def _train_logreg(
     for _ in range(steps):
         grad = [0.0] * d
         for xi, yi in zip(X, y):
-            z = sum(wj * xj for wj, xj in zip(w, xi))
-            p = _sigmoid(z)
+            s = sum(wj * xj for wj, xj in zip(w, xi))
+            p = _sigmoid(s)
             err = (p - yi)
             for j in range(d):
                 grad[j] += err * xi[j]
@@ -173,8 +187,9 @@ def _train_logreg(
             grad[j] += l2 * w[j]
 
         # update
+        inv_n = 1.0 / max(1, n)
         for j in range(d):
-            w[j] -= lr * grad[j] / n
+            w[j] -= lr * grad[j] * inv_n
 
     return w
 
@@ -188,6 +203,17 @@ def _eval_brier(X: List[List[float]], y: List[int], w: List[float]) -> float:
     return s / max(1, n)
 
 
+def _eval_logloss(X: List[List[float]], y: List[int], w: List[float]) -> float:
+    eps = 1e-12
+    n = len(X)
+    s = 0.0
+    for xi, yi in zip(X, y):
+        p = _sigmoid(sum(wj * xj for wj, xj in zip(w, xi)))
+        p = min(1.0 - eps, max(eps, p))
+        s += -(yi * math.log(p) + (1 - yi) * math.log(1 - p))
+    return s / max(1, n)
+
+
 def main() -> None:
     db_url = os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL")
     if not db_url:
@@ -196,24 +222,47 @@ def main() -> None:
     # Opcional: entrenar desde una fecha (para evitar data vieja)
     day_from = os.getenv("DAY_FROM", "").strip() or None
 
+    # Hiperparámetros
+    lr = float(os.getenv("LR", "0.05"))
+    steps = int(os.getenv("STEPS", "6000"))
+    l2 = float(os.getenv("L2", "0.5"))
+
+    # Split
+    split = float(os.getenv("SPLIT", "0.80"))  # 80/20 por defecto
+
     conn = psycopg2.connect(db_url)
     try:
         rows = _fetch_rows(conn, day_from=day_from)
     finally:
         conn.close()
 
-    if len(rows) < 50:
+    if len(rows) < 80:
         raise SystemExit(f"Muestra insuficiente para calibrar TOTAL (n={len(rows)}). Sube el rango de fechas.")
 
-    X, y = _make_features(rows)
-    w = _train_logreg(X, y, lr=float(os.getenv("LR", "0.05")), steps=int(os.getenv("STEPS", "6000")), l2=float(os.getenv("L2", "0.5")))
+    cut = int(split * len(rows))
+    cut = max(50, min(cut, len(rows) - 20))  # guard rails
 
-    brier = _eval_brier(X, y, w)
+    train_rows = rows[:cut]
+    valid_rows = rows[cut:]
+
+    Xtr, ytr = _make_features(train_rows)
+    Xva, yva = _make_features(valid_rows)
+
+    w = _train_logreg(Xtr, ytr, lr=lr, steps=steps, l2=l2)
+
+    brier_train = _eval_brier(Xtr, ytr, w)
+    brier_valid = _eval_brier(Xva, yva, w)
+
+    logloss_train = _eval_logloss(Xtr, ytr, w)
+    logloss_valid = _eval_logloss(Xva, yva, w)
 
     out = {
         "name": "nba_total_cal_v1",
         "trained_at_utc": __import__("datetime").datetime.utcnow().replace(microsecond=0).isoformat() + "Z",
-        "n": len(rows),
+        "day_from": day_from,
+        "split": split,
+        "n_train": len(train_rows),
+        "n_valid": len(valid_rows),
         "features": ["bias", "z_from_p_hat", "log_odds", "line_norm", "pick_is_over"],
         "weights": {
             "bias": w[0],
@@ -222,17 +271,27 @@ def main() -> None:
             "line_norm": w[3],
             "pick_is_over": w[4],
         },
-        "train_metrics": {
-            "brier": brier,
+        "metrics": {
+            "brier_train": brier_train,
+            "brier_valid": brier_valid,
+            "logloss_train": logloss_train,
+            "logloss_valid": logloss_valid,
         },
-        "notes": "z_from_p_hat usa inv_norm(p_hat) como proxy histórico; en runtime usa z real (exp_total-line)/sigma_used.",
+        "train_params": {"lr": lr, "steps": steps, "l2": l2},
+        "notes": (
+            "z_from_p_hat usa inv_norm(p_hat) como proxy histórico. "
+            "En runtime usa z real = (exp_total-line)/sigma_used."
+        ),
     }
 
     out_path = Path(os.getenv("OUT_CAL", "./calib/nba_total_cal_v1.json"))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"OK -> {out_path} (n={len(rows)}, brier={brier:.6f})")
+    print(f"OK -> {out_path}")
+    print(f"n_train={len(train_rows)} n_valid={len(valid_rows)} split={split}")
+    print(f"brier_train={brier_train:.6f} brier_valid={brier_valid:.6f}")
+    print(f"logloss_train={logloss_train:.6f} logloss_valid={logloss_valid:.6f}")
     print("weights:", out["weights"])
 
 
