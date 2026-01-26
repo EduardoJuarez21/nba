@@ -7,6 +7,7 @@ import uuid
 import sys
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Set, Tuple, List
+from decimal import Decimal
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -48,10 +49,14 @@ EPL_CONFIG = {
     "MAX_GOALS": 10,
     "SHRINK_K": 10.0,
     "OU_LINES": [2.0, 2.5, 3.0],
+    "OU_FULL_LINES_ONLY": True,  # only integer/.5 totals (no .25/.75)
     "ALLOWED_STATUS": {"TIMED", "SCHEDULED"},
 
     # === base minima (modelo) ===
     "P_MIN_ML": 0.50,
+    "P_MIN_ML_HOME": 0.50,  # override per side if needed
+    "P_MIN_ML_DRAW": 0.50,
+    "P_MIN_ML_AWAY": 0.50,
     "P_MIN_OU": 0.48,
     "P_MIN_BTTS": 0.50,
 
@@ -124,10 +129,14 @@ SHRINK_K = float(EPL_CONFIG["SHRINK_K"])
 H2H_WEIGHT = float(EPL_CONFIG["H2H_WEIGHT"])
 H2H_MIN_N = int(EPL_CONFIG["H2H_MIN_N"])
 OU_LINES = list(EPL_CONFIG["OU_LINES"])
+OU_FULL_LINES_ONLY = bool(EPL_CONFIG.get("OU_FULL_LINES_ONLY", True))
 ALLOWED_STATUS = set(EPL_CONFIG["ALLOWED_STATUS"])
 
 # base minima
 P_MIN_ML = float(EPL_CONFIG["P_MIN_ML"])
+P_MIN_ML_HOME = float(EPL_CONFIG.get("P_MIN_ML_HOME", P_MIN_ML))
+P_MIN_ML_DRAW = float(EPL_CONFIG.get("P_MIN_ML_DRAW", P_MIN_ML))
+P_MIN_ML_AWAY = float(EPL_CONFIG.get("P_MIN_ML_AWAY", P_MIN_ML))
 P_MIN_OU = float(EPL_CONFIG["P_MIN_OU"])
 P_MIN_BTTS = float(EPL_CONFIG["P_MIN_BTTS"])
 
@@ -386,6 +395,12 @@ def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: 
 def asian_total_components(line: float) -> List[Tuple[float, float]]:
     frac = round(line - math.floor(line), 2)
     base = float(math.floor(line))
+def is_full_total_line(line: float) -> bool:
+    """True for full goal lines (integers or .5). Quarter lines (.25/.75) are False."""
+    d = Decimal(str(line))
+    frac = d % 1
+    return frac == 0 or frac == Decimal('0.5')
+
 
     if frac == 0.25:
         return [(base, 0.5), (base + 0.5, 0.5)]
@@ -766,65 +781,61 @@ def _tier_thresholds(market: str, tier: int) -> Tuple[float, float, float]:
         return ODDS_MIN_2, EV_MIN_OU_2, EDGE_MIN_OU_2
     return ODDS_MIN_2, EV_MIN_BTTS_2, EDGE_MIN_BTTS_2
 
-def _passes_common_filters(market: str, c: Dict[str, Any]) -> bool:
-    odds = c.get("odds")
-    p_hat = c.get("p_hat")
-    ev = c.get("ev")
-    edge = c.get("edge")
+def _passes_common_filters(market: str, c: Dict[str, Any]) -> Tuple[bool, str]:
+    # Keep all candidates; this only gates tier-eligibility.
+    if market == "ML":
+        pick = str(c.get("pick", "")).upper()
+        p_min = P_MIN_ML
+        if pick == "HOME":
+            p_min = P_MIN_ML_HOME
+        elif pick == "DRAW":
+            p_min = P_MIN_ML_DRAW
+        elif pick == "AWAY":
+            p_min = P_MIN_ML_AWAY
+        if float(c["p_hat"]) < p_min:
+            return False, f"P_MIN_ML_{pick or 'UNK'}"
+        return True, ""
 
-    if odds is None or p_hat is None or ev is None or edge is None:
-        return False
+    if market == "OU":
+        if OU_FULL_LINES_ONLY and not is_full_total_line(float(c["line"])):
+            return False, "OU_NON_FULL_LINE"
+        if float(c["p_hat"]) < P_MIN_OU:
+            return False, "P_MIN_OU"
+        return True, ""
 
-    try:
-        odds = float(odds)
-        p_hat = float(p_hat)
-        ev = float(ev)
-        edge = float(edge)
-    except Exception:
-        return False
+    if market == "BTTS":
+        if float(c["p_hat"]) < P_MIN_BTTS:
+            return False, "P_MIN_BTTS"
+        return True, ""
 
-    # base mins
-    if market == "ML" and p_hat < P_MIN_ML:
-        return False
-    if market == "OU" and p_hat < P_MIN_OU:
-        return False
-    if market == "BTTS" and p_hat < P_MIN_BTTS:
-        return False
-
-    # ML max odds guardrail
-    if market == "ML" and odds > ODDS_MAX_ML:
-        return False
-
-    # longshot guardrails
-    if odds >= 3.0:
-        if edge > EDGE_MAX:
-            return False
-        if ev > EV_MAX:
-            return False
-
-    return True
+    return True, ""
 
 def _classify_tier(market: str, c: Dict[str, Any]) -> int:
+    """Returns 1, 2, or 3 (3 = no bet / not tier-eligible).
+    Side-effect: stores c['tier_reason'] when tier == 3.
     """
-    returns: 1, 2, or 3 (3 = no bet)
-    """
-    if not _passes_common_filters(market, c):
+    ok, reason = _passes_common_filters(market, c)
+    if not ok:
+        c["tier_reason"] = reason
         return 3
 
     odds = float(c["odds"])
     ev = float(c["ev"])
     edge = float(c["edge"])
 
-    # try tier 1 first
+    # tier 1
     o_min, ev_min, ed_min = _tier_thresholds(market, 1)
     if odds >= o_min and ev >= ev_min and edge >= ed_min:
+        c["tier_reason"] = ""
         return 1
 
-    # then tier 2
+    # tier 2
     o_min, ev_min, ed_min = _tier_thresholds(market, 2)
     if odds >= o_min and ev >= ev_min and edge >= ed_min:
+        c["tier_reason"] = ""
         return 2
 
+    c["tier_reason"] = "THRESHOLDS"
     return 3
 
 # =========================
@@ -1352,6 +1363,15 @@ def main() -> None:
                         "flags": base_flags.copy(),
                     }
             return best_ou, "LEAN_NO_ODDS", 3
+
+        # annotate candidates for audit/analysis
+        for c in candidates:
+            if c.get("market") == "OU":
+                c["ou_full_line"] = is_full_total_line(float(c["line"]))
+            else:
+                c["ou_full_line"] = None
+            c["tier"] = _classify_tier(str(c["market"]), c)
+            c["decision_suggested"] = ("BET" if c["tier"] == 1 else ("BET_2" if c["tier"] == 2 else "NO_BET"))
 
         ml_candidates = [c for c in candidates if c["market"] == "ML"]
         ou_candidates = [c for c in candidates if c["market"] == "OU"]
