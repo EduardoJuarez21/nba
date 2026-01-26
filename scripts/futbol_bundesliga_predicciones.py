@@ -54,8 +54,8 @@ BUNDESLIGA_CONFIG = {
     "H2H_WEIGHT": 0.20,
     "H2H_MIN_N": 6,
 
-    # líneas fallback (cuando no hay odds)
-    "OU_LINES": [2.0, 2.5, 3.0],
+    # lineas fallback (cuando no hay odds)
+    "OU_LINES": [2.5, 2.75, 3.0, 3.25, 3.5],
     "ALLOWED_STATUS": {"SCHEDULED", "TIMED"},
 
     # betting rules (etiquetado)
@@ -77,18 +77,25 @@ BUNDESLIGA_CONFIG = {
     "DC_RHO": -0.11,
     "KELLY_FRACTION": 0.15,
 
-    # calidad mínima de sample home/away (split)
+    # calidad minima de sample home/away (split)
     "MIN_GAMES_SPLIT": 4,
     "BTTS_MIN_GAMES": 6,
     "MIN_BOOKS_BET": 2,
+    "LOW_SAMPLE_K": 8.0,
+
+    # guardrail cola de goles (UNDER)
+    "UNDER_TAIL_PGE6_MAX": 0.06,
+    "UNDER_TAIL_PGE5_MAX": 0.14,
+    "UNDER_TAIL_PGE5_HIGH_LINE_MAX": 0.10,
+    "UNDER_TAIL_LINE_HIGH": 3.5,
 
     # anclaje a mercado (reduce falsos value)
     "ANCHOR_TO_MARKET": True,
     "ANCHOR_K": 30.0,
 
-    # normalización suave de total de goles al promedio de liga (evita extremos por ruido)
+    # normalizacion suave de total de goles al promedio de liga (evita extremos por ruido)
     "TOTAL_NORM_TO_LEAGUE_AVG": True,
-    "TOTAL_NORM_EPS": 0.15,  # Bundesliga tiende a ser más abierta; clamp más suave que 0.20
+    "TOTAL_NORM_EPS": 0.15,  # Bundesliga tiende a ser mas abierta; clamp mas suave que 0.20
 
     # descanso/injuries (soft adjustments)
     "REST_SHORT_DAYS": 3.0,
@@ -150,6 +157,12 @@ KELLY_FRACTION = float(BUNDESLIGA_CONFIG["KELLY_FRACTION"])
 MIN_GAMES_SPLIT = int(BUNDESLIGA_CONFIG["MIN_GAMES_SPLIT"])
 BTTS_MIN_GAMES = int(BUNDESLIGA_CONFIG["BTTS_MIN_GAMES"])
 MIN_BOOKS_BET = int(BUNDESLIGA_CONFIG["MIN_BOOKS_BET"])
+LOW_SAMPLE_K = float(BUNDESLIGA_CONFIG["LOW_SAMPLE_K"])
+
+UNDER_TAIL_PGE6_MAX = float(BUNDESLIGA_CONFIG["UNDER_TAIL_PGE6_MAX"])
+UNDER_TAIL_PGE5_MAX = float(BUNDESLIGA_CONFIG["UNDER_TAIL_PGE5_MAX"])
+UNDER_TAIL_PGE5_HIGH_LINE_MAX = float(BUNDESLIGA_CONFIG["UNDER_TAIL_PGE5_HIGH_LINE_MAX"])
+UNDER_TAIL_LINE_HIGH = float(BUNDESLIGA_CONFIG["UNDER_TAIL_LINE_HIGH"])
 
 ANCHOR_TO_MARKET = bool(BUNDESLIGA_CONFIG["ANCHOR_TO_MARKET"])
 ANCHOR_K = float(BUNDESLIGA_CONFIG["ANCHOR_K"])
@@ -367,6 +380,15 @@ def shrink_btts_prob(p_yes: float, games_eff: int, min_games: int = 6) -> float:
     w = _clamp(float(games_eff) / float(min_games), 0.0, 1.0)
     return _clamp(0.5 * (1.0 - w) + float(p_yes) * w, 0.0, 1.0)
 
+def shrink_prob_low_sample(p_hat: float, games_eff: int, k: float) -> float:
+    if games_eff is None or games_eff <= 0:
+        return 0.5
+    kk = max(0.0, float(k))
+    if kk <= 0:
+        return _clamp(float(p_hat), 0.0, 1.0)
+    w = float(games_eff) / (float(games_eff) + kk)
+    return _clamp(0.5 + w * (float(p_hat) - 0.5), 0.0, 1.0)
+
 def prob_total_leq(k: int, lam_total: float, max_goals: int) -> float:
     s = 0.0
     for g in range(0, min(k, max_goals) + 1):
@@ -375,7 +397,7 @@ def prob_total_leq(k: int, lam_total: float, max_goals: int) -> float:
 
 def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: int) -> Dict[str, float]:
     """
-    Soporta líneas x.0 y x.5. Las x.25/x.75 se arman con asian_total_components() split 50/50.
+    Soporta lineas x.0 y x.5. Las x.25/x.75 se arman con asian_total_components() split 50/50.
     """
     lam_total = lam_home + lam_away
     frac = round(line - int(line), 2)
@@ -407,6 +429,15 @@ def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: 
         return {"line": line, "p_over": p_over, "p_under": p_under, "p_push": 0.0}
 
     return {"line": line, "p_over": 0.0, "p_under": 0.0, "p_push": 0.0}
+
+def under_tail_block(line: float, p_ge5: float, p_ge6: float) -> bool:
+    if p_ge6 > UNDER_TAIL_PGE6_MAX:
+        return True
+    if p_ge5 > UNDER_TAIL_PGE5_MAX:
+        return True
+    if line >= UNDER_TAIL_LINE_HIGH and p_ge5 > UNDER_TAIL_PGE5_HIGH_LINE_MAX:
+        return True
+    return False
 
 def asian_total_components(line: float) -> List[Tuple[float, float]]:
     """
@@ -624,7 +655,7 @@ def _apply_stat_adjustments(lam_home: float, lam_away: float, ctx: Dict[str, Any
         corners_ratio = home_corners / away_corners
     lam_home, lam_away = _apply_ratio_adjustment(lam_home, lam_away, corners_ratio, CORNERS_WEIGHT)
 
-    # cards (más cards -> penaliza ataque)
+    # cards (mas cards -> penaliza ataque)
     home_yellows = _ctx_float(ctx.get("home_yellow_cards")) or 0.0
     away_yellows = _ctx_float(ctx.get("away_yellow_cards")) or 0.0
     home_reds = _ctx_float(ctx.get("home_red_cards")) or 0.0
@@ -871,6 +902,10 @@ def main() -> None:
 
         probs = probs_from_lambdas_dc(lam_home, lam_away, MAX_GOALS, DC_RHO)
 
+        lam_total = lam_home + lam_away
+        p_tail_ge5 = 1.0 - prob_total_leq(4, lam_total, MAX_GOALS)
+        p_tail_ge6 = 1.0 - prob_total_leq(5, lam_total, MAX_GOALS)
+
         # odds merge
         odds_ev, swapped = find_odds_for_match(odds_by_day, kickoff_utc, home, away)
         if not odds_ev:
@@ -941,6 +976,7 @@ def main() -> None:
                 else:
                     p_hat_model = p_hat_raw
                 p_hat, _ = maybe_calibrate_prob("ML", p_hat_model, calibrators)
+                p_hat = shrink_prob_low_sample(p_hat, games_eff, LOW_SAMPLE_K)
 
                 ev = ev_decimal(p_hat, odds, 0.0)
                 kelly_pct = calculate_kelly(p_hat, odds, KELLY_FRACTION)
@@ -964,6 +1000,7 @@ def main() -> None:
                     "kelly_pct": kelly_pct,
                 })
 
+
         # =========================
         # OU candidates (incluye .25/.75 y p_implied consistente con push)
         # =========================
@@ -980,14 +1017,25 @@ def main() -> None:
                 if not components:
                     continue
 
+                comp_rows: List[Dict[str, float]] = []
                 p_over_raw = 0.0
                 p_under_raw = 0.0
                 p_push_w = 0.0
+
                 for comp_line, w in components:
                     oup = ou_probs_for_line(lam_home, lam_away, comp_line, MAX_GOALS)
-                    p_over_raw += w * float(oup["p_over"])
-                    p_under_raw += w * float(oup["p_under"])
-                    p_push_w += w * float(oup.get("p_push", 0.0))
+                    p_over_c = float(oup["p_over"])
+                    p_under_c = float(oup["p_under"])
+                    p_push_c = float(oup.get("p_push", 0.0))
+                    comp_rows.append({
+                        "w": w,
+                        "p_over": p_over_c,
+                        "p_under": p_under_c,
+                        "p_push": p_push_c,
+                    })
+                    p_over_raw += w * p_over_c
+                    p_under_raw += w * p_under_c
+                    p_push_w += w * p_push_c
 
                 over_q = (sides or {}).get("over")
                 under_q = (sides or {}).get("under")
@@ -1019,16 +1067,34 @@ def main() -> None:
                         flags.append("ODDS_BROKEN_OU")
                         # Skip this line entirely (ev falso)
                         continue
-                    p_imp_over_vigfree, p_imp_under_vigfree = implied_win_probs_with_push(odds_over, odds_under, p_push_w)
+                    # implied por componente (maneja push en .0 y split en .25/.75)
+                    for row in comp_rows:
+                        imp_over_vf_c, imp_under_vf_c = implied_win_probs_with_push(
+                            odds_over, odds_under, row["p_push"]
+                        )
+                        row["imp_over_vf"] = imp_over_vf_c
+                        row["imp_under_vf"] = imp_under_vf_c
+                    p_imp_over_vigfree = sum(r["w"] * r["imp_over_vf"] for r in comp_rows)
+                    p_imp_under_vigfree = sum(r["w"] * r["imp_under_vf"] for r in comp_rows)
 
                 # OVER
                 if odds_over and odds_over > 0:
                     p_imp_raw = 1.0 / odds_over
                     p_imp_vigfree = float(p_imp_over_vigfree) if p_imp_over_vigfree is not None else None
 
-                    p_over_model = anchor_prob(p_over_raw, float(p_imp_vigfree), games_eff, ANCHOR_K) if (p_imp_vigfree is not None) else p_over_raw
-                    p_over, _ = maybe_calibrate_prob("OU", p_over_model, calibrators)
-                    ev = ev_decimal(p_over, odds_over, p_push_w)
+                    p_over_model = 0.0
+                    p_over = 0.0
+                    ev = 0.0
+                    for row in comp_rows:
+                        p_over_c = row["p_over"]
+                        imp_over_vf_c = row.get("imp_over_vf")
+                        p_over_model_c = anchor_prob(p_over_c, float(imp_over_vf_c), games_eff, ANCHOR_K) if (imp_over_vf_c is not None) else p_over_c
+                        p_over_c_hat, _ = maybe_calibrate_prob("OU", p_over_model_c, calibrators)
+                        p_over_c_hat = shrink_prob_low_sample(p_over_c_hat, games_eff, LOW_SAMPLE_K)
+                        p_over_model += row["w"] * p_over_model_c
+                        p_over += row["w"] * p_over_c_hat
+                        ev += row["w"] * ev_decimal(p_over_c_hat, odds_over, row["p_push"])
+
                     kelly_pct = calculate_kelly(p_over, odds_over, KELLY_FRACTION)
 
                     candidates.append({
@@ -1054,9 +1120,19 @@ def main() -> None:
                     p_imp_raw = 1.0 / odds_under
                     p_imp_vigfree = float(p_imp_under_vigfree) if p_imp_under_vigfree is not None else None
 
-                    p_under_model = anchor_prob(p_under_raw, float(p_imp_vigfree), games_eff, ANCHOR_K) if (p_imp_vigfree is not None) else p_under_raw
-                    p_under, _ = maybe_calibrate_prob("OU", p_under_model, calibrators)
-                    ev = ev_decimal(p_under, odds_under, p_push_w)
+                    p_under_model = 0.0
+                    p_under = 0.0
+                    ev = 0.0
+                    for row in comp_rows:
+                        p_under_c = row["p_under"]
+                        imp_under_vf_c = row.get("imp_under_vf")
+                        p_under_model_c = anchor_prob(p_under_c, float(imp_under_vf_c), games_eff, ANCHOR_K) if (imp_under_vf_c is not None) else p_under_c
+                        p_under_c_hat, _ = maybe_calibrate_prob("OU", p_under_model_c, calibrators)
+                        p_under_c_hat = shrink_prob_low_sample(p_under_c_hat, games_eff, LOW_SAMPLE_K)
+                        p_under_model += row["w"] * p_under_model_c
+                        p_under += row["w"] * p_under_c_hat
+                        ev += row["w"] * ev_decimal(p_under_c_hat, odds_under, row["p_push"])
+
                     kelly_pct = calculate_kelly(p_under, odds_under, KELLY_FRACTION)
 
                     candidates.append({
@@ -1112,7 +1188,7 @@ def main() -> None:
                 btts_odds_sane = _odds_sane_2way(odds_yes, odds_no)
                 if not btts_odds_sane:
                     flags.append("ODDS_BROKEN_BTTS")
-                    # no candidates si está roto
+                    # no candidates si esta roto
                 else:
                     imp_yes_vf, imp_no_vf = implied_probs_two_way(odds_yes, odds_no)
 
@@ -1122,6 +1198,7 @@ def main() -> None:
                     p_imp_vigfree = float(imp_yes_vf)
                     p_yes_model = anchor_prob(p_yes_raw, p_imp_vigfree, games_eff, ANCHOR_K)
                     p_yes, _ = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
+                    p_yes = shrink_prob_low_sample(p_yes, games_eff, LOW_SAMPLE_K)
                     ev = ev_decimal(p_yes, odds_yes, 0.0)
                     kelly_pct = calculate_kelly(p_yes, odds_yes, KELLY_FRACTION)
 
@@ -1148,6 +1225,7 @@ def main() -> None:
                     p_imp_vigfree = float(imp_no_vf)
                     p_no_model = anchor_prob(p_no_raw, p_imp_vigfree, games_eff, ANCHOR_K)
                     p_no, _ = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
+                    p_no = shrink_prob_low_sample(p_no, games_eff, LOW_SAMPLE_K)
                     ev = ev_decimal(p_no, odds_no, 0.0)
                     kelly_pct = calculate_kelly(p_no, odds_no, KELLY_FRACTION)
 
@@ -1226,10 +1304,15 @@ def main() -> None:
                 odds = c.get("odds")
                 ev = c.get("ev")
                 p_hat = c.get("p_hat")
+                if market == "OU" and str(c.get("pick")) == "UNDER":
+                    line_val = c.get("line")
+                    if line_val is not None and under_tail_block(float(line_val), p_tail_ge5, p_tail_ge6):
+                        decision_suffix = _append_suffix(decision_suffix, "TAIL_BLOCK")
+                        continue
                 if odds is None or ev is None or p_hat is None:
                     continue
 
-                # mínimos
+                # minimos
                 if odds < ODDS_MIN:
                     continue
                 if market == "ML" and odds > ODDS_MAX_ML:
@@ -1343,11 +1426,11 @@ def main() -> None:
             except Exception:
                 return 0
             if k >= 2.5:
-                return 1
+                return 3
             if k >= 1.0:
                 return 2
             if k >= 0.1:
-                return 3
+                return 1
             return 0
 
         def _decision_with_kelly(decision: str, pick: Dict[str, Any]) -> str:
@@ -1385,7 +1468,7 @@ def main() -> None:
         if not rows and not WRITE_NO_BET:
             continue
 
-        # primary flag (misma lógica de antes)
+        # primary flag (misma logica de antes)
         def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
             return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
 
