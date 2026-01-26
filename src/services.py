@@ -530,11 +530,11 @@ def _send_telegram_picks(
         bet_val = (row.get("bet") or "").strip()
         p_hat = row.get("p_hat") or ""
         if bet_val == "1":
-            bet_label = "B1"
+            bet_label = "\u2705"
         elif bet_val == "2":
-            bet_label = "B2"
+            bet_label = "\u2705"
         elif bet_val == "3":
-            bet_label = "B3"
+            bet_label = "\u274c"
         else:
             bet_label = "BET" if decision.startswith("BET") else "NO"
         if league.lower() == "seriea":
