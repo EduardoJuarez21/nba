@@ -1437,7 +1437,9 @@ def _fetch_scores_nba(day: str) -> list:
         comp = comps[0]
         status = comp.get("status") or {}
         status_type = status.get("type") or {}
-        if not status_type.get("completed", False):
+        completed = bool(status_type.get("completed", False))
+        state = (status_type.get("state") or "").lower()
+        if not completed or (state and state != "post"):
             continue
         competitors = comp.get("competitors") or []
         home = next((c for c in competitors if c.get("homeAway") == "home"), {}) or {}
@@ -1455,6 +1457,7 @@ def _fetch_scores_nba(day: str) -> list:
                 "away": away_team,
                 "home_score": home_score,
                 "away_score": away_score,
+                "completed": completed,
             }
         )
     return fixtures
@@ -1490,6 +1493,7 @@ def _fetch_scores_nfl(day: str) -> list:
                 "away": away_team,
                 "home_score": home_score,
                 "away_score": away_score,
+                "completed": completed,
             }
         )
     return fixtures
@@ -1660,6 +1664,9 @@ def sync_results(league: str, day: str) -> tuple[dict, int]:
         key = score_key(ko_day, row.get("home", ""), row.get("away", ""))
         fx = score_map.get(key)
         if not fx:
+            missing += 1
+            continue
+        if league.lower().strip() == "nba" and not fx.get("completed", True):
             missing += 1
             continue
         res = _grade_pick(row.get("market", ""), row.get("pick", ""), row.get("line"), fx["home_score"], fx["away_score"])
