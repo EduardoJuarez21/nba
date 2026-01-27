@@ -230,9 +230,6 @@ def _load_total_calibrator() -> dict | None:
 TOTAL_CAL = _load_total_calibrator()
 
 
-
-TOTAL_CAL = _load_total_calibrator()
-
 def _sigmoid(x: float) -> float:
     if x >= 0:
         z = math.exp(-x)
