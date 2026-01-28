@@ -771,6 +771,20 @@ def _books_count_by_market(candidates: List[Dict[str, Any]]) -> Dict[str, int]:
             continue
         books.setdefault(str(market), set()).add(str(book))
     return {m: len(b) for m, b in books.items()}
+    
+def books_count_from_event(odds_ev: dict) -> dict:
+    books = {"ML": set(), "OU": set(), "BTTS": set()}
+    if not odds_ev:
+        return {"ML": 0, "OU": 0, "BTTS": 0}
+
+    # EJEMPLO: recorre odds_ev["all"] o odds_ev["quotes"] (ajusta a tu estructura real)
+    for q in (odds_ev.get("all") or odds_ev.get("quotes") or []):
+        m = q.get("market")
+        b = q.get("book")
+        if m in books and b:
+            books[m].add(str(b))
+
+    return {k: len(v) for k, v in books.items()}
 
 # =========================
 # Main
@@ -1248,7 +1262,7 @@ def main() -> None:
             else:
                 flags.append("BTTS_ODDS_INCOMPLETE")
 
-        books_count_by_market = _books_count_by_market(candidates)
+        books_count_by_market = books_count_from_event(odds_ev) if odds_ev else {}
 
         # =========================
         # decision logic
