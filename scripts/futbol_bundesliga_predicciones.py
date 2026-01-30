@@ -80,7 +80,7 @@ BUNDESLIGA_CONFIG = {
     # calidad minima de sample home/away (split)
     "MIN_GAMES_SPLIT": 4,
     "BTTS_MIN_GAMES": 6,
-    "MIN_BOOKS_BET": 2,
+    "MIN_BOOKS_BET": 1,
     "LOW_SAMPLE_K": 8.0,
 
     # guardrail cola de goles (UNDER)
@@ -777,12 +777,36 @@ def books_count_from_event(odds_ev: dict) -> dict:
     if not odds_ev:
         return {"ML": 0, "OU": 0, "BTTS": 0}
 
-    # EJEMPLO: recorre odds_ev["all"] o odds_ev["quotes"] (ajusta a tu estructura real)
+    # Estructuras posibles: "all"/"quotes" (quotes crudas) y "best" (mejor precio por mercado)
     for q in (odds_ev.get("all") or odds_ev.get("quotes") or []):
         m = q.get("market")
         b = q.get("book")
         if m in books and b:
             books[m].add(str(b))
+
+    # Fallback: si no hay quotes, contamos books desde "best"
+    if all(len(v) == 0 for v in books.values()):
+        best = odds_ev.get("best") or {}
+        ml = best.get("ml") or {}
+        for side in ("HOME", "AWAY", "DRAW"):
+            bk = (ml.get(side) or {}).get("book")
+            if bk:
+                books["ML"].add(str(bk))
+
+        btts = best.get("btts") or {}
+        for side in ("YES", "NO"):
+            bk = (btts.get(side) or {}).get("book")
+            if bk:
+                books["BTTS"].add(str(bk))
+
+        totals = best.get("totals_by_line") or {}
+        for _, sides in totals.items():
+            over_bk = (sides.get("over") or {}).get("book") if isinstance(sides, dict) else None
+            under_bk = (sides.get("under") or {}).get("book") if isinstance(sides, dict) else None
+            if over_bk:
+                books["OU"].add(str(over_bk))
+            if under_bk:
+                books["OU"].add(str(under_bk))
 
     return {k: len(v) for k, v in books.items()}
 
