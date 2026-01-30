@@ -3,7 +3,7 @@ import math
 import os
 import sys
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -667,6 +667,10 @@ def _pick_best_v2(candidates: List[Dict[str, Any]], flags: List[str]) -> Tuple[D
 
 def main() -> None:
     ctx = _read_json(CONTEXT_PATH) or []
+    if isinstance(ctx, dict):
+        ctx = ctx.get("rows") or []
+    if not isinstance(ctx, list):
+        ctx = []
     if not ctx:
         Path(OUT_PATH).parent.mkdir(parents=True, exist_ok=True)
         Path(OUT_TSV).parent.mkdir(parents=True, exist_ok=True)
@@ -677,7 +681,7 @@ def main() -> None:
         return
 
     run_id = uuid.uuid4().hex
-    created_at_utc = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+    created_at_utc = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
     out: List[Dict[str, Any]] = []
     tsv_lines = [TSV_HEADER]

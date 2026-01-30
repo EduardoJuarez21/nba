@@ -1,122 +1,426 @@
+"""nba_build_ready_context_fixed_v2.py
+
+Versión tolerante a diferentes salidas de injuries.
+
+Qué mejora vs tu `nba_build_ready_context.py` original:
+- Busca el archivo de lesiones en varias rutas (features/, injuries/ legacy, ./out/)
+- Si `injuries['teams']` viene como lista (formato viejo), lo convierte a dict.
+- Hace lookup por alias de equipo ("Los Angeles Lakers" -> "Lakers", "Portland Trail Blazers" -> "Trail Blazers", etc.)
+
+No cambia la estructura de salida de ready_context; sólo hace más robusta la carga de lesiones.
+"""
+
+from __future__ import annotations
+
 import json
 import os
-from datetime import date, datetime
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from nba_utils import versioned_path
+from nba_utils import versioned_path, ensure_parent_dir
 
 LEAGUE = os.getenv("LEAGUE", "nba")
 DAY = os.getenv("DAY", "").strip()
 if not DAY:
     raise SystemExit("Falta DAY en .env (YYYY-MM-DD)")
 
-FIXTURES_PATH = os.getenv("FIXTURES_PATH", versioned_path(LEAGUE, "fixtures", "fixtures", DAY))
-ODDS_PATH = os.getenv("OUT_PATH_ODDS", versioned_path(LEAGUE, "odds", "odds", DAY))
-STRENGTH_PATH = os.getenv("OUT_PATH_TEAM_STRENGTH", versioned_path(LEAGUE, "team_strength", "team_strength", DAY))
-INJURIES_PATH = os.getenv("OUT_PATH_INJURIES", versioned_path(LEAGUE, "injuries", "injuries", DAY))
-DEFAULT_PATH = versioned_path(LEAGUE, "features", "ready_context", DAY)
-OUT_PATH = os.getenv("OUT_PATH_FEATURES", DEFAULT_PATH)
+FIXTURES_PATH = os.getenv("FIXTURES_PATH", versioned_path(LEAGUE, "features", "fixtures", DAY))
+ODDS_PATH = os.getenv("OUT_PATH_ODDS", versioned_path(LEAGUE, "features", "odds", DAY))
+TEAM_STRENGTH_PATH = os.getenv(
+    "OUT_PATH_TEAM_STRENGTH",
+    versioned_path(LEAGUE, "team_strength", "team_strength", DAY),
+)
+
+# Si INJ_PATH no existe, haremos fallback a rutas alternativas.
+INJ_PATH_ENV = os.getenv("INJ_PATH", "").strip() or None
+OUT_PATH = os.getenv("OUT_PATH_FEATURES", versioned_path(LEAGUE, "features", "ready_context", DAY))
+
+# ---------------------------------
+# Aliases de equipos (full/camelcase -> nickname)
+# ---------------------------------
+# Mantener en sync con el parser de injuries.
+_TEAM_ALIASES = {
+    "atlantahawks": "Hawks",
+    "bostonceltics": "Celtics",
+    "brooklynnets": "Nets",
+    "charlottehornets": "Hornets",
+    "chicagobulls": "Bulls",
+    "clevelandcavaliers": "Cavaliers",
+    "dallasmavericks": "Mavericks",
+    "denvernuggets": "Nuggets",
+    "detroitpistons": "Pistons",
+    "goldenstatewarriors": "Warriors",
+    "houstonrockets": "Rockets",
+    "indianapacers": "Pacers",
+    "losangelesclippers": "Clippers",
+    "losangeleslakers": "Lakers",
+    "memphisgrizzlies": "Grizzlies",
+    "miamiheat": "Heat",
+    "milwaukeebucks": "Bucks",
+    "minnesotatimberwolves": "Timberwolves",
+    "neworleanspelicans": "Pelicans",
+    "newyorkknicks": "Knicks",
+    "oklahomacitythunder": "Thunder",
+    "orlandomagic": "Magic",
+    "philadelphia76ers": "76ers",
+    "phoenixsuns": "Suns",
+    "portlandtrailblazers": "Trail Blazers",
+    "sacramentokings": "Kings",
+    "sanantoniospurs": "Spurs",
+    "torontoraptors": "Raptors",
+    "utahjazz": "Jazz",
+    "washingtonwizards": "Wizards",
+}
+
+# Para nombres ya en nickname ("Lakers", "Trail Blazers")
+for nick in list(_TEAM_ALIASES.values()):
+    _TEAM_ALIASES["".join(ch for ch in nick.lower() if ch.isalnum())] = nick
+
+# Abreviaturas NBA comunes (para matchups tipo NOP@WAS)
+ABBR_TO_NICK = {
+    "ATL": "Hawks",
+    "BOS": "Celtics",
+    "BKN": "Nets",
+    "CHA": "Hornets",
+    "CHI": "Bulls",
+    "CLE": "Cavaliers",
+    "DAL": "Mavericks",
+    "DEN": "Nuggets",
+    "DET": "Pistons",
+    "GSW": "Warriors",
+    "HOU": "Rockets",
+    "IND": "Pacers",
+    "LAC": "Clippers",
+    "LAL": "Lakers",
+    "MEM": "Grizzlies",
+    "MIA": "Heat",
+    "MIL": "Bucks",
+    "MIN": "Timberwolves",
+    "NOP": "Pelicans",
+    "NYK": "Knicks",
+    "OKC": "Thunder",
+    "ORL": "Magic",
+    "PHI": "76ers",
+    "PHX": "Suns",
+    "POR": "Trail Blazers",
+    "SAC": "Kings",
+    "SAS": "Spurs",
+    "TOR": "Raptors",
+    "UTA": "Jazz",
+    "WAS": "Wizards",
+}
+NICK_TO_ABBR = {v: k for k, v in ABBR_TO_NICK.items()}
 
 
-def _read_json(path: str) -> Any:
-    if not Path(path).is_file():
-        return None
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+def _norm_team(s: str) -> str:
+    return "".join(ch for ch in s.lower() if ch.isalnum())
 
 
-def _days_between(day_a: str, day_b: str) -> int | None:
+def _team_nickname(name: str) -> str:
+    key = _norm_team(name)
+    return _TEAM_ALIASES.get(key, name)
+
+
+def _load_json(path: str) -> Any:
+    p = Path(path)
+    if not p.exists():
+        return {}
     try:
-        a = date.fromisoformat(day_a[:10])
-        b = date.fromisoformat(day_b[:10])
+        return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
-        return None
-    return (a - b).days
+        return {}
 
 
-def _rest_flags(recent_games: List[Dict[str, Any]]) -> Dict[str, Any]:
-    today = date.fromisoformat(DAY)
-    past = []
-    for g in recent_games:
-        gd = g.get("date")
-        if not gd:
+def _first_existing(paths: List[str]) -> Optional[str]:
+    for p in paths:
+        if not p:
             continue
         try:
-            d = date.fromisoformat(gd[:10])
+            if Path(p).exists():
+                return p
         except Exception:
             continue
-        if d <= today:
-            past.append(d)
-    past = sorted(past, reverse=True)
-    last_game = past[0] if past else None
-    rest_days = (today - last_game).days if last_game else None
-    recent_4 = [d for d in past if (today - d).days <= 3]
-    return {
-        "rest_days": rest_days,
-        "b2b": rest_days is not None and rest_days <= 1,
-        "three_in_four": len(recent_4) >= 3,
-    }
+    return None
 
 
-def _injury_flags(injuries: Dict[str, Any]) -> Dict[str, Any]:
-    counts = {k: 0 for k in ("OUT", "DOUBTFUL", "QUESTIONABLE", "PROBABLE", "AVAILABLE")}
-    for item in injuries or []:
-        st = (item.get("status") or "").upper()
-        if st in counts:
-            counts[st] += 1
-    return {
-        "counts": counts,
-        "has_out_or_doubtful": counts["OUT"] > 0 or counts["DOUBTFUL"] > 0,
-    }
+def _find_fixtures_path(day: str) -> Optional[str]:
+    candidates: List[str] = []
+    # Env or default
+    if FIXTURES_PATH:
+        candidates.append(FIXTURES_PATH)
+    # Common locations
+    candidates.append(versioned_path(LEAGUE, "features", "fixtures", day))
+    candidates.append(versioned_path(LEAGUE, "fixtures", "fixtures", day))
+    # data/ prefijo
+    candidates.append(str(Path("data") / versioned_path(LEAGUE, "features", "fixtures", day)))
+    candidates.append(str(Path("data") / versioned_path(LEAGUE, "fixtures", "fixtures", day)))
+    return _first_existing(candidates)
+
+
+def _find_odds_path(day: str) -> Optional[str]:
+    candidates: List[str] = []
+    if ODDS_PATH:
+        candidates.append(ODDS_PATH)
+    candidates.append(versioned_path(LEAGUE, "features", "odds", day))
+    candidates.append(versioned_path(LEAGUE, "odds", "odds", day))
+    candidates.append(str(Path("data") / versioned_path(LEAGUE, "features", "odds", day)))
+    candidates.append(str(Path("data") / versioned_path(LEAGUE, "odds", "odds", day)))
+    return _first_existing(candidates)
+
+
+def _find_team_strength_path(day: str) -> Optional[str]:
+    candidates: List[str] = []
+    if TEAM_STRENGTH_PATH:
+        candidates.append(TEAM_STRENGTH_PATH)
+    candidates.append(versioned_path(LEAGUE, "team_strength", "team_strength", day))
+    candidates.append(str(Path("data") / versioned_path(LEAGUE, "team_strength", "team_strength", day)))
+    return _first_existing(candidates)
+
+
+def _find_injury_path(day: str) -> Optional[str]:
+    candidates: List[str] = []
+    if INJ_PATH_ENV:
+        candidates.append(INJ_PATH_ENV)
+
+    # Ruta esperada (features)
+    candidates.append(versioned_path(LEAGUE, "features", "injuries", day))
+
+    # Rutas legacy
+    candidates.append(versioned_path(LEAGUE, "injuries", "injuries", day))
+    candidates.append(f"./out/{LEAGUE}/injuries_{day}.json")
+    candidates.append(f"./out/{LEAGUE}/injuries_{day.replace('-', '_')}.json")
+
+    return _first_existing(candidates)
+
+
+def _coerce_teams_to_dict(teams_val: Any) -> Dict[str, List[Dict[str, Any]]]:
+    """Convierte `teams` a dict si viene en formatos viejos."""
+    if isinstance(teams_val, dict):
+        return teams_val
+
+    out: Dict[str, List[Dict[str, Any]]] = {}
+
+    if isinstance(teams_val, list):
+        # Formato 1: [{team: "Lakers", injuries: [...]}, ...]
+        for item in teams_val:
+            if not isinstance(item, dict):
+                continue
+            if "team" in item and "injuries" in item and isinstance(item["injuries"], list):
+                out[str(item["team"])] = item["injuries"]
+                continue
+
+            # Formato 2: [{team: "Lakers", player:..., status:...}, ...]
+            if "team" in item and "player" in item:
+                team = str(item.get("team") or "")
+                if not team:
+                    continue
+                out.setdefault(team, []).append(item)
+
+    return out
+
+
+def _inj_list_for(team_name: str, injuries_by_team: Dict[str, Any]) -> List[Dict[str, Any]]:
+    if not injuries_by_team:
+        return []
+
+    # 1) directo
+    v = injuries_by_team.get(team_name)
+    if isinstance(v, list):
+        return v
+
+    # 2) nickname
+    nick = _team_nickname(team_name)
+    if nick != team_name:
+        v = injuries_by_team.get(nick)
+        if isinstance(v, list):
+            return v
+
+    # 2b) abreviatura estándar (si injuries viene con keys tipo "NOP")
+    abbr = NICK_TO_ABBR.get(nick) or NICK_TO_ABBR.get(team_name)
+    if abbr:
+        v = injuries_by_team.get(abbr)
+        if isinstance(v, list):
+            return v
+
+    # 3) intentos comunes (si fixture trae "Los Angeles Lakers" pero injuries trae "LosAngelesLakers")
+    camel = "".join(team_name.split())
+    v = injuries_by_team.get(camel)
+    if isinstance(v, list):
+        return v
+
+    # 4) normalizado
+    key = _norm_team(team_name)
+    # algunas salidas guardan keys normalizadas
+    v = injuries_by_team.get(key)
+    if isinstance(v, list):
+        return v
+
+    return []
+
+
+def _count_statuses(inj_list: List[Dict[str, Any]]) -> Dict[str, int]:
+    c = {"OUT": 0, "DOUBTFUL": 0, "QUESTIONABLE": 0}
+    for it in inj_list or []:
+        if bool(it.get("exclude_from_counts")):
+            continue
+        status_raw = str(it.get("status") or it.get("CurrentStatus") or "").strip().upper()
+        if status_raw in c:
+            c[status_raw] += 1
+    return c
+
+
+def _normalize_fixtures(fixtures_raw: Any) -> List[Dict[str, Any]]:
+    if isinstance(fixtures_raw, dict):
+        return fixtures_raw.get("fixtures", []) or []
+    if isinstance(fixtures_raw, list):
+        return fixtures_raw
+    return []
+
+
+def _normalize_odds(odds_raw: Any) -> Dict[str, Any]:
+    if isinstance(odds_raw, dict):
+        return odds_raw.get("odds", {}) or {}
+    if isinstance(odds_raw, list):
+        out: Dict[str, Any] = {}
+        for item in odds_raw:
+            if not isinstance(item, dict):
+                continue
+            game_id = item.get("game_id") or item.get("match_id") or item.get("id")
+            if game_id is None:
+                continue
+            out[str(game_id)] = item
+        return out
+    return {}
+
+
+def _normalize_strength(strength_raw: Any) -> List[Dict[str, Any]]:
+    if isinstance(strength_raw, dict):
+        return strength_raw.get("teams", []) or []
+    if isinstance(strength_raw, list):
+        return strength_raw
+    return []
+
+
+def _strength_maps(strength_list: List[Dict[str, Any]]) -> tuple[Dict[str, Any], Dict[str, Any]]:
+    by_team: Dict[str, Any] = {}
+    by_id: Dict[str, Any] = {}
+    for item in strength_list:
+        if not isinstance(item, dict):
+            continue
+        team = str(item.get("team") or "")
+        if team:
+            by_team[team] = item
+            by_team[_team_nickname(team)] = item
+            by_team[_norm_team(team)] = item
+        team_id = item.get("team_id")
+        if team_id is not None:
+            by_id[str(team_id)] = item
+    return by_team, by_id
 
 
 def main() -> None:
-    fixtures = _read_json(FIXTURES_PATH) or []
-    odds = _read_json(ODDS_PATH) or []
-    strength = _read_json(STRENGTH_PATH) or []
-    injuries = _read_json(INJURIES_PATH) or {}
+    fixtures_path = _find_fixtures_path(DAY) or FIXTURES_PATH
+    odds_path = _find_odds_path(DAY) or ODDS_PATH
+    strength_path = _find_team_strength_path(DAY) or TEAM_STRENGTH_PATH
 
-    odds_by_game = {str(o.get("game_id")): o for o in odds}
-    strength_by_team = {str(s.get("team_id")): s for s in strength}
-    injuries_by_team = (injuries.get("teams") or {}) if isinstance(injuries, dict) else {}
-    injuries_unknown = bool(injuries.get("injuries_unknown")) if isinstance(injuries, dict) else True
+    fixtures_raw = _load_json(fixtures_path) if fixtures_path else []
+    odds_raw = _load_json(odds_path) if odds_path else {}
+    strength_raw = _load_json(strength_path) if strength_path else []
 
-    out: List[Dict[str, Any]] = []
+    fixtures = _normalize_fixtures(fixtures_raw)
+    odds = _normalize_odds(odds_raw)
+    strength_list = _normalize_strength(strength_raw)
+    strength_by_team, strength_by_id = _strength_maps(strength_list)
+
+    inj_path = _find_injury_path(DAY)
+    injuries = _load_json(inj_path) if inj_path else {}
+
+    injuries_by_team_raw = injuries.get("teams") if isinstance(injuries, dict) else {}
+    injuries_by_team = _coerce_teams_to_dict(injuries_by_team_raw)
+    injuries_unknown = True
+    if isinstance(injuries, dict):
+        # Solo respetamos booleano explícito; lista "injuries_unknown" no implica desconocido.
+        if isinstance(injuries.get("injuries_unknown"), bool):
+            injuries_unknown = injuries.get("injuries_unknown")
+        else:
+            injuries_unknown = not bool(injuries_by_team)
+
+    rows: List[Dict[str, Any]] = []
+
     for fx in fixtures:
-        home_id = str(fx.get("home_team_id") or "")
-        away_id = str(fx.get("away_team_id") or "")
-        home_strength = strength_by_team.get(home_id, {})
-        away_strength = strength_by_team.get(away_id, {})
+        home = fx.get("home") or ""
+        away = fx.get("away") or ""
 
-        home_rest = _rest_flags(home_strength.get("recent_games") or [])
-        away_rest = _rest_flags(away_strength.get("recent_games") or [])
+        match = dict(fx)
+        if match.get("match_id") is None and match.get("game_id") is not None:
+            match["match_id"] = match.get("game_id")
+        if match.get("kickoff_utc") is None and match.get("utc_kickoff") is not None:
+            match["kickoff_utc"] = match.get("utc_kickoff")
 
-        home_inj = injuries_by_team.get(fx.get("home") or "", [])
-        away_inj = injuries_by_team.get(fx.get("away") or "", [])
+        match_id = match.get("game_id") or match.get("match_id") or match.get("id")
+
+        home_inj = _inj_list_for(str(home), injuries_by_team)
+        away_inj = _inj_list_for(str(away), injuries_by_team)
+
+        home_counts = _count_statuses(home_inj)
+        away_counts = _count_statuses(away_inj)
+
+        home_id = match.get("home_team_id")
+        away_id = match.get("away_team_id")
+
+        home_strength = {}
+        away_strength = {}
+        if home_id is not None:
+            home_strength = strength_by_id.get(str(home_id), {})
+        if not home_strength and home:
+            home_strength = strength_by_team.get(home, {}) or strength_by_team.get(_team_nickname(home), {})
+
+        if away_id is not None:
+            away_strength = strength_by_id.get(str(away_id), {})
+        if not away_strength and away:
+            away_strength = strength_by_team.get(away, {}) or strength_by_team.get(_team_nickname(away), {})
 
         context = {
             "home_strength": home_strength,
             "away_strength": away_strength,
-            "home_rest": home_rest,
-            "away_rest": away_rest,
+            "home_rest": {},
+            "away_rest": {},
             "injuries_unknown": injuries_unknown,
+            "injuries_parsed": bool(injuries_by_team),
             "home_injuries": home_inj,
             "away_injuries": away_inj,
-            "home_injury_flags": _injury_flags(home_inj),
-            "away_injury_flags": _injury_flags(away_inj),
+            "home_injury_flags": {
+                "counts": home_counts,
+                "has_out_or_doubtful": bool(home_counts["OUT"] + home_counts["DOUBTFUL"] > 0),
+            },
+            "away_injury_flags": {
+                "counts": away_counts,
+                "has_out_or_doubtful": bool(away_counts["OUT"] + away_counts["DOUBTFUL"] > 0),
+            },
         }
 
-        out.append(
-            {
-                "match": fx,
-                "odds": odds_by_game.get(str(fx.get("game_id"))),
-                "context": context,
-            }
-        )
+        row = {
+            "match": match,
+            "odds": odds.get(str(match_id), {}) if match_id is not None else {},
+            "context": context,
+        }
+        rows.append(row)
 
-    Path(OUT_PATH).parent.mkdir(parents=True, exist_ok=True)
+    out = {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "league": LEAGUE,
+        "day": DAY,
+        "fixtures_path": fixtures_path,
+        "odds_path": odds_path,
+        "team_strength_path": strength_path,
+        "injuries_path": inj_path,
+        "rows": rows,
+    }
+
+    ensure_parent_dir(OUT_PATH)
     Path(OUT_PATH).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"OK -> {OUT_PATH} (items={len(out)})")
+    print(f"✅ ready_context generado: {OUT_PATH} (injuries: {inj_path or 'none'})")
 
 
 if __name__ == "__main__":

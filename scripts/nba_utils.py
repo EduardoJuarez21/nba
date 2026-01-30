@@ -30,6 +30,13 @@ def iso_utc_from_timestamp(ts: int | float | None) -> str:
     return dt.isoformat().replace("+00:00", "Z")
 
 
+def ensure_parent_dir(path: Path | str) -> None:
+    target = Path(path)
+    parent = target.parent
+    if parent and not parent.exists():
+        parent.mkdir(parents=True, exist_ok=True)
+
+
 def versioned_path(league: str, subdir: str, name: str, day: str) -> str:
     safe_day = day.replace("/", "-")
     return str(Path("fuente") / league / subdir / f"{name}_{safe_day}.json")
