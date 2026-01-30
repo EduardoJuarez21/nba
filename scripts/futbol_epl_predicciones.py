@@ -87,7 +87,7 @@ EPL_CONFIG = {
     "EV_DISCOUNT": 0.97,
     # Dixon-Coles + Kelly
     "DC_RHO": -0.11,
-    "KELLY_FRACTION": 0.10,
+    "KELLY_FRACTION": 0.05,
     "MIN_GAMES_SPLIT": 4,
 
     # market anchoring
@@ -1466,6 +1466,10 @@ def main() -> None:
             if primary_key and _pick_key(pick) == primary_key:
                 return 1
             return 2
+
+        ml_bet = _bet_level(best_ml_pick, ml_decision)
+        ou_bet = _bet_level(best_ou_pick, ou_decision)
+        btts_bet = _bet_level(best_btts_pick, btts_decision)
 
         books_count = len({c.get("book") for c in candidates if c.get("book")})
 
