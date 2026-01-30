@@ -1379,102 +1379,105 @@ def main() -> None:
 
         ml_quality_ok = (hh_games >= MIN_GAMES_SPLIT and aa_games >= MIN_GAMES_SPLIT)
 
-        def _bet_level_from_kelly(pick: Dict[str, Any]) -> int:
-            kelly_pct = pick.get("kelly_pct")
-            if kelly_pct is None:
-                return 0
-            try:
-                k = float(kelly_pct)
-            except Exception:
-                return 0
-            if k >= 2.5:
-                return 1
-            if k >= 1.0:
-                return 2
-            if k >= 0.1:
-                return 3
-            return 0
-
         best_ml_pick, ml_decision, _ = pick_best("ML", ml_candidates, ml_quality_ok)
         best_ou_pick, ou_decision, _ = pick_best("OU", ou_candidates, ml_quality_ok)
         best_btts_pick, btts_decision, _ = pick_best("BTTS", btts_candidates, ml_quality_ok)
 
-        ml_bet = _bet_level_from_kelly(best_ml_pick)
-        ou_bet = _bet_level_from_kelly(best_ou_pick)
-        btts_bet = _bet_level_from_kelly(best_btts_pick)
-
-        if ml_bet == 0 and str(ml_decision or "").startswith("BET"):
-            ml_decision = "NO_BET_KELLY"
-        if ou_bet == 0 and str(ou_decision or "").startswith("BET"):
-            ou_decision = "NO_BET_KELLY"
-        if btts_bet == 0 and str(btts_decision or "").startswith("BET"):
-            btts_decision = "NO_BET_KELLY"
-
         match_label = f"{home} vs {away}"
 
-        rows: List[Tuple[Dict[str, Any], str, int]] = [
-            (best_ml_pick, ml_decision, ml_bet),
-            (best_ou_pick, ou_decision, ou_bet),
-            (best_btts_pick, btts_decision, btts_bet),
+        pairs: List[Tuple[Dict[str, Any], str]] = [
+            (best_ml_pick, ml_decision),
+            (best_ou_pick, ou_decision),
+            (best_btts_pick, btts_decision),
         ]
 
-        # ONE_PICK_PER_MATCH: si hay bettable (1/2), quédate con el mejor global
         if ONE_PICK_PER_MATCH:
-            bettable_rows = [r for r in rows if r[2] > 0]
-            if bettable_rows:
-                # prefer tier 1, luego EV, edge, p_hat
-                best_row = min(
-                    bettable_rows,
+            bet_rows = [r for r in pairs if str(r[1] or "").startswith("BET")]
+            if bet_rows:
+                primary = max(
+                    bet_rows,
                     key=lambda r: (
-                        r[2],
-                        -float(r[0].get("ev") or -9999.0),
-                        -float(r[0].get("edge") or -9999.0),
-                        -float(r[0].get("p_hat") or 0.0),
+                        (r[0].get("ev") if r[0].get("ev") is not None else -9999.0),
+                        (r[0].get("p_hat") if r[0].get("p_hat") is not None else 0.0),
                     ),
                 )
-                rows = [best_row]
-            elif BETS_ONLY:
-                rows = []
-            # si no hay bettable y no BETS_ONLY, se queda con los 3 informativos (o podrías dejar 1 LEAN)
+                rows: List[Tuple[Dict[str, Any], str]] = [(primary[0], "BET_PRIMARY")]
+            else:
+                if not WRITE_NO_BET:
+                    rows = []
+                else:
+                    def _pri(dec: str) -> int:
+                        d = str(dec or "")
+                        if d.startswith("NO_BET"):
+                            return 1
+                        if d.startswith("LEAN"):
+                            return 0
+                        return 0
+
+                    best = max(
+                        pairs,
+                        key=lambda r: (
+                            _pri(r[1]),
+                            (r[0].get("p_hat") if r[0].get("p_hat") is not None else 0.0),
+                        ),
+                    )
+                    rows = [best]
+        else:
+            rows = pairs
+            if not WRITE_NO_BET:
+                rows = [r for r in rows if str(r[1] or "").startswith("BET")]
 
         if BETS_ONLY:
-            rows = [r for r in rows if r[2] > 0]
+            rows = [r for r in rows if str(r[1] or "").startswith("BET")]
 
         if not rows and not WRITE_NO_BET:
             continue
 
-        # PRIMARY solo si hay al menos un bettable (1/2)
-        primary_key = None
-        bettable_rows = [r for r in rows if r[2] > 0]
-        if bettable_rows:
-            primary_row = min(
-                bettable_rows,
-                key=lambda r: (
-                    r[2],
-                    -float(r[0].get("ev") or -9999.0),
-                    -float(r[0].get("edge") or -9999.0),
-                    -float(r[0].get("p_hat") or 0.0),
-                ),
-            )
-            primary_pick = primary_row[0]
-            primary_key = (primary_pick.get("market"), primary_pick.get("pick"), primary_pick.get("line"), primary_pick.get("odds"))
+        def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
+            return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
+
+        def _pick_primary(rows_list: List[Tuple[Dict[str, Any], str]]) -> Optional[Dict[str, Any]]:
+            best_pick = None
+            best_p = None
+            for pick, _ in rows_list:
+                odds = pick.get("odds")
+                p_hat = pick.get("p_hat")
+                if odds is None or p_hat is None:
+                    continue
+                try:
+                    odds_val = float(odds)
+                    p_val = float(p_hat)
+                except Exception:
+                    continue
+                if odds_val < 1.6:
+                    continue
+                if best_pick is None or p_val > best_p:
+                    best_pick = pick
+                    best_p = p_val
+            return best_pick
+
+        primary_pick = _pick_primary(rows)
+        primary_key = _pick_key(primary_pick) if primary_pick else None
+
+        def _bet_level(pick: Dict[str, Any], decision: Optional[str]) -> int:
+            d = str(decision or "")
+            if not d.startswith("BET"):
+                return 3
+            if primary_key and _pick_key(pick) == primary_key:
+                return 1
+            return 2
 
         books_count = len({c.get("book") for c in candidates if c.get("book")})
 
-        for best_pick, decision, bet_level in rows:
+        for best_pick, decision in rows:
             row_flags = list(best_pick.get("flags") or base_flags.copy())
             if primary_key:
                 key = (best_pick.get("market"), best_pick.get("pick"), best_pick.get("line"), best_pick.get("odds"))
                 if key == primary_key:
                     row_flags.append("PRIMARY")
 
-            # tier flags (útiles para análisis)
-            if bet_level == 1:
-                row_flags.append("KELLY_TIER1")
-            elif bet_level == 2:
-                row_flags.append("KELLY_TIER2")
-
             flags_str = ",".join(_uniq_keep_order(row_flags))
+            bet_level = _bet_level(best_pick, decision)
 
             odds_val = best_pick.get("odds")
             odds_str = ""
