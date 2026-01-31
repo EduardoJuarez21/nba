@@ -1476,21 +1476,13 @@ def main() -> None:
         primary_pick = _pick_primary(rows)
         primary_key = _pick_key(primary_pick) if primary_pick else None
 
-        def _bet_level(pick: Dict[str, Any]) -> int:
-            kelly_pct = pick.get("kelly_pct")
-            if kelly_pct is None:
-                return 0
-            try:
-                k = float(kelly_pct)
-            except Exception:
-                return 0
-            if k > 2.5:
-                return 1
-            if k > 1.0:
-                return 2
-            if k > 0.0:
+        def _bet_level(pick: Dict[str, Any], decision: Optional[str]) -> int:
+            d = str(decision or "")
+            if not d.startswith("BET"):
                 return 3
-            return 0
+            if primary_key and _pick_key(pick) == primary_key:
+                return 1
+            return 2
 
         books_count = len({c.get("book") for c in candidates if c.get("book")})
         saved_keys: Set[Tuple[Any, Any, Any, Any]] = set()
@@ -1502,11 +1494,9 @@ def main() -> None:
             best_pick["_final_flags"] = row_flags.copy()
             saved_keys.add(_pick_key(best_pick))
             flags_str = ",".join(row_flags)
-            bet_level = _bet_level(best_pick)
+            bet_level = _bet_level(best_pick, decision)
             best_pick["_bet_level"] = bet_level
             best_pick["bet"] = bet_level
-            if bet_level == 0 and str(decision or "").startswith("BET"):
-                decision = "NO_BET_KELLY"
 
             odds_out = ""
             if best_pick.get("odds") is not None:
