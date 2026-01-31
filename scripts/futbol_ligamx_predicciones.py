@@ -66,14 +66,14 @@ LIGAMX_CONFIG = {
 
     # betting rules
     "ODDS_MIN": 1.30,
-    "P_MIN_ML": 0.50,
-    "EV_MIN_ML": -0.02,
-    "P_MIN_OU": 0.48,
-    "EV_MIN_OU": 0.0,
+    "P_MIN_ML": 0.45,
+    "EV_MIN_ML": -0.05,
+    "P_MIN_OU": 0.46,
+    "EV_MIN_OU": -0.01,
 
     # BTTS separado
-    "P_MIN_BTTS": 0.50,
-    "EV_MIN_BTTS": 0.0,
+    "P_MIN_BTTS": 0.48,
+    "EV_MIN_BTTS": -0.01,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -86,7 +86,7 @@ LIGAMX_CONFIG = {
     "KELLY_FRACTION": 0.10,
 
     # Liga MX: pide un poquito más de sample para ML
-    "MIN_GAMES_SPLIT": 2,
+    "MIN_GAMES_SPLIT": 0,
 
     # anclaje a mercado (evita falsos value con sample corto)
     "ANCHOR_TO_MARKET": True,
@@ -1277,8 +1277,6 @@ def main() -> None:
                 ev_min = EV_MIN_OU
 
             decision_suffix = None
-            if market == "ML" and not ml_quality_ok:
-                decision_suffix = "LOW_SAMPLE"
 
             if market == "ML":
                 sides_with_odds = {c.get("pick") for c in cand_list if c.get("odds") is not None}
@@ -1318,7 +1316,8 @@ def main() -> None:
                 if p_hat < p_min:
                     continue
                 if ev < ev_min:
-                    continue
+                    if edge is None or float(edge) <= 0.0:
+                        continue
 
                 # guardrails para longshots
                 if odds >= 3.0:
@@ -1332,10 +1331,6 @@ def main() -> None:
                         continue
 
                 bettable.append(c)
-
-            # si la calidad ML no pasa, anula ML BET (mantiene NO_BET)
-            if market == "ML" and not ml_quality_ok:
-                bettable = []
 
             # ✅ elegir por EV primero (luego edge, luego p_hat)
             if bettable:
