@@ -53,28 +53,28 @@ EPL_CONFIG = {
     "ALLOWED_STATUS": {"TIMED", "SCHEDULED"},
 
     # === base minima (modelo) ===
-    "P_MIN_ML": 0.50,
-    "P_MIN_ML_HOME": 0.50,  # override per side if needed
-    "P_MIN_ML_DRAW": 0.50,
-    "P_MIN_ML_AWAY": 0.50,
-    "P_MIN_OU": 0.48,
-    "P_MIN_BTTS": 0.50,
+    "P_MIN_ML": 0.45,
+    "P_MIN_ML_HOME": 0.45,  # override per side if needed
+    "P_MIN_ML_DRAW": 0.45,
+    "P_MIN_ML_AWAY": 0.45,
+    "P_MIN_OU": 0.46,
+    "P_MIN_BTTS": 0.48,
 
     # === TIERS (bet=1 / bet=2) ===
     # Tier 1 (apostable)
     "ODDS_MIN_1": 1.55,
-    "EV_MIN_ML_1": -0.02,
-    "EV_MIN_OU_1": 0.0,
-    "EV_MIN_BTTS_1": 0.02,
+    "EV_MIN_ML_1": -0.05,
+    "EV_MIN_OU_1": -0.01,
+    "EV_MIN_BTTS_1": -0.01,
     "EDGE_MIN_ML_1": 0.02,
     "EDGE_MIN_OU_1": 0.02,
     "EDGE_MIN_BTTS_1": 0.02,
 
     # Tier 2 (secundario, más volumen)
     "ODDS_MIN_2": 1.40,
-    "EV_MIN_ML_2": -0.02,
-    "EV_MIN_OU_2": 0.0,
-    "EV_MIN_BTTS_2": 0.005,
+    "EV_MIN_ML_2": -0.05,
+    "EV_MIN_OU_2": -0.01,
+    "EV_MIN_BTTS_2": -0.01,
     "EDGE_MIN_ML_2": 0.005,
     "EDGE_MIN_OU_2": 0.005,
     "EDGE_MIN_BTTS_2": 0.005,
@@ -88,7 +88,7 @@ EPL_CONFIG = {
     # Dixon-Coles + Kelly
     "DC_RHO": -0.11,
     "KELLY_FRACTION": 0.05,
-    "MIN_GAMES_SPLIT": 4,
+    "MIN_GAMES_SPLIT": 0,
 
     # market anchoring
     "ANCHOR_TO_MARKET": True,
@@ -825,13 +825,13 @@ def _classify_tier(market: str, c: Dict[str, Any]) -> int:
 
     # tier 1
     o_min, ev_min, ed_min = _tier_thresholds(market, 1)
-    if odds >= o_min and ev >= ev_min and edge >= ed_min:
+    if odds >= o_min and edge >= ed_min and (ev >= ev_min or edge > 0.0):
         c["tier_reason"] = ""
         return 1
 
     # tier 2
     o_min, ev_min, ed_min = _tier_thresholds(market, 2)
-    if odds >= o_min and ev >= ev_min and edge >= ed_min:
+    if odds >= o_min and edge >= ed_min and (ev >= ev_min or edge > 0.0):
         c["tier_reason"] = ""
         return 2
 

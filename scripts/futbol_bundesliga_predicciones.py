@@ -60,12 +60,12 @@ BUNDESLIGA_CONFIG = {
 
     # betting rules (etiquetado)
     "ODDS_MIN": 1.30,
-    "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.0,
-    "P_MIN_OU": 0.50,
-    "EV_MIN_OU": 0.0,
-    "P_MIN_BTTS": 0.50,
-    "EV_MIN_BTTS": 0.0,
+    "P_MIN_ML": 0.45,
+    "EV_MIN_ML": -0.05,
+    "P_MIN_OU": 0.46,
+    "EV_MIN_OU": -0.01,
+    "P_MIN_BTTS": 0.48,
+    "EV_MIN_BTTS": -0.01,
 
     # guardrails anti-longshot/outlier
     "ODDS_MAX_ML": 4.50,
@@ -78,7 +78,7 @@ BUNDESLIGA_CONFIG = {
     "KELLY_FRACTION": 0.15,
 
     # calidad minima de sample home/away (split)
-    "MIN_GAMES_SPLIT": 4,
+    "MIN_GAMES_SPLIT": 0,
     "BTTS_MIN_GAMES": 6,
     "MIN_BOOKS_BET": 1,
     "LOW_SAMPLE_K": 8.0,
@@ -1358,7 +1358,11 @@ def main() -> None:
                 if float(p_hat) < p_min:
                     continue
                 if float(ev) < ev_min:
-                    continue
+                    edge_vf = c.get("edge_vigfree")
+                    edge_raw = c.get("edge_raw")
+                    edge_check = edge_vf if edge_vf is not None else edge_raw
+                    if edge_check is None or float(edge_check) <= 0.0:
+                        continue
 
                 # outliers
                 if odds >= 3.0:
