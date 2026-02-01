@@ -9,13 +9,16 @@ Parser robusto del PDF oficial de Injury Report (NBA) -> JSON compatible con nba
 
 Uso:
   DAY=2026-01-30 PDF_PATH=./Injury-Report_2026-01-30_12_00AM.pdf python nba_injuries_pdf_fixed_v2.py
+  # Si no pasas PDF_PATH, intenta descargar el reporte desde official.nba.com
 
 Vars:
   DAY (YYYY-MM-DD)                 requerido (o --day)
-  PDF_PATH                         requerido (o --pdf)
+  PDF_PATH                         opcional (o --pdf); si falta se descarga
   LEAGUE                           default: nba
   OUT_INJ / OUT_PATH_INJURIES      override del output principal
   ALSO_WRITE_LEGACY=1              default: 1 (escribe copias legacy)
+  NBA_INJURY_PAGE_URL              override de la pagina oficial
+  NBA_INJURY_CACHE_DIR             directorio cache para PDFs descargados
 """
 
 from __future__ import annotations
@@ -25,6 +28,8 @@ import json
 import os
 import re
 import sys
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,6 +40,15 @@ from typing import Dict, List, Optional, Tuple
 # but allow running without it.
 
 from nba_utils import ensure_parent_dir, versioned_path
+
+
+INJURY_PAGE_URL = os.getenv(
+    "NBA_INJURY_PAGE_URL",
+    "https://official.nba.com/nba-injury-report-2025-26-season/",
+)
+INJURY_CACHE_DIR = Path(
+    os.getenv("NBA_INJURY_CACHE_DIR", str(Path("data") / "cache" / "nba_injuries"))
+)
 
 
 STATUS_SET = {
@@ -229,6 +243,109 @@ def _reason_excluded(reason: Optional[str]) -> bool:
         if tok in up:
             return True
     return False
+
+
+def _http_get(url: str, timeout: int = 25) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        charset = resp.headers.get_content_charset() or "utf-8"
+        return resp.read().decode(charset, errors="ignore")
+
+
+def _find_pdf_links(html: str) -> List[str]:
+    links = re.findall(r'href=["\']([^"\']+\.pdf[^"\']*)["\']', html, re.IGNORECASE)
+    if not links:
+        return []
+    # Prefer links that look like the injury report
+    preferred = [l for l in links if "Injury-Report" in l or "injury-report" in l]
+    out = preferred or links
+    # de-dupe, preserve order
+    seen = set()
+    dedup: List[str] = []
+    for l in out:
+        if l in seen:
+            continue
+        seen.add(l)
+        dedup.append(l)
+    return dedup
+
+
+def _pdf_dt_from_name(name: str) -> Optional[datetime]:
+    m = re.search(
+        r"Injury-Report_(\d{4}-\d{2}-\d{2})_(\d{2})_(\d{2})(AM|PM)",
+        name,
+        re.IGNORECASE,
+    )
+    if not m:
+        return None
+    date_str, hh, mm, ampm = m.group(1), m.group(2), m.group(3), m.group(4).upper()
+    hour = int(hh)
+    minute = int(mm)
+    if ampm == "PM" and hour != 12:
+        hour += 12
+    if ampm == "AM" and hour == 12:
+        hour = 0
+    try:
+        return datetime.fromisoformat(f"{date_str}T{hour:02d}:{minute:02d}:00").replace(
+            tzinfo=timezone.utc
+        )
+    except Exception:
+        return None
+
+
+def _select_pdf_url(links: List[str], day: Optional[str]) -> Optional[str]:
+    best_url = None
+    best_dt: Optional[datetime] = None
+    for url in links:
+        name = url.split("/")[-1].split("?")[0]
+        dt = _pdf_dt_from_name(name)
+        if dt is None:
+            continue
+        if day and dt.date().isoformat() != day:
+            continue
+        if best_dt is None or dt > best_dt:
+            best_dt = dt
+            best_url = url
+    if best_url:
+        return best_url
+    if day:
+        for url in links:
+            if day in url:
+                return url
+    return links[0] if links else None
+
+
+def _download_pdf(url: str, cache_dir: Path) -> Optional[Path]:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    name = url.split("/")[-1].split("?")[0]
+    if not name.lower().endswith(".pdf"):
+        name += ".pdf"
+    dest = cache_dir / name
+    if dest.exists() and dest.stat().st_size > 0:
+        return dest
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=35) as resp:
+        data = resp.read()
+    dest.write_bytes(data)
+    return dest
+
+
+def _download_latest_pdf(day: Optional[str]) -> Optional[Path]:
+    try:
+        html = _http_get(INJURY_PAGE_URL, timeout=25)
+    except Exception:
+        return None
+    links = _find_pdf_links(html)
+    if not links:
+        return None
+    url = _select_pdf_url(links, day)
+    if not url:
+        return None
+    pdf_url = urllib.parse.urljoin(INJURY_PAGE_URL, url)
+    try:
+        return _download_pdf(pdf_url, INJURY_CACHE_DIR)
+    except Exception:
+        return None
 
 
 def parse_pdf_lines(pdf_path: Path) -> List[str]:
@@ -516,6 +633,7 @@ def main() -> None:
     ap.add_argument("--day", default=os.getenv("DAY", "").strip(), help="YYYY-MM-DD")
     ap.add_argument("--pdf", default=os.getenv("PDF_PATH", "").strip(), help="Ruta al Injury Report PDF")
     args = ap.parse_args()
+    requested_day = (args.day or os.getenv("DAY", "")).strip() or None
 
     def _infer_day_from_filename(p: Path) -> Optional[str]:
         m = re.search(r"(20\d{2}-\d{2}-\d{2})", p.name)
@@ -538,13 +656,27 @@ def main() -> None:
             [
                 Path.cwd(),
                 Path(__file__).resolve().parent,
+                INJURY_CACHE_DIR,
                 Path.cwd() / "data" / "cache" / "nba_injuries",
                 *render_candidates,
             ]
         )
+        if pdf_path and requested_day:
+            inferred = _infer_day_from_filename(pdf_path)
+            if inferred and inferred != requested_day:
+                print(
+                    f"[injuries] found PDF for {inferred}, but DAY={requested_day}; ignoring auto-detected file",
+                    file=sys.stderr,
+                )
+                pdf_path = None
         if pdf_path:
             print(f"[injuries] auto-detected PDF: {pdf_path}", file=sys.stderr)
-        else:
+        if not pdf_path:
+            download_day = requested_day
+            pdf_path = _download_latest_pdf(download_day)
+            if pdf_path:
+                print(f"[injuries] downloaded PDF: {pdf_path}", file=sys.stderr)
+        if not pdf_path:
             if os.getenv("ALLOW_MISSING_PDF", "0").lower() in {"1", "true", "yes"}:
                 # Modo tolerante (Render): genera salida vacía pero válida
                 day = (args.day or "").strip() or datetime.now().strftime("%Y-%m-%d")
