@@ -185,11 +185,11 @@ def _find_injury_path(day: str) -> Optional[str]:
 
     # Ruta esperada (features)
     candidates.append(versioned_path(LEAGUE, "features", "injuries", day))
+    candidates.append(str(Path("data") / versioned_path(LEAGUE, "features", "injuries", day)))
 
     # Rutas legacy
     candidates.append(versioned_path(LEAGUE, "injuries", "injuries", day))
-    candidates.append(f"./out/{LEAGUE}/injuries_{day}.json")
-    candidates.append(f"./out/{LEAGUE}/injuries_{day.replace('-', '_')}.json")
+    candidates.append(str(Path("data") / versioned_path(LEAGUE, "injuries", "injuries", day)))
 
     return _first_existing(candidates)
 
@@ -420,7 +420,7 @@ def main() -> None:
 
     ensure_parent_dir(OUT_PATH)
     Path(OUT_PATH).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"✅ ready_context generado: {OUT_PATH} (injuries: {inj_path or 'none'})")
+    print(f"ready_context generado: {OUT_PATH} (injuries: {inj_path or 'none'})")
 
 
 if __name__ == "__main__":
