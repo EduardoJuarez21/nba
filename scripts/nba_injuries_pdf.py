@@ -509,7 +509,7 @@ def main() -> None:
             return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
         return None
 
-def _auto_find_pdf(search_dirs: List[Path]) -> Optional[Path]:
+    def _auto_find_pdf(search_dirs: List[Path]) -> Optional[Path]:
         candidates: List[Path] = []
         for d in search_dirs:
             if not d.exists():
