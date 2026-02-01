@@ -53,12 +53,12 @@ EPL_CONFIG = {
     "ALLOWED_STATUS": {"TIMED", "SCHEDULED"},
 
     # === base minima (modelo) ===
-    "P_MIN_ML": 0.45,
-    "P_MIN_ML_HOME": 0.45,  # override per side if needed
-    "P_MIN_ML_DRAW": 0.45,
-    "P_MIN_ML_AWAY": 0.45,
-    "P_MIN_OU": 0.46,
-    "P_MIN_BTTS": 0.48,
+    "P_MIN_ML": 0.35,
+    "P_MIN_ML_HOME": 0.38,  # override per side if needed
+    "P_MIN_ML_DRAW": 0.30,
+    "P_MIN_ML_AWAY": 0.30,
+    "P_MIN_OU": 0.40,
+    "P_MIN_BTTS": 0.44,
 
     # === TIERS (bet=1 / bet=2) ===
     # Tier 1 (apostable)
@@ -66,18 +66,18 @@ EPL_CONFIG = {
     "EV_MIN_ML_1": -0.05,
     "EV_MIN_OU_1": -0.01,
     "EV_MIN_BTTS_1": -0.01,
-    "EDGE_MIN_ML_1": 0.02,
-    "EDGE_MIN_OU_1": 0.02,
-    "EDGE_MIN_BTTS_1": 0.02,
+    "EDGE_MIN_ML_1": 0.015,
+    "EDGE_MIN_OU_1": 0.015,
+    "EDGE_MIN_BTTS_1": 0.015,
 
     # Tier 2 (secundario, más volumen)
     "ODDS_MIN_2": 1.40,
     "EV_MIN_ML_2": -0.05,
     "EV_MIN_OU_2": -0.01,
     "EV_MIN_BTTS_2": -0.01,
-    "EDGE_MIN_ML_2": 0.005,
-    "EDGE_MIN_OU_2": 0.005,
-    "EDGE_MIN_BTTS_2": 0.005,
+    "EDGE_MIN_ML_2": 0.002,
+    "EDGE_MIN_OU_2": 0.002,
+    "EDGE_MIN_BTTS_2": 0.002,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
