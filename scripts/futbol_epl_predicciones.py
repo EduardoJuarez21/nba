@@ -395,13 +395,6 @@ def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: 
 def asian_total_components(line: float) -> List[Tuple[float, float]]:
     frac = round(line - math.floor(line), 2)
     base = float(math.floor(line))
-def is_full_total_line(line: float) -> bool:
-    """True for full goal lines (integers or .5). Quarter lines (.25/.75) are False."""
-    d = Decimal(str(line))
-    frac = d % 1
-    return frac == 0 or frac == Decimal('0.5')
-
-
     if frac == 0.25:
         return [(base, 0.5), (base + 0.5, 0.5)]
     if frac == 0.75:
@@ -409,6 +402,12 @@ def is_full_total_line(line: float) -> bool:
     if frac in (0.0, 0.5):
         return [(line, 1.0)]
     return []
+
+def is_full_total_line(line: float) -> bool:
+    """True for full goal lines (integers or .5). Quarter lines (.25/.75) are False."""
+    d = Decimal(str(line))
+    frac = d % 1
+    return frac == 0 or frac == Decimal('0.5')
 
 def ev_decimal(p_win: float, odds: float, p_push: float = 0.0) -> float:
     p_win = _clamp(float(p_win), 0.0, 1.0)
