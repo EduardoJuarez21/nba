@@ -509,7 +509,7 @@ def main() -> None:
             return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
         return None
 
-    def _auto_find_pdf(search_dirs: List[Path]) -> Optional[Path]:
+def _auto_find_pdf(search_dirs: List[Path]) -> Optional[Path]:
         candidates: List[Path] = []
         for d in search_dirs:
             if not d.exists():
@@ -528,20 +528,56 @@ def main() -> None:
     pdf_in = (args.pdf or "").strip()
     pdf_path = Path(pdf_in) if pdf_in else None
     if not pdf_path or not pdf_path.exists():
+        render_candidates = [
+            Path("/opt/render/project/src"),
+            Path("/opt/render/project/src/data/cache/nba_injuries"),
+            Path("/tmp"),
+        ]
         pdf_path = _auto_find_pdf(
             [
                 Path.cwd(),
                 Path(__file__).resolve().parent,
                 Path.cwd() / "data" / "cache" / "nba_injuries",
+                *render_candidates,
             ]
         )
         if pdf_path:
             print(f"[injuries] auto-detected PDF: {pdf_path}", file=sys.stderr)
         else:
+            if os.getenv("ALLOW_MISSING_PDF", "0").lower() in {"1", "true", "yes"}:
+                # Modo tolerante (Render): genera salida vacía pero válida
+                day = (args.day or "").strip() or datetime.now().strftime("%Y-%m-%d")
+                league = os.getenv("LEAGUE", "nba")
+                out_main = os.getenv(
+                    "OUT_INJ",
+                    os.getenv(
+                        "OUT_PATH_INJURIES",
+                        versioned_path(league, "features", "injuries", day),
+                    ),
+                )
+                out_legacy_1 = versioned_path(league, "injuries", "injuries", day)
+                out_legacy_2 = f"./out/{league}/injuries_{day}.json"
+                out = {
+                    "generated_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    "source": {"type": "pdf", "note": "NBA official injury report (missing)"},
+                    "injuries_unknown": [],
+                    "teams": {},
+                    "unmatched": [],
+                }
+                write_json(Path(out_main), out)
+                if os.getenv("ALSO_WRITE_LEGACY", "1").strip() not in {"0", "false", "False"}:
+                    for p in {out_legacy_1, out_legacy_2}:
+                        try:
+                            write_json(Path(p), out)
+                        except Exception:
+                            pass
+                print(f"[injuries] PDF missing; wrote empty injuries to {out_main}", file=sys.stderr)
+                return
             raise SystemExit(
                 "No se encontró el Injury Report PDF. "
                 "Pasa --pdf 'RUTA\\Injury-Report_YYYY-MM-DD_12_00AM.pdf' "
-                "o exporta PDF_PATH."
+                "o exporta PDF_PATH. "
+                "Para no fallar, usa ALLOW_MISSING_PDF=1."
             )
 
     day = (args.day or "").strip()
