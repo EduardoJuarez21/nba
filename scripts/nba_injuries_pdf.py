@@ -321,6 +321,23 @@ def parse_pdf_lines(pdf_path: Path) -> List[str]:
     return lines
 
 
+def _auto_find_pdf(search_dirs: List[Path]) -> Optional[Path]:
+    candidates: List[Path] = []
+    for d in search_dirs:
+        if not d.exists():
+            continue
+        # Primero: nombre típico del reporte
+        candidates.extend(sorted(d.glob("Injury-Report*.pdf")))
+    if not candidates:
+        for d in search_dirs:
+            if d.exists():
+                candidates.extend(sorted(d.glob("*.pdf")))
+    if not candidates:
+        return None
+    # Elegimos el más reciente por modified time
+    return max(candidates, key=lambda p: p.stat().st_mtime)
+
+
 def parse_injuries_from_lines(lines: List[str]) -> Tuple[List[dict], List[dict]]:
     """Devuelve (injuries_rows, unmatched_rows)."""
     ctx = Ctx()
@@ -508,22 +525,6 @@ def main() -> None:
         if m:
             return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
         return None
-
-    def _auto_find_pdf(search_dirs: List[Path]) -> Optional[Path]:
-        candidates: List[Path] = []
-        for d in search_dirs:
-            if not d.exists():
-                continue
-            # Primero: nombre típico del reporte
-            candidates.extend(sorted(d.glob("Injury-Report*.pdf")))
-        if not candidates:
-            for d in search_dirs:
-                if d.exists():
-                    candidates.extend(sorted(d.glob("*.pdf")))
-        if not candidates:
-            return None
-        # Elegimos el más reciente por modified time
-        return max(candidates, key=lambda p: p.stat().st_mtime)
 
     pdf_in = (args.pdf or "").strip()
     pdf_path = Path(pdf_in) if pdf_in else None
