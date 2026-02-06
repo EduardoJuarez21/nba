@@ -85,6 +85,7 @@ SERIEA_CONFIG = {
     # anchoring
     "ANCHOR_TO_MARKET": True,
     "ANCHOR_K": 20.0,
+    "ANCHOR_K_BTTS": 10.0,
     # rest/injuries/lineups
     "REST_SHORT_DAYS": 3.0,
     "REST_PENALTY_PER_DAY": 0.06,
@@ -95,7 +96,10 @@ SERIEA_CONFIG = {
     "LINEUP_PENALTY_MAX": 0.20,
     # h2h + stats
     "H2H_WEIGHT": 0.20,
-    "H2H_MIN_N": 6,
+    "H2H_MIN_N": 3,
+    "H2H_BTTS_MIN_N": 3,
+    "H2H_BTTS_WEIGHT": 0.30,
+    "H2H_BTTS_RECENT_N": 7,
     "SHOTS_WEIGHT": 0.08,
     "POSSESSION_WEIGHT": 0.04,
     "CORNERS_WEIGHT": 0.03,
@@ -131,6 +135,7 @@ MIN_GAMES_SPLIT = int(SERIEA_CONFIG["MIN_GAMES_SPLIT"])
 
 ANCHOR_TO_MARKET = bool(SERIEA_CONFIG["ANCHOR_TO_MARKET"])
 ANCHOR_K = float(SERIEA_CONFIG["ANCHOR_K"])
+ANCHOR_K_BTTS = float(SERIEA_CONFIG["ANCHOR_K_BTTS"])
 
 ONE_PICK_PER_MATCH = bool(SERIEA_CONFIG["ONE_PICK_PER_MATCH"])
 BETS_ONLY = bool(SERIEA_CONFIG["BETS_ONLY"])
@@ -148,6 +153,9 @@ LINEUP_PENALTY_MAX = float(SERIEA_CONFIG["LINEUP_PENALTY_MAX"])
 
 H2H_WEIGHT = float(SERIEA_CONFIG["H2H_WEIGHT"])
 H2H_MIN_N = int(SERIEA_CONFIG["H2H_MIN_N"])
+H2H_BTTS_MIN_N = int(SERIEA_CONFIG["H2H_BTTS_MIN_N"])
+H2H_BTTS_WEIGHT = float(SERIEA_CONFIG["H2H_BTTS_WEIGHT"])
+H2H_BTTS_RECENT_N = int(SERIEA_CONFIG["H2H_BTTS_RECENT_N"])
 
 SHOTS_WEIGHT = float(SERIEA_CONFIG["SHOTS_WEIGHT"])
 POSSESSION_WEIGHT = float(SERIEA_CONFIG["POSSESSION_WEIGHT"])
@@ -499,6 +507,51 @@ def _apply_h2h_adjustments(lam_home: float, lam_away: float, ctx: Dict[str, Any]
     )
 
 
+def _h2h_btts_yes_rate(
+    enriched_item: Dict[str, Any],
+    match_id: str,
+    recent_n: int | None = None,
+) -> Tuple[Optional[float], int]:
+    h2h = (enriched_item or {}).get("head2head") or {}
+    items = h2h.get("response") or []
+    if not items:
+        return None, 0
+    rows: List[Tuple[datetime, int, int]] = []
+    for it in items:
+        fixture = (it or {}).get("fixture") or {}
+        if str(fixture.get("id") or "") == str(match_id):
+            continue
+        status = (fixture.get("status") or {}).get("short")
+        if status != "FT":
+            continue
+        date = fixture.get("date")
+        if not date:
+            continue
+        try:
+            dt = datetime.fromisoformat(str(date).replace("Z", "+00:00"))
+        except Exception:
+            continue
+        goals = (it or {}).get("goals") or {}
+        gh = goals.get("home")
+        ga = goals.get("away")
+        if gh is None or ga is None:
+            continue
+        rows.append((dt, int(gh), int(ga)))
+
+    if not rows:
+        return None, 0
+
+    rows.sort(reverse=True, key=lambda r: r[0])
+    if isinstance(recent_n, int) and recent_n > 0:
+        rows = rows[:recent_n]
+
+    yes = sum(1 for _, gh, ga in rows if gh > 0 and ga > 0)
+    total = len(rows)
+    if total <= 0:
+        return None, 0
+    return float(yes) / float(total), total
+
+
 # =========================
 # Odds matching
 # =========================
@@ -720,6 +773,15 @@ def main() -> None:
         lam_home, lam_away = _apply_stat_adjustments(lam_home, lam_away, ctx)
 
         probs = probs_from_lambdas(lam_home, lam_away, MAX_GOALS)
+        h2h_yes_rate, h2h_n = _h2h_btts_yes_rate(
+            enriched_by_id.get(match_id, {}),
+            match_id,
+            recent_n=H2H_BTTS_RECENT_N,
+        )
+        if h2h_yes_rate is not None and h2h_n >= H2H_BTTS_MIN_N:
+            w = max(0.0, min(1.0, H2H_BTTS_WEIGHT))
+            probs["p_btts_yes"] = _clamp((1.0 - w) * probs["p_btts_yes"] + w * h2h_yes_rate, 0.0, 1.0)
+            probs["p_btts_no"] = 1.0 - probs["p_btts_yes"]
 
         odds_ev, swapped = find_odds_for_match(odds_by_day, kickoff_utc, home, away)
         books_count = _books_count_from_event(odds_ev)
@@ -834,6 +896,7 @@ def main() -> None:
 
                 if odds_over and odds_over > 0:
                     p_imp_over = float(imp_norm.get("OVER") or (1.0 / odds_over))
+                    p_imp_over_win = p_imp_over * (1.0 - p_push)
                     p_over_model = anchor_prob(p_over_raw, p_imp_over, games_eff, ANCHOR_K)
                     p_over, _ = maybe_calibrate_prob("OU", p_over_model, calibrators)
                     ev = ev_decimal(p_over, odds_over, p_push)
@@ -847,9 +910,9 @@ def main() -> None:
                             "p_hat_model": p_over_model,
                             "odds": odds_over,
                             "book": book_over,
-                            "p_implied": p_imp_over,
-                            "edge": p_over - p_imp_over,
-                            "edge_raw": p_over_raw - p_imp_over,
+                            "p_implied": p_imp_over_win,
+                            "edge": p_over - p_imp_over_win,
+                            "edge_raw": p_over_raw - p_imp_over_win,
                             "ev": ev,
                             "p_push": p_push,
                         }
@@ -857,6 +920,7 @@ def main() -> None:
 
                 if odds_under and odds_under > 0:
                     p_imp_under = float(imp_norm.get("UNDER") or (1.0 / odds_under))
+                    p_imp_under_win = p_imp_under * (1.0 - p_push)
                     p_under_model = anchor_prob(p_under_raw, p_imp_under, games_eff, ANCHOR_K)
                     p_under, _ = maybe_calibrate_prob("OU", p_under_model, calibrators)
                     ev = ev_decimal(p_under, odds_under, p_push)
@@ -870,9 +934,9 @@ def main() -> None:
                             "p_hat_model": p_under_model,
                             "odds": odds_under,
                             "book": book_under,
-                            "p_implied": p_imp_under,
-                            "edge": p_under - p_imp_under,
-                            "edge_raw": p_under_raw - p_imp_under,
+                            "p_implied": p_imp_under_win,
+                            "edge": p_under - p_imp_under_win,
+                            "edge_raw": p_under_raw - p_imp_under_win,
                             "ev": ev,
                             "p_push": p_push,
                         }
@@ -917,7 +981,9 @@ def main() -> None:
             if odds_yes and odds_yes > 0:
                 p_yes_raw = float(probs["p_btts_yes"])
                 p_imp = float(imp_norm.get("YES") or (1.0 / odds_yes))
-                p_yes_model = anchor_prob(p_yes_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_yes_raw
+                p_yes_model = (
+                    anchor_prob(p_yes_raw, p_imp, games_eff, ANCHOR_K_BTTS) if btts_odds_complete else p_yes_raw
+                )
                 p_yes, _ = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
                 candidates.append(
@@ -940,7 +1006,9 @@ def main() -> None:
             if odds_no and odds_no > 0:
                 p_no_raw = float(probs["p_btts_no"])
                 p_imp = float(imp_norm.get("NO") or (1.0 / odds_no))
-                p_no_model = anchor_prob(p_no_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_no_raw
+                p_no_model = (
+                    anchor_prob(p_no_raw, p_imp, games_eff, ANCHOR_K_BTTS) if btts_odds_complete else p_no_raw
+                )
                 p_no, _ = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
                 candidates.append(
