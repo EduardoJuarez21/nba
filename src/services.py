@@ -527,30 +527,7 @@ def _send_telegram_picks(
         odds = row.get("odds") or ""
         line_val = row.get("line") or ""
         decision = (row.get("decision") or "").upper()
-        bet_val = (row.get("bet") or "").strip()
-        p_hat = row.get("p_hat") or ""
-        if bet_val == "1":
-            bet_label = "\u2705"
-        elif bet_val == "2":
-            bet_label = "\u2705"
-        elif bet_val == "3":
-            bet_label = "\u274c"
-        else:
-            bet_label = "BET" if decision.startswith("BET") else "NO"
-        if league.lower() == "seriea":
-            bet_label = "\u2705" if bet_val in ("1", "2") else "\u274c"
-        if league.lower() == "ligue1" and market in ("ML", "OU"):
-            try:
-                p_hat_val = float(p_hat)
-            except Exception:
-                p_hat_val = None
-            bet_label = "\u2705" if (p_hat_val is not None and p_hat_val >= 0.64) else "\u274c"
-        if league.lower() == "laliga" and market in ("ML", "OU"):
-            try:
-                p_hat_val = float(p_hat)
-            except Exception:
-                p_hat_val = None
-            bet_label = "\u2705" if (p_hat_val is not None and p_hat_val >= 0.65) else "\u274c"
+        bet_label = "\U0001F7E2" if decision.startswith("BET") else "\u274c"
 
         entry = matches.setdefault(match, {"kickoff": kickoff, "lines": []})
         entry["lines"].append(
