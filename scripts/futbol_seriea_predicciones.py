@@ -967,6 +967,7 @@ def main() -> None:
             btts_odds_complete_local: bool,
         ) -> Tuple[Dict[str, Any], str, List[str]]:
             flags: List[str] = []
+            odds_min = ODDS_MIN
 
             if market == "ML":
                 p_min = P_MIN_ML
@@ -978,7 +979,6 @@ def main() -> None:
             else:
                 p_min = P_MIN_OU
                 ev_min = EV_MIN_OU
-                odds_min = ODDS_MIN
 
             decision_suffix = None
 
