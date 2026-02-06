@@ -73,8 +73,10 @@ SERIEA_CONFIG = {
     "EV_MIN_ML": 0.0,
     "P_MIN_OU": 0.50,
     "EV_MIN_OU": 0.0,
-    "P_MIN_BTTS": 0.50,
-    "EV_MIN_BTTS": 0.0,
+    "P_MIN_BTTS": 0.53,
+    "EV_MIN_BTTS": 0.01,
+    "EDGE_MIN_BTTS": 0.02,
+    "ODDS_MIN_BTTS": 1.75,
     # guardrails
     "ODDS_MAX_ML": 4.50,
     "EDGE_MAX": 0.20,
@@ -119,6 +121,8 @@ P_MIN_OU = float(SERIEA_CONFIG["P_MIN_OU"])
 EV_MIN_OU = float(SERIEA_CONFIG["EV_MIN_OU"])
 P_MIN_BTTS = float(SERIEA_CONFIG["P_MIN_BTTS"])
 EV_MIN_BTTS = float(SERIEA_CONFIG["EV_MIN_BTTS"])
+EDGE_MIN_BTTS = float(SERIEA_CONFIG["EDGE_MIN_BTTS"])
+ODDS_MIN_BTTS = float(SERIEA_CONFIG["ODDS_MIN_BTTS"])
 
 ODDS_MAX_ML = float(SERIEA_CONFIG["ODDS_MAX_ML"])
 EDGE_MAX = float(SERIEA_CONFIG["EDGE_MAX"])
@@ -970,9 +974,11 @@ def main() -> None:
             elif market == "BTTS":
                 p_min = P_MIN_BTTS
                 ev_min = EV_MIN_BTTS
+                odds_min = ODDS_MIN_BTTS
             else:
                 p_min = P_MIN_OU
                 ev_min = EV_MIN_OU
+                odds_min = ODDS_MIN
 
             decision_suffix = None
 
@@ -999,7 +1005,7 @@ def main() -> None:
                 if odds is None or ev is None or p_hat is None:
                     continue
 
-                if float(odds) < ODDS_MIN:
+                if float(odds) < odds_min:
                     continue
                 if market == "ML" and float(odds) > ODDS_MAX_ML:
                     continue
@@ -1007,6 +1013,10 @@ def main() -> None:
                     continue
                 if float(ev) < ev_min:
                     continue
+                if market == "BTTS":
+                    edge_val = c.get("edge")
+                    if edge_val is None or float(edge_val) < EDGE_MIN_BTTS:
+                        continue
 
                 if float(odds) >= 3.0:
                     edge_final = c.get("edge")

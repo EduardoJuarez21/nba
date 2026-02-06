@@ -39,6 +39,9 @@ EV_MIN_ML = float(os.getenv("EV_MIN_ML", "-0.02"))
 EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "-0.02"))
 EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.00"))
 
+EDGE_MIN = float(os.getenv("EDGE_MIN", "0.00"))
+EDGE_MIN_SPREAD = float(os.getenv("EDGE_MIN_SPREAD", "0.02"))
+
 TOTAL_HIGH_LINE = float(os.getenv("TOTAL_HIGH_LINE", "238.0"))
 P_MIN_TOTAL_HIGH = float(os.getenv("P_MIN_TOTAL_HIGH", "0.72"))
 TOTAL_HIGH_SIGMA_MULT = float(os.getenv("TOTAL_HIGH_SIGMA_MULT", "1.10"))
@@ -500,6 +503,12 @@ def _market_thresholds(market: str, line: float | None) -> Tuple[float, float]:
     return P_MIN, EV_MIN
 
 
+def _edge_min_for_market(market: str) -> float:
+    if market == "SPREAD":
+        return max(EDGE_MIN, EDGE_MIN_SPREAD)
+    return EDGE_MIN
+
+
 def _inj_severity(flags: Dict[str, Any] | None) -> int:
     counts = (flags or {}).get("counts") or {}
     out_cnt = int(counts.get("OUT") or 0)
@@ -562,6 +571,7 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
     p_hat = c.get("p_hat")
     odds = c.get("odds")
     ev = c.get("ev")
+    edge = c.get("edge")
     line = c.get("line")
     books_count = int(c.get("books_count") or 0)
 
@@ -589,6 +599,10 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
 
         if isinstance(line, (int, float)) and abs(line) >= BIG_SPREAD_ABS:
             return "NO_BET"
+
+    edge_min = _edge_min_for_market(market)
+    if isinstance(edge, (int, float)) and edge < edge_min:
+        return "NO_BET"
 
     # ===== MODO DEGRADADO (INJ_UNKNOWN) =====
     if inj_unknown:

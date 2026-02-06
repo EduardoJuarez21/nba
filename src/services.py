@@ -1045,7 +1045,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                select kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
+                select kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, edge, decision, result, bet, home_score, away_score
                 from picks_rows
                 where league = %s and day = %s
                 order by kickoff_utc asc, market asc
@@ -1054,7 +1054,24 @@ def _db_get_picks_rows(league: str, day: str) -> list:
             )
             rows = cur.fetchall()
     items = []
-    for kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
+    for (
+        kickoff_utc,
+        home,
+        away,
+        match_id,
+        market,
+        pick,
+        line,
+        odds,
+        p_hat,
+        ev,
+        edge,
+        decision,
+        result,
+        bet,
+        home_score,
+        away_score,
+    ) in rows:
         if hasattr(kickoff_utc, "astimezone"):
             ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         else:
@@ -1078,6 +1095,8 @@ def _db_get_picks_rows(league: str, day: str) -> list:
                 "odds": "" if odds is None else str(odds),
                 "p_hat": "" if p_hat is None else str(p_hat),
                 "ev": "" if ev is None else str(ev),
+                "value": "" if edge is None else str(edge),
+                "decision": decision or "",
                 "result": result or "",
                 "bet": 0 if bet in (None, "") else int(bet),
                 "score_home": "" if home_score is None else str(home_score),
