@@ -1341,11 +1341,7 @@ def _fetch_calendar_apifootball(league: str, day: str | None, days_ahead: int) -
     if not api_key:
         raise ValueError("Falta API_FOOTBALL_KEY en .env")
 
-    league_id = (
-        os.getenv(f"{league.upper()}_LEAGUE_ID")
-        or os.getenv("API_FOOTBALL_LEAGUE_ID")
-        or os.getenv("LIGAMX_LEAGUE_ID")
-    )
+    league_id = os.getenv(f"{league.upper()}_LEAGUE_ID") or os.getenv("API_FOOTBALL_LEAGUE_ID")
     if not league_id:
         raise ValueError(f"Falta <LEAGUE>_LEAGUE_ID para '{league}' en .env")
 
@@ -1405,6 +1401,24 @@ def _fetch_calendar_apifootball(league: str, day: str | None, days_ahead: int) -
 
 
 def fetch_calendar_and_store(league: str, day: str | None, days_ahead: int) -> tuple[list[dict], int]:
+    soccer_leagues = {
+        "epl",
+        "laliga",
+        "ligamx",
+        "seriea",
+        "ligue1",
+        "bundesliga",
+        "championship",
+        "primeiraliga",
+        "eredivisie",
+        "brasileirao",
+        "championsleague",
+        "euro",
+        "worldcup",
+        "facup",
+    }
+    if league not in soccer_leagues:
+        raise ValueError(f"Calendario no soportado para liga '{league}'")
     fixtures = _fetch_calendar_apifootball(league, day, days_ahead)
     saved = _db_upsert_calendar(league, fixtures)
     return fixtures, saved
