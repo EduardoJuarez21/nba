@@ -90,6 +90,10 @@ SERIEA_CONFIG = {
     "ANCHOR_TO_MARKET": True,
     "ANCHOR_K": 20.0,
     "ANCHOR_K_BTTS": 10.0,
+    "BTTS_ANCHOR_EDGE_DIFF": 0.10,
+    "BTTS_ANCHOR_STRONG_FACTOR": 0.50,
+    "BTTS_ANCHOR_LOW_SAMPLE_GAMES": 6,
+    "BTTS_ANCHOR_LOW_SAMPLE_MULT": 1.50,
     # rest/injuries/lineups
     "REST_SHORT_DAYS": 3.0,
     "REST_PENALTY_PER_DAY": 0.06,
@@ -143,6 +147,10 @@ MIN_GAMES_SPLIT = int(SERIEA_CONFIG["MIN_GAMES_SPLIT"])
 ANCHOR_TO_MARKET = bool(SERIEA_CONFIG["ANCHOR_TO_MARKET"])
 ANCHOR_K = float(SERIEA_CONFIG["ANCHOR_K"])
 ANCHOR_K_BTTS = float(SERIEA_CONFIG["ANCHOR_K_BTTS"])
+BTTS_ANCHOR_EDGE_DIFF = float(SERIEA_CONFIG["BTTS_ANCHOR_EDGE_DIFF"])
+BTTS_ANCHOR_STRONG_FACTOR = float(SERIEA_CONFIG["BTTS_ANCHOR_STRONG_FACTOR"])
+BTTS_ANCHOR_LOW_SAMPLE_GAMES = int(SERIEA_CONFIG["BTTS_ANCHOR_LOW_SAMPLE_GAMES"])
+BTTS_ANCHOR_LOW_SAMPLE_MULT = float(SERIEA_CONFIG["BTTS_ANCHOR_LOW_SAMPLE_MULT"])
 
 ONE_PICK_PER_MATCH = bool(SERIEA_CONFIG["ONE_PICK_PER_MATCH"])
 BETS_ONLY = bool(SERIEA_CONFIG["BETS_ONLY"])
@@ -988,9 +996,12 @@ def main() -> None:
             if odds_yes and odds_yes > 0:
                 p_yes_raw = float(probs["p_btts_yes"])
                 p_imp = float(imp_norm.get("YES") or (1.0 / odds_yes))
-                p_yes_model = (
-                    anchor_prob(p_yes_raw, p_imp, games_eff, ANCHOR_K_BTTS) if btts_odds_complete else p_yes_raw
-                )
+                k_btts = ANCHOR_K_BTTS
+                if games_eff < BTTS_ANCHOR_LOW_SAMPLE_GAMES:
+                    k_btts *= BTTS_ANCHOR_LOW_SAMPLE_MULT
+                if abs(p_yes_raw - p_imp) >= BTTS_ANCHOR_EDGE_DIFF:
+                    k_btts *= BTTS_ANCHOR_STRONG_FACTOR
+                p_yes_model = anchor_prob(p_yes_raw, p_imp, games_eff, k_btts) if btts_odds_complete else p_yes_raw
                 p_yes, _ = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
                 candidates.append(
@@ -1013,9 +1024,12 @@ def main() -> None:
             if odds_no and odds_no > 0:
                 p_no_raw = float(probs["p_btts_no"])
                 p_imp = float(imp_norm.get("NO") or (1.0 / odds_no))
-                p_no_model = (
-                    anchor_prob(p_no_raw, p_imp, games_eff, ANCHOR_K_BTTS) if btts_odds_complete else p_no_raw
-                )
+                k_btts = ANCHOR_K_BTTS
+                if games_eff < BTTS_ANCHOR_LOW_SAMPLE_GAMES:
+                    k_btts *= BTTS_ANCHOR_LOW_SAMPLE_MULT
+                if abs(p_no_raw - p_imp) >= BTTS_ANCHOR_EDGE_DIFF:
+                    k_btts *= BTTS_ANCHOR_STRONG_FACTOR
+                p_no_model = anchor_prob(p_no_raw, p_imp, games_eff, k_btts) if btts_odds_complete else p_no_raw
                 p_no, _ = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
                 candidates.append(
