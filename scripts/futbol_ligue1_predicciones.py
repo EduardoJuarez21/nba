@@ -46,6 +46,9 @@ LIGUE1_CONFIG = {
     "SHRINK_K": 10.0,
     "H2H_WEIGHT": 0.20,
     "H2H_MIN_N": 6,
+    "H2H_BTTS_MIN_N": 3,
+    "H2H_BTTS_WEIGHT": 0.30,
+    "H2H_BTTS_RECENT_N": 7,
     "OU_LINES": [2.0, 2.25, 2.5, 2.75, 3.0],  # incluye asian .25/.75
     "ALLOWED_STATUS": {"SCHEDULED", "TIMED"},
 
@@ -104,6 +107,9 @@ MAX_GOALS = int(LIGUE1_CONFIG["MAX_GOALS"])
 SHRINK_K = float(LIGUE1_CONFIG["SHRINK_K"])
 H2H_WEIGHT = float(LIGUE1_CONFIG["H2H_WEIGHT"])
 H2H_MIN_N = int(LIGUE1_CONFIG["H2H_MIN_N"])
+H2H_BTTS_MIN_N = int(LIGUE1_CONFIG["H2H_BTTS_MIN_N"])
+H2H_BTTS_WEIGHT = float(LIGUE1_CONFIG["H2H_BTTS_WEIGHT"])
+H2H_BTTS_RECENT_N = int(LIGUE1_CONFIG["H2H_BTTS_RECENT_N"])
 OU_LINES = list(LIGUE1_CONFIG["OU_LINES"])
 ALLOWED_STATUS = set(LIGUE1_CONFIG["ALLOWED_STATUS"])
 
@@ -543,6 +549,51 @@ def _apply_h2h_adjustments(lam_home: float, lam_away: float, ctx: Dict[str, Any]
         (1.0 - weight) * lam_away + weight * total_lambda * away_share,
     )
 
+
+def _h2h_btts_yes_rate(
+    enriched_item: Dict[str, Any],
+    match_id: str,
+    recent_n: int | None = None,
+) -> Tuple[Optional[float], int]:
+    h2h = (enriched_item or {}).get("head2head") or {}
+    items = h2h.get("response") or []
+    if not items:
+        return None, 0
+    rows: List[Tuple[datetime, int, int]] = []
+    for it in items:
+        fixture = (it or {}).get("fixture") or {}
+        if str(fixture.get("id") or "") == str(match_id):
+            continue
+        status = (fixture.get("status") or {}).get("short")
+        if status != "FT":
+            continue
+        date = fixture.get("date")
+        if not date:
+            continue
+        try:
+            dt = datetime.fromisoformat(str(date).replace("Z", "+00:00"))
+        except Exception:
+            continue
+        goals = (it or {}).get("goals") or {}
+        gh = goals.get("home")
+        ga = goals.get("away")
+        if gh is None or ga is None:
+            continue
+        rows.append((dt, int(gh), int(ga)))
+
+    if not rows:
+        return None, 0
+
+    rows.sort(reverse=True, key=lambda r: r[0])
+    if isinstance(recent_n, int) and recent_n > 0:
+        rows = rows[:recent_n]
+
+    yes = sum(1 for _, gh, ga in rows if gh > 0 and ga > 0)
+    total = len(rows)
+    if total <= 0:
+        return None, 0
+    return float(yes) / float(total), total
+
 # =========================
 # Odds matching
 # =========================
@@ -721,6 +772,15 @@ def main() -> None:
         lam_home, lam_away = normalize_lambdas_to_league_avg(lam_home, lam_away, league_total)
 
         probs = probs_from_lambdas(lam_home, lam_away, MAX_GOALS)
+        h2h_yes_rate, h2h_n = _h2h_btts_yes_rate(
+            enriched_by_id.get(match_id, {}),
+            match_id,
+            recent_n=H2H_BTTS_RECENT_N,
+        )
+        if h2h_yes_rate is not None and h2h_n >= H2H_BTTS_MIN_N:
+            w = max(0.0, min(1.0, H2H_BTTS_WEIGHT))
+            probs["p_btts_yes"] = _clamp((1.0 - w) * probs["p_btts_yes"] + w * h2h_yes_rate, 0.0, 1.0)
+            probs["p_btts_no"] = 1.0 - probs["p_btts_yes"]
 
         # odds merge
         odds_ev, swapped = find_odds_for_match(odds_by_day, str(kickoff_utc), home, away)
