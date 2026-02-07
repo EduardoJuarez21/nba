@@ -71,13 +71,13 @@ LIGAMX_CONFIG = {
     # betting rules
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.45,
-    "EV_MIN_ML": -0.05,
+    "EV_MIN_ML": 0.0,
     "P_MIN_OU": 0.46,
-    "EV_MIN_OU": -0.01,
+    "EV_MIN_OU": 0.0,
 
     # BTTS separado
     "P_MIN_BTTS": 0.48,
-    "EV_MIN_BTTS": -0.01,
+    "EV_MIN_BTTS": 0.0,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -90,7 +90,7 @@ LIGAMX_CONFIG = {
     "KELLY_FRACTION": 0.10,
 
     # Liga MX: pide un poquito más de sample para ML
-    "MIN_GAMES_SPLIT": 0,
+    "MIN_GAMES_SPLIT": 6,
 
     # anclaje a mercado (evita falsos value con sample corto)
     "ANCHOR_TO_MARKET": True,
@@ -188,6 +188,14 @@ MATCH_TIME_TOL_MIN = int(LIGAMX_CONFIG["MATCH_TIME_TOL_MIN"])
 # =========================
 def _clamp(x: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, x))
+
+def ev_min_by_odds(odds: float, base: float) -> float:
+    o = float(odds or 0.0)
+    if 1.30 <= o < 1.50:
+        return max(base, 0.02)
+    if 1.50 <= o < 2.00:
+        return max(base, 0.01)
+    return max(base, 0.005)
 
 def p_min_ml_for_odds(odds: float) -> float:
     """
@@ -1402,9 +1410,11 @@ def main() -> None:
 
                 if p_hat < p_min:
                     continue
-                if ev < ev_min:
-                    if edge is None or float(edge) <= 0.0:
-                        continue
+                ev_floor = ev_min_by_odds(odds, ev_min)
+                if not ml_quality_ok:
+                    ev_floor += 0.01
+                if ev < ev_floor:
+                    continue
 
                 # guardrails para longshots
                 if odds >= 3.0:

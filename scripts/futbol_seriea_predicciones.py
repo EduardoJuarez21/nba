@@ -69,8 +69,12 @@ SERIEA_CONFIG = {
     "ALLOWED_STATUS": {"SCHEDULED", "TIMED"},
     # betting rules (para etiquetar; no cambian tu salida si WRITE_NO_BET=True)
     "ODDS_MIN": 1.30,
+    "ODDS_MIN_ML": 1.45,
+    "ODDS_MIN_OU": 1.38,
+    "ODDS_MIN_BTTS": 1.38,
     "P_MIN_ML": 0.50,
     "EV_MIN_ML": 0.0,
+    "EV_MIN_ML_LS": 0.03,
     "P_MIN_OU": 0.50,
     "EV_MIN_OU": 0.0,
     "P_MIN_BTTS": 0.53,
@@ -81,7 +85,7 @@ SERIEA_CONFIG = {
     "ODDS_MAX_ML": 4.50,
     "EDGE_MAX": 0.20,
     "EV_MAX": 0.60,
-    "MIN_GAMES_SPLIT": 4,
+    "MIN_GAMES_SPLIT": 8,
     # anchoring
     "ANCHOR_TO_MARKET": True,
     "ANCHOR_K": 20.0,
@@ -119,14 +123,17 @@ OU_LINES = list(SERIEA_CONFIG["OU_LINES"])
 ALLOWED_STATUS = set(SERIEA_CONFIG["ALLOWED_STATUS"])
 
 ODDS_MIN = float(SERIEA_CONFIG["ODDS_MIN"])
+ODDS_MIN_ML = float(SERIEA_CONFIG["ODDS_MIN_ML"])
+ODDS_MIN_OU = float(SERIEA_CONFIG["ODDS_MIN_OU"])
+ODDS_MIN_BTTS = float(SERIEA_CONFIG["ODDS_MIN_BTTS"])
 P_MIN_ML = float(SERIEA_CONFIG["P_MIN_ML"])
 EV_MIN_ML = float(SERIEA_CONFIG["EV_MIN_ML"])
+EV_MIN_ML_LS = float(SERIEA_CONFIG["EV_MIN_ML_LS"])
 P_MIN_OU = float(SERIEA_CONFIG["P_MIN_OU"])
 EV_MIN_OU = float(SERIEA_CONFIG["EV_MIN_OU"])
 P_MIN_BTTS = float(SERIEA_CONFIG["P_MIN_BTTS"])
 EV_MIN_BTTS = float(SERIEA_CONFIG["EV_MIN_BTTS"])
 EDGE_MIN_BTTS = float(SERIEA_CONFIG["EDGE_MIN_BTTS"])
-ODDS_MIN_BTTS = float(SERIEA_CONFIG["ODDS_MIN_BTTS"])
 
 ODDS_MAX_ML = float(SERIEA_CONFIG["ODDS_MAX_ML"])
 EDGE_MAX = float(SERIEA_CONFIG["EDGE_MAX"])
@@ -1040,6 +1047,7 @@ def main() -> None:
             if market == "ML":
                 p_min = P_MIN_ML
                 ev_min = EV_MIN_ML
+                odds_min = ODDS_MIN_ML
             elif market == "BTTS":
                 p_min = P_MIN_BTTS
                 ev_min = EV_MIN_BTTS
@@ -1047,6 +1055,7 @@ def main() -> None:
             else:
                 p_min = P_MIN_OU
                 ev_min = EV_MIN_OU
+                odds_min = ODDS_MIN_OU
 
             decision_suffix = None
 
@@ -1079,12 +1088,29 @@ def main() -> None:
                     continue
                 if float(p_hat) < p_min:
                     continue
-                if float(ev) < ev_min:
-                    continue
+                # EV por rango de odds
+                if 1.30 <= float(odds) <= 1.49:
+                    if float(ev) < max(ev_min, 0.02):
+                        continue
+                elif 1.50 <= float(odds) <= 1.99:
+                    if float(ev) < max(ev_min, 0.01):
+                        continue
+                else:
+                    if float(ev) < ev_min:
+                        continue
+
+                if market == "ML" and float(odds) >= 3.0:
+                    if float(ev) < max(ev_min, EV_MIN_ML_LS):
+                        continue
+
                 if market == "BTTS":
                     edge_val = c.get("edge")
                     if edge_val is None or float(edge_val) < EDGE_MIN_BTTS:
                         continue
+                    p_imp = c.get("p_implied")
+                    if isinstance(p_imp, (int, float)) and abs(float(p_hat) - float(p_imp)) > 0.18:
+                        if float(ev) < 0.02:
+                            continue
 
                 if float(odds) >= 3.0:
                     edge_final = c.get("edge")
