@@ -34,6 +34,8 @@ RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
 P_MIN_ML = float(os.getenv("P_MIN_ML", "0.52"))
 P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", "0.52"))
 P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.56"))  # más estricto por leak (SPREAD)
+P_MIN_TOTAL_OVER = float(os.getenv("P_MIN_TOTAL_OVER", "0.58"))
+P_MIN_TOTAL_UNDER = float(os.getenv("P_MIN_TOTAL_UNDER", "0.52"))
 
 EV_MIN_ML = float(os.getenv("EV_MIN_ML", "-0.02"))
 EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "-0.02"))
@@ -41,10 +43,12 @@ EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.00"))
 
 EDGE_MIN = float(os.getenv("EDGE_MIN", "0.00"))
 EDGE_MIN_SPREAD = float(os.getenv("EDGE_MIN_SPREAD", "0.02"))
+EDGE_MIN_TOTAL_OVER = float(os.getenv("EDGE_MIN_TOTAL_OVER", "0.03"))
+EDGE_MIN_TOTAL_UNDER = float(os.getenv("EDGE_MIN_TOTAL_UNDER", "0.00"))
 
 TOTAL_HIGH_LINE = float(os.getenv("TOTAL_HIGH_LINE", "238.0"))
 P_MIN_TOTAL_HIGH = float(os.getenv("P_MIN_TOTAL_HIGH", "0.72"))
-TOTAL_HIGH_SIGMA_MULT = float(os.getenv("TOTAL_HIGH_SIGMA_MULT", "1.10"))
+TOTAL_HIGH_SIGMA_MULT = float(os.getenv("TOTAL_HIGH_SIGMA_MULT", "1.15"))
 TOTAL_HIGH_AUTO_LEAN = bool(int(os.getenv("TOTAL_HIGH_AUTO_LEAN", "0")))
 
 BIG_SPREAD_ABS = float(os.getenv("BIG_SPREAD_ABS", "12.0"))
@@ -72,7 +76,7 @@ DEG_INJ_STAKE_CAP = float(os.getenv("DEG_INJ_STAKE_CAP", "0.05"))
 # margen esperado ~ Normal(mu=exp_margin, sigma=MARGIN_SIGMA)
 # total esperado  ~ Normal(mu=exp_total,  sigma=TOTAL_SIGMA)
 MARGIN_SIGMA = float(os.getenv("NBA_MARGIN_SIGMA", "12.5"))
-TOTAL_SIGMA = float(os.getenv("NBA_TOTAL_SIGMA", "15.0"))
+TOTAL_SIGMA = float(os.getenv("NBA_TOTAL_SIGMA", "16.0"))
 PACE_BASELINE = float(os.getenv("NBA_PACE_BASELINE", "100.0"))
 SIGMA_MIN_MARGIN = float(os.getenv("NBA_SIGMA_MIN_MARGIN", "10.0"))
 SIGMA_MAX_MARGIN = float(os.getenv("NBA_SIGMA_MAX_MARGIN", "15.0"))
@@ -568,6 +572,7 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
       - Si INJ_UNKNOWN: permitimos BET_DEGRADED SOLO en TOTAL/SPREAD con thresholds más duros.
     """
     market = c.get("market")
+    pick = c.get("pick")
     p_hat = c.get("p_hat")
     odds = c.get("odds")
     ev = c.get("ev")
@@ -590,6 +595,11 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
     # thresholds base por mercado
     p_min, ev_min = _market_thresholds(market, line)
 
+    if market == "TOTAL" and str(pick).upper() == "OVER":
+        p_min = max(p_min, P_MIN_TOTAL_OVER)
+    if market == "TOTAL" and str(pick).upper() == "UNDER":
+        p_min = max(p_min, P_MIN_TOTAL_UNDER)
+
     # guard rails específicos
     if market == "SPREAD":
         if "INJ_SEV2PLUS" in flags:
@@ -601,6 +611,10 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
             return "NO_BET"
 
     edge_min = _edge_min_for_market(market)
+    if market == "TOTAL" and str(pick).upper() == "OVER":
+        edge_min = max(edge_min, EDGE_MIN_TOTAL_OVER)
+    if market == "TOTAL" and str(pick).upper() == "UNDER":
+        edge_min = max(edge_min, EDGE_MIN_TOTAL_UNDER)
     if isinstance(edge, (int, float)) and edge < edge_min:
         return "NO_BET"
 
