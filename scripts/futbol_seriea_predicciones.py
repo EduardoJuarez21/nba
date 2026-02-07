@@ -1054,12 +1054,13 @@ def main() -> None:
             cand_list: List[Dict[str, Any]],
             ml_quality_ok: bool,
             btts_odds_complete_local: bool,
+            books_count_local: Optional[int],
         ) -> Tuple[Dict[str, Any], str, List[str]]:
             flags: List[str] = []
             odds_min = ODDS_MIN
 
             if market == "ML":
-                p_min = P_MIN_ML
+                p_min = 0.0
                 ev_min = EV_MIN_ML
                 odds_min = ODDS_MIN_ML
             elif market == "BTTS":
@@ -1096,6 +1097,17 @@ def main() -> None:
                 if odds is None or ev is None or p_hat is None:
                     continue
 
+                if market == "ML":
+                    if float(odds) < 2.20:
+                        continue
+                    if float(ev) < 0.02:
+                        continue
+                    edge_val = c.get("edge")
+                    if edge_val is None or float(edge_val) < 0.01:
+                        continue
+                    if books_count_local is not None and books_count_local < 2:
+                        continue
+
                 if float(odds) < odds_min:
                     continue
                 if market == "ML" and float(odds) > ODDS_MAX_ML:
@@ -1103,15 +1115,21 @@ def main() -> None:
                 if float(p_hat) < p_min:
                     continue
                 # EV por rango de odds
-                if 1.30 <= float(odds) <= 1.49:
-                    if float(ev) < max(ev_min, 0.02):
+                if market == "OU":
+                    if float(odds) < 1.45:
                         continue
-                elif 1.50 <= float(odds) <= 1.99:
-                    if float(ev) < max(ev_min, 0.01):
+                    if float(ev) < max(ev_min, 0.03):
                         continue
                 else:
-                    if float(ev) < ev_min:
-                        continue
+                    if 1.30 <= float(odds) <= 1.49:
+                        if float(ev) < max(ev_min, 0.02):
+                            continue
+                    elif 1.50 <= float(odds) <= 1.99:
+                        if float(ev) < max(ev_min, 0.01):
+                            continue
+                    else:
+                        if float(ev) < ev_min:
+                            continue
 
                 if market == "ML" and float(odds) >= 3.0:
                     if float(ev) < max(ev_min, EV_MIN_ML_LS):
@@ -1229,9 +1247,27 @@ def main() -> None:
         btts_candidates = [c for c in candidates if c["market"] == "BTTS"]
         ml_quality_ok = (hh_games >= MIN_GAMES_SPLIT and aa_games >= MIN_GAMES_SPLIT)
 
-        best_ml_pick, ml_decision, ml_flags = pick_best("ML", ml_candidates, ml_quality_ok, btts_odds_complete)
-        best_ou_pick, ou_decision, ou_flags = pick_best("OU", ou_candidates, ml_quality_ok, btts_odds_complete)
-        best_btts_pick, btts_decision, btts_flags = pick_best("BTTS", btts_candidates, ml_quality_ok, btts_odds_complete)
+        best_ml_pick, ml_decision, ml_flags = pick_best(
+            "ML",
+            ml_candidates,
+            ml_quality_ok,
+            btts_odds_complete,
+            books_count,
+        )
+        best_ou_pick, ou_decision, ou_flags = pick_best(
+            "OU",
+            ou_candidates,
+            ml_quality_ok,
+            btts_odds_complete,
+            books_count,
+        )
+        best_btts_pick, btts_decision, btts_flags = pick_best(
+            "BTTS",
+            btts_candidates,
+            ml_quality_ok,
+            btts_odds_complete,
+            books_count,
+        )
 
         match_label = f"{home} vs {away}"
 
