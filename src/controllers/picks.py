@@ -18,6 +18,7 @@ from src.services import (
     list_soccer_leagues,
     picks_for_match_id,
     queue_job,
+    soft_delete_picks_day,
     sync_results,
 )
 
@@ -73,6 +74,19 @@ def get_picks_for_day():
     data["day"] = day
     data["league"] = league
     return jsonify(data)
+
+
+@picks_bp.post("/picks/delete")
+def delete_picks_for_day():
+    payload = request.get_json(silent=True) or {}
+    league = str(payload.get("league") or "").lower().strip()
+    day = _normalize_day(payload.get("day"))
+    if payload.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day or not league:
+        return jsonify({"status": "error", "error": "Faltan campos requeridos"}), 400
+    resp, code = soft_delete_picks_day(league, day)
+    return jsonify(resp), code
 
 
 @picks_bp.get("/epl/picks/result")
