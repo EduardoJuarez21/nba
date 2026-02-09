@@ -33,7 +33,7 @@ RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
 # ===== market-specific thresholds (override con .env) =====
 P_MIN_ML = float(os.getenv("P_MIN_ML", "0.52"))
 P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", "0.56"))
-P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.56"))  # más estricto por leak (SPREAD)
+P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.53"))  # más estricto por leak (SPREAD)
 P_MIN_TOTAL_OVER = float(os.getenv("P_MIN_TOTAL_OVER", "0.58"))
 P_MIN_TOTAL_UNDER = float(os.getenv("P_MIN_TOTAL_UNDER", "0.52"))
 
