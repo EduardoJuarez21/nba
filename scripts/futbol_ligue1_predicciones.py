@@ -37,6 +37,25 @@ ODDS_PATH = os.getenv("ODDS_PATH", _versioned_path("odds", "odds_ml_ou_bulk"))
 OUT_PATH = os.getenv("OUT_PATH_PRED", os.getenv("OUT_PATH", _versioned_path("predictions", "predictions_with_odds")))
 OUT_TSV = os.getenv("OUT_TSV", f"./out/{LEAGUE}/picks_{DAY}.tsv" if DAY else f"./out/{LEAGUE}/picks.tsv")
 PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
+# =========================
+# Paths
+# =========================
+LEAGUE = "ligue1"
+DATA_DIR = os.getenv("DATA_DIR", "data")
+DAY = os.getenv("DAY", "").strip()
+
+def _versioned_path(subdir: str, name: str) -> str:
+    if DAY:
+        return f"./{DATA_DIR}/fuente/{LEAGUE}/{subdir}/{name}_{DAY}.json"
+    return f"./{DATA_DIR}/fuente/{LEAGUE}/{subdir}/{name}.json"
+
+CONTEXT_PATH = os.getenv("CONTEXT_PATH", _versioned_path("features", "ready_context_strong"))
+ENRICHED_PATH = os.getenv("ENRICHED_PATH", _versioned_path("enriched", "enriched"))
+ODDS_PATH = os.getenv("ODDS_PATH", _versioned_path("odds", "odds_ml_ou_bulk"))
+
+OUT_PATH = os.getenv("OUT_PATH_PRED", os.getenv("OUT_PATH", _versioned_path("predictions", "predictions_with_odds")))
+OUT_TSV = os.getenv("OUT_TSV", f"./out/{LEAGUE}/picks_{DAY}.tsv" if DAY else f"./out/{LEAGUE}/picks.tsv")
+PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
 
 # =========================
 # Config (Ligue 1 hardcoded)
@@ -44,6 +63,8 @@ PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
 LIGUE1_CONFIG = {
     "MAX_GOALS": 10,
     "SHRINK_K": 10.0,
+    "XG_WEIGHT": 0.25, # New: 25% weight for xG
+    "XG_MIN_GAMES": 5,
     "H2H_WEIGHT": 0.20,
     "H2H_MIN_N": 6,
     "H2H_BTTS_MIN_N": 3,
@@ -79,8 +100,9 @@ LIGUE1_CONFIG = {
     "REST_SHORT_DAYS": 3.0,
     "REST_PENALTY_PER_DAY": 0.06,
     "REST_PENALTY_MAX": 0.25,
-    "INJURY_PENALTY_PER_PLAYER": 0.03,
-    "INJURY_PENALTY_MAX": 0.20,
+    "INJURY_PENALTY_PER_PLAYER": 0.04,
+    "INJURY_PENALTY_KEY_PLAYER": 0.15, # New: Higher penalty for key players
+    "INJURY_PENALTY_MAX": 0.25,
     "LINEUP_PENALTY_PER_MISSING": 0.04,
     "LINEUP_PENALTY_MAX": 0.20,
 
@@ -105,6 +127,8 @@ LIGUE1_CONFIG = {
 # -------------------------
 MAX_GOALS = int(LIGUE1_CONFIG["MAX_GOALS"])
 SHRINK_K = float(LIGUE1_CONFIG["SHRINK_K"])
+XG_WEIGHT = float(LIGUE1_CONFIG.get("XG_WEIGHT", 0.0))
+XG_MIN_GAMES = int(LIGUE1_CONFIG.get("XG_MIN_GAMES", 5))
 H2H_WEIGHT = float(LIGUE1_CONFIG["H2H_WEIGHT"])
 H2H_MIN_N = int(LIGUE1_CONFIG["H2H_MIN_N"])
 H2H_BTTS_MIN_N = int(LIGUE1_CONFIG["H2H_BTTS_MIN_N"])
@@ -136,9 +160,12 @@ REST_SHORT_DAYS = float(LIGUE1_CONFIG["REST_SHORT_DAYS"])
 REST_PENALTY_PER_DAY = float(LIGUE1_CONFIG["REST_PENALTY_PER_DAY"])
 REST_PENALTY_MAX = float(LIGUE1_CONFIG["REST_PENALTY_MAX"])
 INJURY_PENALTY_PER_PLAYER = float(LIGUE1_CONFIG["INJURY_PENALTY_PER_PLAYER"])
+INJURY_PENALTY_KEY_PLAYER = float(LIGUE1_CONFIG.get("INJURY_PENALTY_KEY_PLAYER", 0.15))
 INJURY_PENALTY_MAX = float(LIGUE1_CONFIG["INJURY_PENALTY_MAX"])
 LINEUP_PENALTY_PER_MISSING = float(LIGUE1_CONFIG["LINEUP_PENALTY_PER_MISSING"])
 LINEUP_PENALTY_MAX = float(LIGUE1_CONFIG["LINEUP_PENALTY_MAX"])
+
+KEY_PLAYERS_PATH = os.path.join(DATA_DIR, "ligue1_key_players.json")
 
 SHOTS_WEIGHT = float(LIGUE1_CONFIG["SHOTS_WEIGHT"])
 POSSESSION_WEIGHT = float(LIGUE1_CONFIG["POSSESSION_WEIGHT"])
@@ -398,24 +425,51 @@ def normalize_lambdas_to_league_avg(lh: float, la: float, league_avg_total: floa
 # =========================
 # Injuries / rest helpers
 # =========================
-def _injury_counts(enriched_item: Dict[str, Any], home: str, away: str) -> Tuple[int, int]:
+def _injury_counts(
+    enriched_item: Dict[str, Any], 
+    home: str, 
+    away: str,
+    key_players_map: Dict[str, Set[str]] = None
+) -> Tuple[int, int, int, int]:
+    # Returns (home_normal, home_key, away_normal, away_key)
     payload = (enriched_item or {}).get("injuries") or {}
     items = payload.get("response") or []
     if not items:
-        return 0, 0
+        return 0, 0, 0, 0
+    
     home_n = norm_team(home)
     away_n = norm_team(away)
-    h = a = 0
+    
+    h_norm = h_key = 0
+    a_norm = a_key = 0
+    
+    kp_home = key_players_map.get(home_n, set()) if key_players_map else set()
+    kp_away = key_players_map.get(away_n, set()) if key_players_map else set()
+
     for it in items:
-        team = (it.get("team") or {}).get("name")
-        if not team:
+        player = (it.get("player") or {})
+        p_name = (player.get("name") or "").strip()
+        if not p_name:
             continue
-        tn = norm_team(team)
+            
+        team_name = (it.get("team") or {}).get("name")
+        if not team_name:
+            continue
+            
+        tn = norm_team(team_name)
+        
         if tn == home_n:
-            h += 1
+            if any(k.lower() in p_name.lower() or p_name.lower() in k.lower() for k in kp_home):
+                h_key += 1
+            else:
+                h_norm += 1
         elif tn == away_n:
-            a += 1
-    return h, a
+            if any(k.lower() in p_name.lower() or p_name.lower() in k.lower() for k in kp_away):
+                a_key += 1
+            else:
+                a_norm += 1
+                
+    return h_norm, h_key, a_norm, a_key
 
 def _rest_multiplier(rest_days: Optional[float]) -> float:
     if rest_days is None:
@@ -430,14 +484,15 @@ def _rest_multiplier(rest_days: Optional[float]) -> float:
     penalty = _clamp(penalty, 0.0, REST_PENALTY_MAX)
     return _clamp(1.0 - penalty, 1.0 - REST_PENALTY_MAX, 1.0)
 
-def _injury_multiplier(count: int) -> float:
-    try:
-        n = int(count)
-    except Exception:
+def _injury_multiplier(normal_count: int, key_count: int) -> float:
+    n = max(0, normal_count)
+    k = max(0, key_count)
+    
+    if n + k <= 0:
         return 1.0
-    if n <= 0:
-        return 1.0
-    penalty = _clamp(n * INJURY_PENALTY_PER_PLAYER, 0.0, INJURY_PENALTY_MAX)
+        
+    penalty = (n * INJURY_PENALTY_PER_PLAYER) + (k * INJURY_PENALTY_KEY_PLAYER)
+    penalty = _clamp(penalty, 0.0, INJURY_PENALTY_MAX)
     return _clamp(1.0 - penalty, 1.0 - INJURY_PENALTY_MAX, 1.0)
 
 def _lineup_multiplier(starters: Optional[int]) -> float:
@@ -666,6 +721,8 @@ def find_odds_for_match(
 # Main
 # =========================
 def main() -> None:
+    print(f"Iniciando Ligue 1 Expert Predictions... {DAY}")
+    
     ctx_data = load_json_if_exists(CONTEXT_PATH)
     enr_data = load_json_if_exists(ENRICHED_PATH)
     odds_data = load_json_if_exists(ODDS_PATH) or []
@@ -681,7 +738,6 @@ def main() -> None:
         "hh_games","aa_games","decision","flags","bet","result"
     ]
 
-    # Si no hay contexto, igual escribe archivos válidos (JSON vacío + TSV con encabezado)
     if not ctx_data:
         Path(OUT_PATH).write_text(json.dumps([], ensure_ascii=False, indent=2), encoding="utf-8")
         Path(OUT_TSV).write_text("\t".join(headers) + "\n", encoding="utf-8")
@@ -699,6 +755,17 @@ def main() -> None:
             enriched_by_id[mid] = it
 
     odds_by_day = build_odds_index(odds_data)
+    
+    # Load Key Players
+    key_players_map = {}
+    if os.path.exists(KEY_PLAYERS_PATH):
+        try:
+            raw_kp = json.loads(Path(KEY_PLAYERS_PATH).read_text(encoding="utf-8"))
+            for team, players in raw_kp.items():
+                key_players_map[norm_team(team)] = set(players)
+            print(f"Cargados key players para {len(key_players_map)} equipos.")
+        except Exception as e:
+            print(f"Error cargando key players: {e}")
 
     calibrators, _ = load_or_train_calibrators(LEAGUE)
 
@@ -713,10 +780,15 @@ def main() -> None:
         status = (match or {}).get("status")
         if status and status not in ALLOWED_STATUS:
             continue
+        
+        # Filter by DAY if set
+        utc_date = (match or {}).get("utcDate") or (match or {}).get("utc_kickoff") or ""
+        if DAY and not utc_date.startswith(DAY):
+            continue
 
         home = (match or {}).get("home") or ""
         away = (match or {}).get("away") or ""
-        kickoff_utc = (match or {}).get("utc_kickoff") or (match or {}).get("utcDate") or ""
+        kickoff_utc = utc_date
         match_id = str((match or {}).get("match_id") or (match or {}).get("id") or "")
 
         if not home or not away or not kickoff_utc:
@@ -748,21 +820,49 @@ def main() -> None:
         away_attack = shrink_ratio(away_attack_raw, aa_games, SHRINK_K)
         away_def    = shrink_ratio(away_def_raw, aa_games, SHRINK_K)
 
-        lam_home = lh_gpg * home_attack * away_def
-        lam_away = la_gpg * away_attack * home_def
+        lam_home_goals = lh_gpg * home_attack * away_def
+        lam_away_goals = la_gpg * away_attack * home_def
+        
+        # --- xG Integration ---
+        enriched_item = enriched_by_id.get(match_id, {})
+        stats_h = enriched_item.get("stats_home") or {}
+        stats_a = enriched_item.get("stats_away") or {}
+        
+        xg_h_for = float(stats_h.get("xg_for_pg") or 0)
+        xg_a_ag = float(stats_a.get("xg_against_pg") or 0)
+        xg_a_for = float(stats_a.get("xg_for_pg") or 0)
+        xg_h_ag = float(stats_h.get("xg_against_pg") or 0)
+        
+        lam_home_xg = lam_home_goals
+        lam_away_xg = lam_away_goals
+        
+        if xg_h_for > 0 and xg_a_ag > 0:
+             # Basic xG projection: AVG(Home_xG_For, Away_xG_Against)
+             lam_home_xg = (xg_h_for + xg_a_ag) / 2.0
+        if xg_a_for > 0 and xg_h_ag > 0:
+             lam_away_xg = (xg_a_for + xg_h_ag) / 2.0
+             
+        # Blend
+        w_xg = XG_WEIGHT
+        if hh_games < XG_MIN_GAMES: w_xg = 0.0
+        
+        lam_home = (1.0 - w_xg) * lam_home_goals + w_xg * lam_home_xg
+        lam_away = (1.0 - w_xg) * lam_away_goals + w_xg * lam_away_xg
 
         # rest/injuries/lineup
         home_rest = ctx.get("home_rest_days")
         away_rest = ctx.get("away_rest_days")
-        inj_home = _ctx_int(ctx.get("home_injuries"))
-        inj_away = _ctx_int(ctx.get("away_injuries"))
-        if inj_home is None or inj_away is None:
-            inj_home, inj_away = _injury_counts(enriched_by_id.get(match_id, {}), home, away)
+        
+        h_inj_norm, h_inj_key, a_inj_norm, a_inj_key = _injury_counts(enriched_item, home, away, key_players_map)
+        
         home_lineup = _ctx_int(ctx.get("home_lineup_starters"))
         away_lineup = _ctx_int(ctx.get("away_lineup_starters"))
-
-        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(inj_home) * _lineup_multiplier(home_lineup)
-        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(inj_away) * _lineup_multiplier(away_lineup)
+        
+        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(h_inj_norm, h_inj_key) * _lineup_multiplier(home_lineup)
+        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(a_inj_norm, a_inj_key) * _lineup_multiplier(away_lineup)
+        
+        if hh_games < MIN_GAMES_SPLIT or aa_games < MIN_GAMES_SPLIT:
+             flags.append("LOW_SPLIT_SAMPLE")
 
         # H2H + stats
         lam_home, lam_away = _apply_h2h_adjustments(lam_home, lam_away, ctx)

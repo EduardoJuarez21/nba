@@ -1,0 +1,146 @@
+{
+    "Celtics": {
+        "Jayson Tatum": "S",
+        "Jaylen Brown": "A",
+        "Kristaps Porzingis": "A",
+        "Derrick White": "B",
+        "Jrue Holiday": "B"
+    },
+    "Nuggets": {
+        "Nikola Jokic": "S+",
+        "Jamal Murray": "A",
+        "Aaron Gordon": "B",
+        "Michael Porter Jr": "B"
+    },
+    "Bucks": {
+        "Giannis Antetokounmpo": "S+",
+        "Damian Lillard": "S",
+        "Khris Middleton": "A",
+        "Brook Lopez": "B"
+    },
+    "76ers": {
+        "Joel Embiid": "S+",
+        "Tyrese Maxey": "A",
+        "Paul George": "A"
+    },
+    "Mavericks": {
+        "Luka Doncic": "S+",
+        "Kyrie Irving": "S",
+        "Klay Thompson": "B"
+    },
+    "Suns": {
+        "Kevin Durant": "S",
+        "Devin Booker": "S",
+        "Bradley Beal": "A"
+    },
+    "Lakers": {
+        "LeBron James": "S",
+        "Anthony Davis": "S",
+        "Austin Reaves": "B"
+    },
+    "Warriors": {
+        "Stephen Curry": "S",
+        "Draymond Green": "A"
+    },
+    "Thunder": {
+        "Shai Gilgeous-Alexander": "S+",
+        "Chet Holmgren": "A",
+        "Jalen Williams": "A"
+    },
+    "Timberwolves": {
+        "Anthony Edwards": "S",
+        "Rudy Gobert": "A",
+        "Julius Randle": "A",
+        "Naz Reid": "B"
+    },
+    "Knicks": {
+        "Jalen Brunson": "S",
+        "Karl-Anthony Towns": "A",
+        "OG Anunoby": "A",
+        "Mikal Bridges": "A"
+    },
+    "Cavaliers": {
+        "Donovan Mitchell": "S",
+        "Darius Garland": "A",
+        "Evan Mobley": "A",
+        "Jarrett Allen": "B"
+    },
+    "Grizzlies": {
+        "Ja Morant": "S",
+        "Desmond Bane": "A",
+        "Jaren Jackson Jr": "A"
+    },
+    "Heat": {
+        "Jimmy Butler": "S",
+        "Bam Adebayo": "A",
+        "Tyler Herro": "B"
+    },
+    "Pacers": {
+        "Tyrese Haliburton": "S",
+        "Pascal Siakam": "A",
+        "Myles Turner": "B"
+    },
+    "Pelicans": {
+        "Zion Williamson": "S",
+        "Brandon Ingram": "A",
+        "CJ McCollum": "B",
+        "Dejounte Murray": "A"
+    },
+    "Kings": {
+        "De'Aaron Fox": "S",
+        "Domantas Sabonis": "S",
+        "DeMar DeRozan": "A",
+        "Keegan Murray": "B"
+    },
+    "Magic": {
+        "Paolo Banchero": "S",
+        "Franz Wagner": "A"
+    },
+    "Hawks": {
+        "Trae Young": "S",
+        "Jalen Johnson": "B"
+    },
+    "Rockets": {
+        "Alperen Sengun": "A",
+        "Fred VanVleet": "A",
+        "Jalen Green": "B"
+    },
+    "Clippers": {
+        "Kawhi Leonard": "S",
+        "James Harden": "S"
+    },
+    "Spurs": {
+        "Victor Wembanyama": "S+",
+        "Devin Vassell": "B"
+    },
+    "Raptors": {
+        "Scottie Barnes": "A",
+        "Immanuel Quickley": "B",
+        "RJ Barrett": "B"
+    },
+    "Jazz": {
+        "Lauri Markkanen": "A"
+    },
+    "Nets": {
+        "Cam Thomas": "B"
+    },
+    "Hornets": {
+        "LaMelo Ball": "A",
+        "Brandon Miller": "B"
+    },
+    "Wizards": {
+        "Kyle Kuzma": "B",
+        "Jordan Poole": "B"
+    },
+    "Pistons": {
+        "Cade Cunningham": "A"
+    },
+    "Bulls": {
+        "Zach LaVine": "B",
+        "Nikola Vucevic": "B"
+    },
+    "Trail Blazers": {
+        "Anfernee Simons": "B",
+        "Jerami Grant": "B"
+    }
+}

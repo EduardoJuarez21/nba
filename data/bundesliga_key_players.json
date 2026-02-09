@@ -1,0 +1,49 @@
+{
+    "bayern munich": [
+        "Harry Kane",
+        "Jamal Musiala",
+        "Joshua Kimmich",
+        "Manuel Neuer"
+    ],
+    "bayer leverkusen": [
+        "Florian Wirtz",
+        "Victor Boniface",
+        "Granit Xhaka",
+        "Alejandro Grimaldo"
+    ],
+    "dortmund": [
+        "Julian Brandt",
+        "Gregor Kobel",
+        "Serhou Guirassy",
+        "Marcel Sabitzer"
+    ],
+    "rb leipzig": [
+        "Loïs Openda",
+        "Xavi Simons",
+        "Benjamin Sesko",
+        "Willi Orbán"
+    ],
+    "stuttgart": [
+        "Deniz Undav",
+        "Jamie Leweling",
+        "Alexander Nübel"
+    ],
+    "eintracht frankfurt": [
+        "Omar Marmoush",
+        "Hugo Ekitiké",
+        "Kevin Trapp"
+    ],
+    "freiburg": [
+        "Vincenzo Grifo",
+        "Christian Günter"
+    ],
+    "hoffenheim": [
+        "Andrej Kramaric"
+    ],
+    "werder bremen": [
+        "Marvin Ducksch"
+    ],
+    "wolfsburg": [
+        "Maximilian Arnold"
+    ]
+}

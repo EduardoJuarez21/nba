@@ -12,6 +12,19 @@ def _to_utc(dt_str: str) -> datetime:
     return datetime.fromisoformat(dt_str.replace("Z", "+00:00")).astimezone(timezone.utc)
 
 
+def _get_xg(stats_payload: list) -> float | None:
+    """Extracts expected_goals from the list of statistics."""
+    for stat in stats_payload:
+        if stat.get("type") == "expected_goals":
+            val = stat.get("value")
+            if val is not None:
+                try:
+                    return float(val)
+                except (ValueError, TypeError):
+                    return None
+    return None
+
+
 def _build_form(matches, cutoff_dt: datetime, n: int) -> Dict[str, Any]:
     prior = [m for m in matches if m["utc"] < cutoff_dt]
     last = prior[-n:]
@@ -25,7 +38,50 @@ def _build_form(matches, cutoff_dt: datetime, n: int) -> Dict[str, Any]:
     ga = sum(m["ga"] for m in last)
     seq = [m["res"] for m in last]
 
-    return {"n": len(last), "w": w, "d": d, "l": l, "gf": gf, "ga": ga, "seq": seq}
+    points_map = {"W": 3, "D": 1, "L": 0}
+    
+    # Weighted calculation (linear 1..n)
+    weights = list(range(1, len(last) + 1))
+    total_weight = sum(weights)
+    
+    weighted_pts_sum = sum(points_map[m["res"]] * w for m, w in zip(last, weights))
+    w_ppg = weighted_pts_sum / total_weight if total_weight > 0 else 0.0
+
+    return {
+        "n": len(last), 
+        "w": w, 
+        "d": d, 
+        "l": l, 
+        "gf": gf, 
+        "ga": ga, 
+        "seq": seq,
+        "weighted_ppg": w_ppg
+    }
+
+
+def _build_xg_stats(matches, cutoff_dt: datetime, n: int) -> Dict[str, float | None]:
+    prior = [m for m in matches if m["utc"] < cutoff_dt and m.get("xg_for") is not None and m.get("xg_against") is not None]
+    last = prior[-n:]
+    if not last:
+        return {"xg_for_pg": None, "xg_against_pg": None}
+    
+    xg_for_sum = sum(m["xg_for"] for m in last)
+    xg_against_sum = sum(m["xg_against"] for m in last)
+    games = len(last)
+    
+    # Weighted xG (linear 1..n)
+    weights = list(range(1, games + 1))
+    total_weight = sum(weights)
+    
+    w_xg_for = sum(m["xg_for"] * w for m, w in zip(last, weights))
+    w_xg_ag = sum(m["xg_against"] * w for m, w in zip(last, weights))
+    
+    return {
+        "xg_for_pg": xg_for_sum / games,
+        "xg_against_pg": xg_against_sum / games,
+        "weighted_xg_for_pg": w_xg_for / total_weight if total_weight > 0 else None,
+        "weighted_xg_against_pg": w_xg_ag / total_weight if total_weight > 0 else None
+    }
 
 
 def _per_game(stats: dict) -> dict:
@@ -218,6 +274,25 @@ def main() -> None:
     enriched_path = os.getenv("OUT_PATH_ENRICHED", f"./{DATA_DIR}/fuente/{league}/enriched/enriched_{day}.json")
     h2h_lookback = int(os.getenv("H2H_LOOKBACK", "5"))
 
+    # Load ALL enriched files to build historical xG map BEFORE processing history
+    enriched_dir = os.path.dirname(enriched_path)
+    enriched_by_match: Dict[str, Dict[str, Any]] = {}
+    
+    if os.path.exists(enriched_dir):
+        for fname in os.listdir(enriched_dir):
+            if fname.startswith("enriched_") and fname.endswith(".json"):
+                fpath = os.path.join(enriched_dir, fname)
+                try:
+                    with open(fpath, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                        for item in data or []:
+                            mid = item.get("match_id") or item.get("id")
+                            if mid:
+                                if str(mid) not in enriched_by_match:
+                                    enriched_by_match[str(mid)] = item
+                except Exception:
+                    pass
+
     if not os.path.exists(fixtures_path):
         raise SystemExit(f"No existe {fixtures_path}. Ejecuta el script de fixtures.")
 
@@ -270,8 +345,42 @@ def main() -> None:
         home_res = "W" if hg > ag else "L" if hg < ag else "D"
         away_res = "W" if ag > hg else "L" if ag < hg else "D"
 
-        team_history[home].append({"utc": kickoff, "res": home_res, "gf": hg, "ga": ag})
-        team_history[away].append({"utc": kickoff, "res": away_res, "gf": ag, "ga": hg})
+        # Try to find xG from enriched
+        mid = str(item.get("fixture", {}).get("id"))
+        xg_home = None
+        xg_away = None
+        
+        if mid in enriched_by_match:
+            stats_list = enriched_by_match[mid].get("fixture_statistics", {}).get("response", [])
+            # usually 0 is home, 1 is away, but check team id
+            home_id = (teams.get("home") or {}).get("id")
+            away_id = (teams.get("away") or {}).get("id")
+            
+            for team_stat in stats_list:
+                tid = (team_stat.get("team") or {}).get("id")
+                stats_arr = team_stat.get("statistics") or []
+                val = _get_xg(stats_arr)
+                if tid == home_id:
+                    xg_home = val
+                elif tid == away_id:
+                    xg_away = val
+
+        team_history[home].append({
+            "utc": kickoff, 
+            "res": home_res, 
+            "gf": hg, 
+            "ga": ag,
+            "xg_for": xg_home,
+            "xg_against": xg_away
+        })
+        team_history[away].append({
+            "utc": kickoff, 
+            "res": away_res, 
+            "gf": ag, 
+            "ga": hg,
+            "xg_for": xg_away,
+            "xg_against": xg_home
+        })
 
         overall[home]["games"] += 1
         overall[home]["gf"] += hg
@@ -309,14 +418,8 @@ def main() -> None:
         with open(team_stats_path, "r", encoding="utf-8") as f:
             team_stats_raw = json.load(f)
 
-    enriched_by_match: Dict[str, Dict[str, Any]] = {}
-    if os.path.exists(enriched_path):
-        with open(enriched_path, "r", encoding="utf-8") as f:
-            enriched_payload = json.load(f)
-        for item in enriched_payload or []:
-            match_id = item.get("match_id")
-            if match_id is not None:
-                enriched_by_match[str(match_id)] = item
+
+
 
     ready = []
     for fx in fixtures:
@@ -423,6 +526,8 @@ def main() -> None:
                     "away_last_match_utc": away_last_utc,
                     "home_rest_days": home_rest_days,
                     "away_rest_days": away_rest_days,
+                    "home_xg": _build_xg_stats(team_history.get(home, []), kickoff, form_n) if kickoff and home else None,
+                    "away_xg": _build_xg_stats(team_history.get(away, []), kickoff, form_n) if kickoff and away else None,
                 },
             }
         )

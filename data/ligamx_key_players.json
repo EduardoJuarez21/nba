@@ -1,0 +1,68 @@
+{
+    "America": [
+        "H. Martín",
+        "D. Valdés",
+        "A. Fidalgo",
+        "L. Malagón",
+        "J. Quiñones",
+        "S. Cáceres"
+    ],
+    "Guadalajara": [
+        "R. Alvarado",
+        "E. Gutiérrez",
+        "J. Chicharito Hernández",
+        "G. Sepúlveda",
+        "A. Mozo"
+    ],
+    "Cruz Azul": [
+        "U. Antuna",
+        "C. Rodríguez",
+        "K. Mier",
+        "R. Rotondi",
+        "L. Romo"
+    ],
+    "Tigres UANL": [
+        "A. Gignac",
+        "N. Guzmán",
+        "J. Brunetta",
+        "G. Pizarro",
+        "S. Cordova",
+        "J. Aquino"
+    ],
+    "Monterrey": [
+        "S. Canales",
+        "G. Berterame",
+        "J. Cortizo",
+        "E. Andrada",
+        "V. Guzmán"
+    ],
+    "Toluca": [
+        "A. Vega",
+        "Tiago Volpi",
+        "M. Araújo",
+        "C. Baeza"
+    ],
+    "Pumas UNAM": [
+        "C. Huerta",
+        "G. Martínez",
+        "J. González",
+        "L. Magallán"
+    ],
+    "Pachuca": [
+        "O. Idrissi",
+        "S. Rondón",
+        "E. Sánchez",
+        "C. Moreno"
+    ],
+    "Leon": [
+        "F. Viñas",
+        "A. Mena",
+        "R. Cota",
+        "S. Colombatto"
+    ],
+    "Santos Laguna": [
+        "H. Preciado",
+        "C. Acevedo",
+        "P. Aquino"
+    ]
+}

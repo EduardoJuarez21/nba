@@ -1,0 +1,57 @@
+{
+    "inter milan": [
+        "Lautaro Martínez",
+        "Nicolò Barella",
+        "Hakan Çalhanoğlu",
+        "Marcus Thuram",
+        "Alessandro Bastoni"
+    ],
+    "ac milan": [
+        "Rafael Leão",
+        "Christian Pulisic",
+        "Theo Hernández",
+        "Mike Maignan"
+    ],
+    "juventus": [
+        "Dušan Vlahović",
+        "Bremer",
+        "Teun Koopmeiners",
+        "Kenan Yıldız"
+    ],
+    "napoli": [
+        "Khvicha Kvaratskhelia",
+        "Romelu Lukaku",
+        "Scott McTominay",
+        "Alessandro Buongiorno"
+    ],
+    "as roma": [
+        "Paulo Dybala",
+        "Artem Dovbyk",
+        "Lorenzo Pellegrini",
+        "Gianluca Mancini"
+    ],
+    "atalanta": [
+        "Ademola Lookman",
+        "Mateo Retegui",
+        "Charles De Ketelaere",
+        "Éderson"
+    ],
+    "lazio": [
+        "Mattia Zaccagni",
+        "Valentín Castellanos",
+        "Nuno Tavares"
+    ],
+    "fiorentina": [
+        "Moise Kean",
+        "Albert Guðmundsson",
+        "David de Gea"
+    ],
+    "bologna": [
+        "Lewis Ferguson",
+        "Riccardo Orsolini"
+    ],
+    "torino": [
+        "Duván Zapata",
+        "Samuele Ricci"
+    ]
+}

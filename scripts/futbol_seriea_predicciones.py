@@ -59,6 +59,8 @@ OUT_TSV = os.getenv(
     f"./out/{LEAGUE}/picks_{DAY}.tsv" if DAY else f"./out/{LEAGUE}/picks.tsv",
 )
 
+KEY_PLAYERS_PATH = os.path.join(DATA_DIR, "seriea_key_players.json")
+
 # =========================
 # Config (Serie A hardcoded)
 # =========================
@@ -106,6 +108,19 @@ SERIEA_CONFIG = {
     "H2H_WEIGHT": 0.20,
     "H2H_MIN_N": 3,
     "H2H_BTTS_MIN_N": 3,
+    # rest/injuries/lineups
+    "REST_SHORT_DAYS": 3.0,
+    "REST_PENALTY_PER_DAY": 0.06,
+    "REST_PENALTY_MAX": 0.25,
+    "INJURY_PENALTY_PER_PLAYER": 0.05,
+    "INJURY_PENALTY_KEY_PLAYER": 0.15,
+    "INJURY_PENALTY_MAX": 0.30,
+    "LINEUP_PENALTY_PER_MISSING": 0.05,
+    "LINEUP_PENALTY_MAX": 0.20,
+    # h2h + stats
+    "H2H_WEIGHT": 0.20,
+    "H2H_MIN_N": 3,
+    "H2H_BTTS_MIN_N": 3,
     "H2H_BTTS_WEIGHT": 0.30,
     "H2H_BTTS_RECENT_N": 7,
     "SHOTS_WEIGHT": 0.08,
@@ -113,6 +128,9 @@ SERIEA_CONFIG = {
     "CORNERS_WEIGHT": 0.03,
     "CARDS_WEIGHT": 0.03,
     "STAT_ADJ_MAX": 0.15,
+    # xG
+    "XG_WEIGHT": 0.30,
+    "XG_MIN_GAMES": 3,
     # output
     "ONE_PICK_PER_MATCH": False,
     "BETS_ONLY": False,
@@ -162,6 +180,7 @@ REST_SHORT_DAYS = float(SERIEA_CONFIG["REST_SHORT_DAYS"])
 REST_PENALTY_PER_DAY = float(SERIEA_CONFIG["REST_PENALTY_PER_DAY"])
 REST_PENALTY_MAX = float(SERIEA_CONFIG["REST_PENALTY_MAX"])
 INJURY_PENALTY_PER_PLAYER = float(SERIEA_CONFIG["INJURY_PENALTY_PER_PLAYER"])
+INJURY_PENALTY_KEY_PLAYER = float(SERIEA_CONFIG.get("INJURY_PENALTY_KEY_PLAYER", 0.10))
 INJURY_PENALTY_MAX = float(SERIEA_CONFIG["INJURY_PENALTY_MAX"])
 LINEUP_PENALTY_PER_MISSING = float(SERIEA_CONFIG["LINEUP_PENALTY_PER_MISSING"])
 LINEUP_PENALTY_MAX = float(SERIEA_CONFIG["LINEUP_PENALTY_MAX"])
@@ -177,6 +196,11 @@ POSSESSION_WEIGHT = float(SERIEA_CONFIG["POSSESSION_WEIGHT"])
 CORNERS_WEIGHT = float(SERIEA_CONFIG["CORNERS_WEIGHT"])
 CARDS_WEIGHT = float(SERIEA_CONFIG["CARDS_WEIGHT"])
 STAT_ADJ_MAX = float(SERIEA_CONFIG["STAT_ADJ_MAX"])
+
+# xG
+XG_WEIGHT = float(SERIEA_CONFIG.get("XG_WEIGHT", 0.0))
+XG_MIN_GAMES = int(SERIEA_CONFIG.get("XG_MIN_GAMES", 3))
+
 
 # =========================
 # Team normalize
@@ -359,24 +383,58 @@ def anchor_prob(p_hat: float, p_market: float, games_eff: int, k: float) -> floa
 # =========================
 # Injuries / rest helpers
 # =========================
-def _injury_counts(enriched_item: Dict[str, Any], home: str, away: str) -> Tuple[int, int]:
+def _injury_counts(
+    enriched_item: Dict[str, Any], 
+    home: str, 
+    away: str,
+    key_players_map: Dict[str, Set[str]] = None
+) -> Tuple[int, int, int, int]:
+    # Returns (home_normal, home_key, away_normal, away_key)
     payload = (enriched_item or {}).get("injuries") or {}
     items = payload.get("response") or []
     if not items:
-        return 0, 0
+        return 0, 0, 0, 0
+    
     home_n = norm_team(home)
     away_n = norm_team(away)
-    h = a = 0
+    
+    h_norm = h_key = 0
+    a_norm = a_key = 0
+    
+    kp_home = key_players_map.get(home_n, set()) if key_players_map else set()
+    kp_away = key_players_map.get(away_n, set()) if key_players_map else set()
+
     for it in items:
-        team = (it.get("team") or {}).get("name")
-        if not team:
+        player = (it.get("player") or {})
+        p_name = (player.get("name") or "").strip()
+        if not p_name:
             continue
-        tn = norm_team(team)
+            
+        # Check if active is explicitly true? Usually "Missing Fixture" means out.
+        # type = player.get("type")
+        
+        team_name = (it.get("team") or {}).get("name")
+        if not team_name:
+            continue
+            
+        tn = norm_team(team_name)
+        
+        # Simple fuzzy match or exact match for key player
+        is_key = False
+        p_norm = norm_team(p_name) # reusing norm_team for player name normalization
+        
         if tn == home_n:
-            h += 1
+            if any(k in p_name or p_name in k for k in kp_home): # fuzzy check
+                h_key += 1
+            else:
+                h_norm += 1
         elif tn == away_n:
-            a += 1
-    return h, a
+            if any(k in p_name or p_name in k for k in kp_away): # fuzzy check
+                a_key += 1
+            else:
+                a_norm += 1
+                
+    return h_norm, h_key, a_norm, a_key
 
 
 def _rest_multiplier(rest_days: Optional[float]) -> float:
@@ -393,14 +451,14 @@ def _rest_multiplier(rest_days: Optional[float]) -> float:
     return max(1.0 - REST_PENALTY_MAX, min(1.0, 1.0 - penalty))
 
 
-def _injury_multiplier(count: int) -> float:
-    try:
-        n = int(count)
-    except Exception:
+def _injury_multiplier(normal_count: int, key_count: int) -> float:
+    n = max(0, normal_count)
+    k = max(0, key_count)
+    
+    if n + k <= 0:
         return 1.0
-    if n <= 0:
-        return 1.0
-    penalty = n * INJURY_PENALTY_PER_PLAYER
+        
+    penalty = (n * INJURY_PENALTY_PER_PLAYER) + (k * INJURY_PENALTY_KEY_PLAYER)
     penalty = max(0.0, min(INJURY_PENALTY_MAX, penalty))
     return max(1.0 - INJURY_PENALTY_MAX, min(1.0, 1.0 - penalty))
 
@@ -725,6 +783,15 @@ def main() -> None:
 
     odds_by_day = build_odds_index(odds_data or [])
 
+    key_players_map = {}
+    if os.path.exists(KEY_PLAYERS_PATH):
+        try:
+            raw_kp = json.loads(Path(KEY_PLAYERS_PATH).read_text(encoding="utf-8"))
+            for team, players in raw_kp.items():
+                key_players_map[norm_team(team)] = set(players)
+        except Exception:
+            pass
+
     calibrators, _ = load_or_train_calibrators(LEAGUE)
 
     run_id = uuid.uuid4().hex
@@ -771,18 +838,59 @@ def main() -> None:
         lam_home = lh_gpg * home_attack * away_def
         lam_away = la_gpg * away_attack * home_def
 
+        # --- xG Integration ---
+        if XG_WEIGHT > 0:
+            h_xg_stats = ctx.get("home_xg") or {}
+            a_xg_stats = ctx.get("away_xg") or {}
+            
+            # Extract xG averages (pg = per game), prefer weighted
+            h_xg_for = _ctx_float(h_xg_stats.get("weighted_xg_for_pg") or h_xg_stats.get("xg_for_pg"))
+            h_xg_ag = _ctx_float(h_xg_stats.get("weighted_xg_against_pg") or h_xg_stats.get("xg_against_pg"))
+            a_xg_for = _ctx_float(a_xg_stats.get("weighted_xg_for_pg") or a_xg_stats.get("xg_for_pg"))
+            a_xg_ag = _ctx_float(a_xg_stats.get("weighted_xg_against_pg") or a_xg_stats.get("xg_against_pg"))
+            
+            # Proceed only if we have data for both
+            if h_xg_for is not None and h_xg_ag is not None and a_xg_for is not None and a_xg_ag is not None:
+                # Normalize using League Goals Avg as proxy for League xG Avg (usually close enough)
+                h_att_xg_raw = safe_div(h_xg_for, lh_gpg)
+                h_def_xg_raw = safe_div(h_xg_ag, la_gpg)
+                a_att_xg_raw = safe_div(a_xg_for, la_gpg)
+                a_def_xg_raw = safe_div(a_xg_ag, lh_gpg)
+                
+                # Shrink/Regress xG stats slightly less aggressive than goals? Or same?
+                # Using ANCHOR_K logic or just raw? Let's use simple shrinkage if sample is small, 
+                # but here we rely on the rolling avg period.
+                h_att_xg = shrink_ratio(h_att_xg_raw, XG_MIN_GAMES * 3, SHRINK_K)
+                h_def_xg = shrink_ratio(h_def_xg_raw, XG_MIN_GAMES * 3, SHRINK_K)
+                a_att_xg = shrink_ratio(a_att_xg_raw, XG_MIN_GAMES * 3, SHRINK_K)
+                a_def_xg = shrink_ratio(a_def_xg_raw, XG_MIN_GAMES * 3, SHRINK_K)
+                
+                lam_home_xg = lh_gpg * h_att_xg * a_def_xg
+                lam_away_xg = la_gpg * a_att_xg * h_def_xg
+                
+                # Weighted Blend
+                lam_home = (1.0 - XG_WEIGHT) * lam_home + XG_WEIGHT * lam_home_xg
+                lam_away = (1.0 - XG_WEIGHT) * lam_away + XG_WEIGHT * lam_away_xg
+
         home_rest = ctx.get("home_rest_days")
         away_rest = ctx.get("away_rest_days")
-        inj_home = _ctx_int(ctx.get("home_injuries"))
-        inj_away = _ctx_int(ctx.get("away_injuries"))
-        if inj_home is None or inj_away is None:
-            inj_home, inj_away = _injury_counts(enriched_by_id.get(match_id, {}), home, away)
+        
+        # Calculate injuries with key player awareness
+        h_inj_norm, h_inj_key, a_inj_norm, a_inj_key = _injury_counts(
+            enriched_by_id.get(match_id, {}), 
+            home, 
+            away,
+            key_players_map
+        )
+        
+        inj_home = h_inj_norm + h_inj_key
+        inj_away = a_inj_norm + a_inj_key
 
         home_lineup = _ctx_int(ctx.get("home_lineup_starters"))
         away_lineup = _ctx_int(ctx.get("away_lineup_starters"))
-
-        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(inj_home) * _lineup_multiplier(home_lineup)
-        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(inj_away) * _lineup_multiplier(away_lineup)
+        
+        lam_home *= _rest_multiplier(home_rest) * _injury_multiplier(h_inj_norm, h_inj_key) * _lineup_multiplier(home_lineup)
+        lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(a_inj_norm, a_inj_key) * _lineup_multiplier(away_lineup)
 
         lam_home, lam_away = _apply_h2h_adjustments(lam_home, lam_away, ctx)
         lam_home, lam_away = _apply_stat_adjustments(lam_home, lam_away, ctx)

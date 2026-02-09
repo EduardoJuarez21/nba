@@ -1,0 +1,55 @@
+{
+    "manchester city": [
+        "Erling Haaland",
+        "Kevin De Bruyne",
+        "Rodri",
+        "Phil Foden"
+    ],
+    "arsenal": [
+        "Bukayo Saka",
+        "Martin Ødegaard",
+        "William Saliba",
+        "Declan Rice"
+    ],
+    "liverpool": [
+        "Mohamed Salah",
+        "Virgil van Dijk",
+        "Trent Alexander-Arnold",
+        "Alisson"
+    ],
+    "chelsea": [
+        "Cole Palmer",
+        "Reece James",
+        "Enzo Fernández"
+    ],
+    "manchester united": [
+        "Bruno Fernandes",
+        "Marcus Rashford",
+        "Lisandro Martínez"
+    ],
+    "tottenham": [
+        "Son Heung-min",
+        "James Maddison",
+        "Micky van de Ven"
+    ],
+    "aston villa": [
+        "Ollie Watkins",
+        "Emiliano Martínez",
+        "John McGinn"
+    ],
+    "newcastle": [
+        "Alexander Isak",
+        "Bruno Guimarães",
+        "Anthony Gordon"
+    ],
+    "west ham": [
+        "Jarrod Bowen",
+        "Lucas Paquetá",
+        "Mohammed Kudus"
+    ],
+    "brighton": [
+        "Joao Pedro",
+        "Kaoru Mitoma",
+        "Lewis Dunk"
+    ]
+}

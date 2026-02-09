@@ -32,13 +32,13 @@ RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
 
 # ===== market-specific thresholds (override con .env) =====
 P_MIN_ML = float(os.getenv("P_MIN_ML", "0.52"))
-P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", "0.52"))
+P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", "0.56"))
 P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.56"))  # más estricto por leak (SPREAD)
 P_MIN_TOTAL_OVER = float(os.getenv("P_MIN_TOTAL_OVER", "0.58"))
 P_MIN_TOTAL_UNDER = float(os.getenv("P_MIN_TOTAL_UNDER", "0.52"))
 
 EV_MIN_ML = float(os.getenv("EV_MIN_ML", "-0.02"))
-EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "-0.02"))
+EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "0.02"))
 EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.00"))
 
 EDGE_MIN = float(os.getenv("EDGE_MIN", "0.00"))
@@ -144,16 +144,34 @@ def _sanitize_utc_kickoff(raw: str) -> str:
     return s
 
 
-def _stake_units(p_hat: float | None) -> float:
-    if not isinstance(p_hat, (int, float)):
+def _stake_units(p_hat: float | None, odds: float | None) -> float:
+    """
+    Criterio de Kelly para Stake Profesional:
+    f = (p(b+1) - 1) / b  = (p*odds - 1) / (odds - 1)
+    Se aplica fracción de Kelly (KELLY_FRACTION) y CAP.
+    """
+    if not isinstance(p_hat, (int, float)) or not isinstance(odds, (int, float)):
         return 0.0
-    if p_hat >= 0.68:
-        return 0.20
-    if p_hat >= 0.64:
-        return 0.15
-    if p_hat >= 0.60:
-        return 0.10
-    return 0.0
+    
+    if odds <= 1.0 or p_hat <= 0:
+        return 0.0
+
+    b = odds - 1.0
+    # Fórmula Kelly: % del bankroll a apostar
+    f_star = (p_hat * odds - 1.0) / b
+    
+    if f_star <= 0:
+        return 0.0
+
+    # Kelly Fraccional (Conservador)
+    stake_pct = f_star * KELLY_FRACTION
+    
+    # Cap de seguridad
+    stake_pct = min(stake_pct, MAX_STAKE)
+    
+    # Normalizamos salida para compatibilidad con sistema (0.20 era max).
+    # Asumimos 1u = 2% bank. Retornamos "unidades relativas".
+    return round(stake_pct * 10.0, 3)
 
 
 # Para compatibilidad (ya no se usan, pero los dejo por si tu .env los trae)
@@ -220,6 +238,23 @@ def _rest_penalty(rest_flags: Dict[str, Any] | None) -> float:
 # =========================
 # TOTAL calibrator (NBA)
 # =========================
+# =========================
+# Tipster Params (Kelly & Impact)
+# =========================
+KEY_PLAYERS_PATH = os.getenv("NBA_KEY_PLAYERS_PATH", "./data/nba_player_impact.json")
+
+# Impacto en puntos por Tier (bidireccional: ofensiva propia baja, defensa empeora -> rival sube)
+IMPACT_TIERS = {
+    "S+": 5.5,  # MVP level (Jokic, Luka)
+    "S": 4.0,   # All-NBA 1st/2nd team
+    "A": 2.5,   # All-Star
+    "B": 1.5,   # Starter sólido / 6th man clave
+}
+
+# Kelly Fraction (conservador para evitar ruina)
+KELLY_FRACTION = float(os.getenv("KELLY_FRACTION", "0.25"))  # K/4
+MAX_STAKE = float(os.getenv("MAX_STAKE", "0.05")) # Cap duro del 5% del bankroll
+
 TOTAL_CAL_PATH = os.getenv("NBA_TOTAL_CAL_PATH", "./scripts/calib/nba_total_cal_v1.json")
 TOTAL_CAL_USE = True  # <- apágalo/préndelo aquí
 
@@ -234,7 +269,17 @@ def _load_total_calibrator() -> dict | None:
     except Exception:
         return None
 
+def _load_key_players() -> dict:
+    p = Path(KEY_PLAYERS_PATH)
+    if not p.is_file():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
 TOTAL_CAL = _load_total_calibrator()
+KEY_PLAYERS = _load_key_players()
 
 
 def _sigmoid(x: float) -> float:
@@ -309,8 +354,53 @@ def _injury_penalty(inj_flags: Dict[str, Any] | None) -> float:
     out_cnt = int(counts.get("OUT") or 0)
     doubtful_cnt = int(counts.get("DOUBTFUL") or 0)
     questionable_cnt = int(counts.get("QUESTIONABLE") or 0)
-    penalty = (0.6 * out_cnt) + (0.4 * doubtful_cnt) + (0.2 * questionable_cnt)
+    # Penalidad base por volumen (rol players)
+    penalty = (0.5 * out_cnt) + (0.3 * doubtful_cnt) + (0.1 * questionable_cnt)
     return min(3.0, penalty)
+
+
+def _key_player_impact(inj_list: List[Dict[str, Any]], team_name: str) -> float:
+    if not inj_list or not team_name:
+        return 0.0
+    
+    # Buscar lista de estrellas para este equipo usando mapeo flexible
+    stars = KEY_PLAYERS.get(team_name)
+    if not stars:
+        # Intentar matcheo por substring o alias común
+        for k, v in KEY_PLAYERS.items():
+            if k in team_name or team_name in k: 
+                stars = v
+                break
+    
+    if not stars:
+        return 0.0
+
+    impact = 0.0
+    for inj in inj_list:
+        player_name = inj.get("player")
+        if not player_name:
+            continue
+            
+        # Buscar player en stars (búsqueda laxa)
+        tier = None
+        for s_name, s_tier in stars.items():
+            if s_name in player_name or player_name in s_name:
+                tier = s_tier
+                break
+        
+        if tier:
+            status = (inj.get("status") or "").upper()
+            weight = 0.0
+            if status == "OUT":
+                weight = 1.0
+            elif status == "DOUBTFUL":
+                weight = 0.6
+            
+            if weight > 0:
+                imp_val = IMPACT_TIERS.get(tier, 1.0)
+                impact += (imp_val * weight)
+    
+    return min(15.0, impact)  # Cap de impacto total
 
 
 def _apply_injuries_bidirectional(
@@ -318,14 +408,24 @@ def _apply_injuries_bidirectional(
     exp_away: float,
     home_inj_flags: Dict[str, Any] | None,
     away_inj_flags: Dict[str, Any] | None,
+    home_inj_list: List[Dict[str, Any]] | None = None,
+    away_inj_list: List[Dict[str, Any]] | None = None,
+    home_name: str = "",
+    away_name: str = "",
 ) -> Tuple[float, float]:
     """
     Simplificación útil:
       - Lesión reduce tu output (70%)
       - y empeora tu defensa (30%) => sube puntos del rival
     """
-    ph = _injury_penalty(home_inj_flags)
-    pa = _injury_penalty(away_inj_flags)
+    ph_gen = _injury_penalty(home_inj_flags)
+    pa_gen = _injury_penalty(away_inj_flags)
+
+    ph_star = _key_player_impact(home_inj_list, home_name) if home_inj_list and home_name else 0.0
+    pa_star = _key_player_impact(away_inj_list, away_name) if away_inj_list and away_name else 0.0
+
+    ph = ph_gen + ph_star
+    pa = pa_gen + pa_star
 
     exp_home -= 0.7 * ph
     exp_away += 0.3 * ph
@@ -343,6 +443,11 @@ def _expected_points(
     away_rest: Dict[str, Any] | None = None,
     home_inj_flags: Dict[str, Any] | None = None,
     away_inj_flags: Dict[str, Any] | None = None,
+    # Nuevos parametros para key players
+    home_inj_list: List[Dict[str, Any]] | None = None,
+    away_inj_list: List[Dict[str, Any]] | None = None,
+    home_name: str = "",
+    away_name: str = "",
 ) -> Tuple[float, float, float, str, List[str]]:
     """
     Retorna:
@@ -378,9 +483,21 @@ def _expected_points(
     use_adv = all(v is not None for v in (home_ortg, home_drtg, home_pace, away_ortg, away_drtg, away_pace))
 
     if use_split_adv:
-        exp_pos = (home_pace_h + away_pace_a) / 2.0
-        exp_home = ((home_ortg_h + away_drtg_a) / 2.0) * exp_pos / 100.0
-        exp_away = ((away_ortg_a + home_drtg_h) / 2.0) * exp_pos / 100.0
+        # Ponderación agresiva de splits: 60% split, 40% overall para suavizar
+        exp_pos_split = (home_pace_h + away_pace_a) / 2.0
+        exp_pos_ovr = (home_pace + away_pace) / 2.0
+        exp_pos = 0.7 * exp_pos_split + 0.3 * exp_pos_ovr
+        
+        # Ratings blended
+        eff_ortg_h = 0.7 * home_ortg_h + 0.3 * home_ortg
+        eff_drtg_a = 0.7 * away_drtg_a + 0.3 * away_drtg
+        
+        eff_ortg_a = 0.7 * away_ortg_a + 0.3 * away_ortg
+        eff_drtg_h = 0.7 * home_drtg_h + 0.3 * home_drtg
+        
+        exp_home = ((eff_ortg_h + eff_drtg_a) / 2.0) * exp_pos / 100.0
+        exp_away = ((eff_ortg_a + eff_drtg_h) / 2.0) * exp_pos / 100.0
+        
     elif use_adv:
         exp_pos = (home_pace + away_pace) / 2.0
         exp_home = ((home_ortg + away_drtg) / 2.0) * exp_pos / 100.0
@@ -434,7 +551,10 @@ def _expected_points(
 
     # ===== rest + injuries (bidirectional) =====
     exp_home, exp_away = _apply_rest_bidirectional(exp_home, exp_away, home_rest, away_rest)
-    exp_home, exp_away = _apply_injuries_bidirectional(exp_home, exp_away, home_inj_flags, away_inj_flags)
+    exp_home, exp_away = _apply_injuries_bidirectional(
+        exp_home, exp_away, home_inj_flags, away_inj_flags,
+        home_inj_list, away_inj_list, home_name, away_name
+    )
 
     # clamp razonable
     exp_home = max(70.0, exp_home)
@@ -610,6 +730,11 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
         if isinstance(line, (int, float)) and abs(line) >= BIG_SPREAD_ABS:
             return "NO_BET"
 
+    # === NUEVO: TOTALES también rechazan SEV2PLUS ===
+    if market == "TOTAL":
+        if "INJ_SEV2PLUS" in flags:
+            return "NO_BET"
+
     edge_min = _edge_min_for_market(market)
     if market == "TOTAL" and str(pick).upper() == "OVER":
         edge_min = max(edge_min, EDGE_MIN_TOTAL_OVER)
@@ -738,6 +863,10 @@ def main() -> None:
         home_inj_flags = context.get("home_injury_flags") or {}
         away_inj_flags = context.get("away_injury_flags") or {}
 
+        # Listas de lesionados (para key players)
+        home_inj_list = context.get("home_injuries") or []
+        away_inj_list = context.get("away_injuries") or []
+
         # games (para sigma inflation)
         hh_games = home_strength.get("games")
         aa_games = away_strength.get("games")
@@ -749,6 +878,10 @@ def main() -> None:
             away_rest,
             home_inj_flags,
             away_inj_flags,
+            home_inj_list,
+            away_inj_list,
+            home,
+            away,
         )
 
         exp_total = exp_home + exp_away
@@ -989,7 +1122,7 @@ def main() -> None:
                 "books_count": 0,
             }
 
-        def _adjust_decision(decision: str, pick: Dict[str, Any]) -> str:
+        def _adjust_decision(decision: str, pick: Dict[str, Any], dq: str, inj_unknown: bool, inj_suspect: bool) -> str:
             """
             Ajustes post-selección:
               - DATA_LOW: si BET => LEAN (y si EV<0 => NO_PICK)
@@ -998,16 +1131,16 @@ def main() -> None:
             """
             best_ev = pick.get("ev") if isinstance(pick, dict) else None
 
-            if data_quality == "LOW":
+            if dq == "LOW":
                 if isinstance(best_ev, (int, float)) and best_ev < 0:
                     return "NO_PICK"
                 if decision == "BET":
                     decision = "LEAN"
 
-            if injuries_unknown and decision == "BET":
+            if inj_unknown and decision == "BET":
                 decision = "BET_DEGRADED"
 
-            if injuries_suspect and decision == "BET":
+            if inj_suspect and decision == "BET":
                 decision = "LEAN"
 
             return decision
@@ -1016,9 +1149,16 @@ def main() -> None:
             if decision not in ("BET", "LEAN", "BET_DEGRADED"):
                 return 0.0
 
-            stake = _stake_units(pick.get("p_hat"))
+            # Kelly
+            stake = _stake_units(pick.get("p_hat"), pick.get("odds"))
+            
+            # Si el stake calculado es minúsculo, lo matamos
+            if stake < 0.01:
+                return 0.0
+
             mkt = pick.get("market")
 
+            # Hard caps por mercado (seguridad adicional)
             if mkt == "TOTAL":
                 stake = min(stake, STAKE_CAP_TOTAL)
             elif mkt == "SPREAD":
@@ -1027,12 +1167,14 @@ def main() -> None:
                     stake = min(stake, STAKE_CAP_SPREAD_INJ_SEV1)
 
             if decision == "LEAN":
+                # LEAN reduce stake a la mitad o cap
                 stake = min(stake, STAKE_CAP_LEAN)
+                stake = stake * 0.5 
 
             if decision == "BET_DEGRADED":
                 stake = min(stake, DEG_INJ_STAKE_CAP)
 
-            return stake
+            return round(stake, 3)
 
         def _is_primary(pick: Dict[str, Any]) -> bool:
             try:
@@ -1059,7 +1201,7 @@ def main() -> None:
             if not pick:
                 pick = _empty_pick(market)
 
-            decision = _adjust_decision(decision, pick)
+            decision = _adjust_decision(decision, pick, data_quality, injuries_unknown, injuries_suspect)
             pick = dict(pick)
             pick["stake_u"] = _stake_for_pick(pick, decision, base_flags)
 
@@ -1082,7 +1224,7 @@ def main() -> None:
         if not overall_pick:
             overall_pick = _empty_pick("NO_PICK")
 
-        overall_decision = _adjust_decision(overall_decision, overall_pick)
+        overall_decision = _adjust_decision(overall_decision, overall_pick, data_quality, injuries_unknown, injuries_suspect)
         overall_pick = dict(overall_pick)
         overall_pick["stake_u"] = _stake_for_pick(overall_pick, overall_decision, base_flags)
         overall_flags = list(base_flags)

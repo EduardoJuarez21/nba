@@ -7,3 +7,10 @@
 !requirements.txt
 !.gitignore
 !.json*
+!data/nba_key_players.json
+!data/nba_player_impact.json
+!data/bundesliga_key_players.json
+!data/epl_key_players.json
+!data/ligamx_key_players.json
+!data/ligue1_key_players.json
+!data/seriea_key_players.json

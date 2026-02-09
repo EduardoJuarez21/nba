@@ -1,0 +1,132 @@
+{
+    "Hawks": [
+        "Trae Young",
+        "Jalen Johnson"
+    ],
+    "Celtics": [
+        "Jayson Tatum",
+        "Jaylen Brown",
+        "Kristaps Porzingis"
+    ],
+    "Nets": [
+        "Nic Claxton",
+        "Cam Thomas"
+    ],
+    "Hornets": [
+        "LaMelo Ball",
+        "Brandon Miller"
+    ],
+    "Bulls": [
+        "Zach LaVine",
+        "Nikola Vucevic"
+    ],
+    "Cavaliers": [
+        "Donovan Mitchell",
+        "Darius Garland",
+        "Evan Mobley"
+    ],
+    "Mavericks": [
+        "Luka Doncic",
+        "Kyrie Irving"
+    ],
+    "Nuggets": [
+        "Nikola Jokic",
+        "Jamal Murray"
+    ],
+    "Pistons": [
+        "Cade Cunningham"
+    ],
+    "Warriors": [
+        "Stephen Curry",
+        "Draymond Green"
+    ],
+    "Rockets": [
+        "Alperen Sengun",
+        "Jalen Green",
+        "Fred VanVleet"
+    ],
+    "Pacers": [
+        "Tyrese Haliburton",
+        "Pascal Siakam"
+    ],
+    "Clippers": [
+        "Kawhi Leonard",
+        "James Harden"
+    ],
+    "Lakers": [
+        "LeBron James",
+        "Anthony Davis"
+    ],
+    "Grizzlies": [
+        "Ja Morant",
+        "Jaren Jackson Jr.",
+        "Desmond Bane"
+    ],
+    "Heat": [
+        "Jimmy Butler",
+        "Bam Adebayo"
+    ],
+    "Bucks": [
+        "Giannis Antetokounmpo",
+        "Damian Lillard"
+    ],
+    "Timberwolves": [
+        "Anthony Edwards",
+        "Rudy Gobert",
+        "Julius Randle"
+    ],
+    "Pelicans": [
+        "Zion Williamson",
+        "Brandon Ingram",
+        "CJ McCollum"
+    ],
+    "Knicks": [
+        "Jalen Brunson",
+        "Karl-Anthony Towns",
+        "OG Anunoby"
+    ],
+    "Thunder": [
+        "Shai Gilgeous-Alexander",
+        "Chet Holmgren",
+        "Jalen Williams"
+    ],
+    "Magic": [
+        "Paolo Banchero",
+        "Franz Wagner"
+    ],
+    "76ers": [
+        "Joel Embiid",
+        "Tyrese Maxey",
+        "Paul George"
+    ],
+    "Suns": [
+        "Kevin Durant",
+        "Devin Booker",
+        "Bradley Beal"
+    ],
+    "Trail Blazers": [
+        "Anfernee Simons",
+        "Shaedon Sharpe"
+    ],
+    "Kings": [
+        "De'Aaron Fox",
+        "Domantas Sabonis",
+        "DeMar DeRozan"
+    ],
+    "Spurs": [
+        "Victor Wembanyama",
+        "Devin Vassell"
+    ],
+    "Raptors": [
+        "Scottie Barnes",
+        "RJ Barrett",
+        "Immanuel Quickley"
+    ],
+    "Jazz": [
+        "Lauri Markkanen"
+    ],
+    "Wizards": [
+        "Kyle Kuzma",
+        "Jordan Poole"
+    ]
+}
