@@ -1008,7 +1008,8 @@ def main() -> None:
             if odds_yes and odds_yes > 0:
                 p_yes_raw = float(probs["p_btts_yes"])
                 p_imp = float(imp_norm.get("YES") or (1.0 / odds_yes))
-                p_yes_model = anchor_prob(p_yes_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_yes_raw
+                # BTTS en Ligue 1: no anclar a odds, usar solo el modelo
+                p_yes_model = p_yes_raw
                 p_yes, _ = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
                 edge_raw = p_yes_raw - p_imp
@@ -1032,7 +1033,8 @@ def main() -> None:
             if odds_no and odds_no > 0:
                 p_no_raw = float(probs["p_btts_no"])
                 p_imp = float(imp_norm.get("NO") or (1.0 / odds_no))
-                p_no_model = anchor_prob(p_no_raw, p_imp, games_eff, ANCHOR_K) if btts_odds_complete else p_no_raw
+                # BTTS en Ligue 1: no anclar a odds, usar solo el modelo
+                p_no_model = p_no_raw
                 p_no, _ = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
                 edge_raw = p_no_raw - p_imp
