@@ -722,17 +722,17 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
 
     # guard rails específicos
     if market == "SPREAD":
-        if "INJ_SEV2PLUS" in flags:
+        if "INJ_SEV4PLUS" in flags:
             return "NO_BET"
-        if "INJ_SEV1" in flags:
+        if "INJ_SEV_WARN" in flags:
             p_min += INJ_SPREAD_SEV1_P_ADD
 
         if isinstance(line, (int, float)) and abs(line) >= BIG_SPREAD_ABS:
             return "NO_BET"
 
-    # === NUEVO: TOTALES también rechazan SEV2PLUS ===
+    # === NUEVO: TOTALES también rechazan SEV4PLUS ===
     if market == "TOTAL":
-        if "INJ_SEV2PLUS" in flags:
+        if "INJ_SEV4PLUS" in flags:
             return "NO_BET"
 
     edge_min = _edge_min_for_market(market)
@@ -776,7 +776,7 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
         risk = True
 
     # si spread con sev1, aunque pase, lo dejamos como LEAN (más realista)
-    if market == "SPREAD" and "INJ_SEV1" in flags:
+    if market == "SPREAD" and "INJ_SEV_WARN" in flags:
         risk = True
 
     if market == "TOTAL" and TOTAL_HIGH_AUTO_LEAN:
@@ -1103,10 +1103,10 @@ def main() -> None:
 
         # severidad (OUT+DOUBTFUL total entre ambos equipos)
         sev = _inj_severity(home_flags) + _inj_severity(away_flags)
-        if sev >= 2:
-            base_flags.append("INJ_SEV2PLUS")
-        elif sev == 1:
-            base_flags.append("INJ_SEV1")
+        if sev >= 4:
+            base_flags.append("INJ_SEV4PLUS")
+        elif sev >= 1:
+            base_flags.append("INJ_SEV_WARN")
 
         def _empty_pick(market: str) -> Dict[str, Any]:
             return {
@@ -1163,7 +1163,7 @@ def main() -> None:
                 stake = min(stake, STAKE_CAP_TOTAL)
             elif mkt == "SPREAD":
                 stake = min(stake, STAKE_CAP_SPREAD)
-                if "INJ_SEV1" in flags_list:
+                if "INJ_SEV_WARN" in flags_list:
                     stake = min(stake, STAKE_CAP_SPREAD_INJ_SEV1)
 
             if decision == "LEAN":
