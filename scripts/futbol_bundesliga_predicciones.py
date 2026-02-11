@@ -53,8 +53,8 @@ BUNDESLIGA_CONFIG = {
     "MAX_GOALS": 10,
 
     # shrink de ratios (menos varianza con pocos juegos)
-    "SHRINK_K": 10.0,
-    "XG_WEIGHT": 0.30, # 30% xG, 70% Goals
+    "SHRINK_K": 8.0,
+    "XG_WEIGHT": 0.40, # 40% xG, 60% Goals
     "XG_MIN_GAMES": 4, # min games to trust xG
     "OU_LINES": [2.5, 3.0, 3.5], # Bundesliga es alta en goles h2h_*), peso moderado
     "H2H_WEIGHT": 0.20,
@@ -68,12 +68,12 @@ BUNDESLIGA_CONFIG = {
 
     # betting rules (etiquetado)
     "ODDS_MIN": 1.30,
-    "P_MIN_ML": 0.45,
-    "EV_MIN_ML": -0.05,
-    "P_MIN_OU": 0.46,
-    "EV_MIN_OU": -0.01,
+    "P_MIN_ML": 0.50,
+    "EV_MIN_ML": 0.02,
+    "P_MIN_OU": 0.50,
+    "EV_MIN_OU": 0.04,
     "P_MIN_BTTS": 0.48,
-    "EV_MIN_BTTS": -0.01,
+    "EV_MIN_BTTS": 0.03,
 
     # guardrails anti-longshot/outlier
     "ODDS_MAX_ML": 4.50,
@@ -102,7 +102,7 @@ BUNDESLIGA_CONFIG = {
     "ANCHOR_K": 30.0,
 
     # normalizacion suave de total de goles al promedio de liga (evita extremos por ruido)
-    "TOTAL_NORM_TO_LEAGUE_AVG": True,
+    "TOTAL_NORM_TO_LEAGUE_AVG": False,
     "TOTAL_NORM_EPS": 0.15,  # Bundesliga tiende a ser mas abierta; clamp mas suave que 0.20
 
     # descanso/injuries (soft adjustments)

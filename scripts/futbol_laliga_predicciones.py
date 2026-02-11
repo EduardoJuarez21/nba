@@ -46,18 +46,18 @@ PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
 # - Reglas/modelo para LaLiga se configuran aquí (sin depender de variables de entorno).
 LALIGA_CONFIG = {
     "MAX_GOALS": 10,
-    "SHRINK_K": 10.0,
+    "SHRINK_K": 8.0,
     "OU_LINES": [2.0, 2.5, 3.0],
     "ALLOWED_STATUS": {"SCHEDULED", "TIMED"},
 
     # betting rules (para etiquetar)
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.0,
+    "EV_MIN_ML": 0.02,
     "P_MIN_OU": 0.50,
-    "EV_MIN_OU": -0.02,
-    "P_MIN_BTTS": 0.50,
-    "EV_MIN_BTTS": 0.0,
+    "EV_MIN_OU": 0.04,
+    "P_MIN_BTTS": 0.48,
+    "EV_MIN_BTTS": 0.03,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,

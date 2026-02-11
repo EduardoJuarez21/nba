@@ -92,8 +92,8 @@ LIGAMX_CONFIG = {
     "MAX_GOALS": 10,
 
     # Shrinkage (menos sobreconfianza con muestra corta)
-    "SHRINK_K": 14.0,
-    "XG_WEIGHT": 0.25, # New: 25% weight for xG
+    "SHRINK_K": 8.0,
+    "XG_WEIGHT": 0.40, # New: 40% weight for xG
     "XG_MIN_GAMES": 5,
     "H2H_WEIGHT": 0.20,
     "H2H_MIN_N": 3,
@@ -117,13 +117,13 @@ LIGAMX_CONFIG = {
     # betting rules
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.45,
-    "EV_MIN_ML": 0.0,
+    "EV_MIN_ML": 0.02,
     "P_MIN_OU": 0.46,
-    "EV_MIN_OU": 0.0,
+    "EV_MIN_OU": 0.04,
 
     # BTTS separado
     "P_MIN_BTTS": 0.48,
-    "EV_MIN_BTTS": 0.0,
+    "EV_MIN_BTTS": 0.03,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -143,7 +143,7 @@ LIGAMX_CONFIG = {
     "ANCHOR_K": 25.0,
 
     # Normaliza (suave) lambdas al promedio total de goles de liga del contexto
-    "TOTAL_NORM_TO_LEAGUE_AVG": True,
+    "TOTAL_NORM_TO_LEAGUE_AVG": False,
     "TOTAL_NORM_EPS": 0.20,
 
     # descanso/injuries (ajustes suaves)

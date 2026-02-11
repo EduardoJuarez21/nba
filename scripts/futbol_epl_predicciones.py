@@ -50,8 +50,8 @@ KEY_PLAYERS_PATH = os.path.join(DATA_DIR, "epl_key_players.json")
 # =========================
 EPL_CONFIG = {
     "MAX_GOALS": 10,
-    "SHRINK_K": 10.0,
-    "XG_WEIGHT": 0.30, # 30% xG, 70% Goals
+    "SHRINK_K": 8.0,
+    "XG_WEIGHT": 0.40, # 40% xG, 60% Goals
     "XG_MIN_GAMES": 4, # min games to trust xG
     "OU_LINES": [2.0, 2.5, 3.0],
     "OU_FULL_LINES_ONLY": True,  # only integer/.5 totals (no .25/.75)
@@ -63,26 +63,26 @@ EPL_CONFIG = {
     "P_MIN_ML_DRAW": 0.30,
     "P_MIN_ML_AWAY": 0.30,
     "P_MIN_OU": 0.40,
-    "P_MIN_BTTS": 0.44,
+    "P_MIN_BTTS": 0.48,
 
     # === TIERS (bet=1 / bet=2) ===
     # Tier 1 (apostable)
     "ODDS_MIN_1": 1.55,
-    "EV_MIN_ML_1": -0.05,
-    "EV_MIN_OU_1": -0.01,
-    "EV_MIN_BTTS_1": -0.01,
+    "EV_MIN_ML_1": 0.02,
+    "EV_MIN_OU_1": 0.04,
+    "EV_MIN_BTTS_1": 0.05,
     "EDGE_MIN_ML_1": 0.015,
     "EDGE_MIN_OU_1": 0.015,
-    "EDGE_MIN_BTTS_1": 0.015,
+    "EDGE_MIN_BTTS_1": 0.03,
 
     # Tier 2 (secundario, más volumen)
     "ODDS_MIN_2": 1.40,
-    "EV_MIN_ML_2": -0.05,
-    "EV_MIN_OU_2": -0.01,
-    "EV_MIN_BTTS_2": -0.01,
+    "EV_MIN_ML_2": 0.01,
+    "EV_MIN_OU_2": 0.015,
+    "EV_MIN_BTTS_2": 0.02,
     "EDGE_MIN_ML_2": 0.002,
     "EDGE_MIN_OU_2": 0.002,
-    "EDGE_MIN_BTTS_2": 0.002,
+    "EDGE_MIN_BTTS_2": 0.01,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -100,7 +100,7 @@ EPL_CONFIG = {
     "ANCHOR_K": 20.0,  # lower -> más anchoring
 
     # normalize totals
-    "TOTAL_NORM_TO_LEAGUE_AVG": True,
+    "TOTAL_NORM_TO_LEAGUE_AVG": False,
     "TOTAL_NORM_EPS": 0.20,
 
     # rest/injuries/lineups/stats

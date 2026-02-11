@@ -62,8 +62,8 @@ PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
 # =========================
 LIGUE1_CONFIG = {
     "MAX_GOALS": 10,
-    "SHRINK_K": 10.0,
-    "XG_WEIGHT": 0.25, # New: 25% weight for xG
+    "SHRINK_K": 8.0,
+    "XG_WEIGHT": 0.40, # New: 40% weight for xG
     "XG_MIN_GAMES": 5,
     "H2H_WEIGHT": 0.20,
     "H2H_MIN_N": 6,
@@ -76,11 +76,11 @@ LIGUE1_CONFIG = {
     # betting rules (labeling)
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.0,
+    "EV_MIN_ML": 0.02,
     "P_MIN_OU": 0.50,
-    "EV_MIN_OU": 0.0,
-    "P_MIN_BTTS": 0.50,
-    "EV_MIN_BTTS": 0.0,
+    "EV_MIN_OU": 0.04,
+    "P_MIN_BTTS": 0.48,
+    "EV_MIN_BTTS": 0.03,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -93,7 +93,7 @@ LIGUE1_CONFIG = {
     "ANCHOR_K": 20.0,
 
     # total normalization
-    "TOTAL_NORM_TO_LEAGUE_AVG": True,
+    "TOTAL_NORM_TO_LEAGUE_AVG": False,
     "TOTAL_NORM_EPS": 0.20,
 
     # rest / injuries / lineup

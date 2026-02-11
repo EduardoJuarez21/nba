@@ -66,7 +66,7 @@ KEY_PLAYERS_PATH = os.path.join(DATA_DIR, "seriea_key_players.json")
 # =========================
 SERIEA_CONFIG = {
     "MAX_GOALS": 10,
-    "SHRINK_K": 10.0,
+    "SHRINK_K": 8.0,
     "OU_LINES": [2.0, 2.5, 3.0],
     "ALLOWED_STATUS": {"SCHEDULED", "TIMED"},
     # betting rules (para etiquetar; no cambian tu salida si WRITE_NO_BET=True)
@@ -75,13 +75,13 @@ SERIEA_CONFIG = {
     "ODDS_MIN_OU": 1.38,
     "ODDS_MIN_BTTS": 1.38,
     "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.0,
+    "EV_MIN_ML": 0.02,
     "EV_MIN_ML_LS": 0.03,
     "P_MIN_OU": 0.50,
-    "EV_MIN_OU": 0.0,
-    "P_MIN_BTTS": 0.53,
-    "EV_MIN_BTTS": 0.01,
-    "EDGE_MIN_BTTS": 0.02,
+    "EV_MIN_OU": 0.04,
+    "P_MIN_BTTS": 0.48,
+    "EV_MIN_BTTS": 0.03,
+    "EDGE_MIN_BTTS": 0.03,
     "ODDS_MIN_BTTS": 1.75,
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -96,18 +96,6 @@ SERIEA_CONFIG = {
     "BTTS_ANCHOR_STRONG_FACTOR": 0.50,
     "BTTS_ANCHOR_LOW_SAMPLE_GAMES": 6,
     "BTTS_ANCHOR_LOW_SAMPLE_MULT": 1.50,
-    # rest/injuries/lineups
-    "REST_SHORT_DAYS": 3.0,
-    "REST_PENALTY_PER_DAY": 0.06,
-    "REST_PENALTY_MAX": 0.25,
-    "INJURY_PENALTY_PER_PLAYER": 0.03,
-    "INJURY_PENALTY_MAX": 0.20,
-    "LINEUP_PENALTY_PER_MISSING": 0.04,
-    "LINEUP_PENALTY_MAX": 0.20,
-    # h2h + stats
-    "H2H_WEIGHT": 0.20,
-    "H2H_MIN_N": 3,
-    "H2H_BTTS_MIN_N": 3,
     # rest/injuries/lineups
     "REST_SHORT_DAYS": 3.0,
     "REST_PENALTY_PER_DAY": 0.06,
@@ -129,7 +117,7 @@ SERIEA_CONFIG = {
     "CARDS_WEIGHT": 0.03,
     "STAT_ADJ_MAX": 0.15,
     # xG
-    "XG_WEIGHT": 0.30,
+    "XG_WEIGHT": 0.40,
     "XG_MIN_GAMES": 3,
     # output
     "ONE_PICK_PER_MATCH": False,
