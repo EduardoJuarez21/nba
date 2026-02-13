@@ -187,8 +187,9 @@ STOPWORDS = {"fc", "afc", "cf", "sc", "ac", "the", "club", "de"}
 
 ALIASES_BY_LEAGUE = {
     "ligue1": {
-        "paris saint germain": "psg",
-        "psg": "psg",
+        "paris saint germain": "paris saint germain",
+        "psg": "paris saint germain",
+        "paris sg": "paris saint germain",
         "olympique marseille": "marseille",
         "olympique de marseille": "marseille",
         "marseille": "marseille",
