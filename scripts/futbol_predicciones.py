@@ -166,6 +166,16 @@ ALIASES_BY_LEAGUE = {
         "brighton and hove albion": "brighton",
         "nottingham forest": "nottingham forest",
     },
+    "facup": {
+        "manchester city": "man city",
+        "manchester utd": "man united",
+        "manchester united": "man united",
+        "tottenham hotspur": "tottenham",
+        "spurs": "tottenham",
+        "wolverhampton wanderers": "wolves",
+        "brighton and hove albion": "brighton",
+        "nottingham forest": "nottingham forest",
+    },
     "laliga": {
         "rc celta de vigo": "celta vigo",
         "sevilla fc": "sevilla",

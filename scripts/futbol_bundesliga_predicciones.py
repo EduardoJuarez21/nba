@@ -905,6 +905,43 @@ def books_count_from_event(odds_ev: dict) -> dict:
     return {k: len(v) for k, v in books.items()}
 
 # =========================
+# Output header
+# =========================
+TSV_HEADER = "\t".join([
+    "run_id",
+    "created_at_utc",
+    "kickoff_utc",
+    "home",
+    "away",
+    "match",
+    "match_id",
+    "pick_market",
+    "pick",
+    "line",
+    "odds",
+    "book",
+    "books_count",
+    "lambda_home",
+    "lambda_away",
+    "p_home",
+    "p_draw",
+    "p_away",
+    "p_hat",
+    "p_implied",
+    "edge",
+    "edge_raw",
+    "ev",
+    "kelly_pct",
+    "hh_games",
+    "aa_games",
+    "decision",
+    "flags",
+    "bet",
+    "result",
+    "api_consensus",
+])
+
+# =========================
 # Main
 # =========================
 def main() -> None:
@@ -917,8 +954,6 @@ def main() -> None:
 
     if not enr_data:
         print(f"No existe ENRICHED_PATH: {ENRICHED_PATH}")
-        # dummy generation if needed or exit
-        # For now, safe exit
         return
 
     # Key players
@@ -936,46 +971,81 @@ def main() -> None:
     enriched_by_id: Dict[str, Any] = {}
     matches = []
     
+    # Pre-index context data by match_id
+    ctx_by_id = {}
+    if isinstance(ctx_data, list):
+        for c in ctx_data:
+             m = c.get("match") or {}
+             mid = str(m.get("match_id") or m.get("id") or "")
+             if mid:
+                 ctx_by_id[mid] = c.get("context") or {}
+    
     league_goals = []
     
     # Filtrado y promedios
     for it in enr_data:
-        enriched_by_id[it["id"]] = it
-        if it["status"] in ALLOWED_STATUS:
+        # Handle nested match object if present
+        m_obj = it.get("match") or it
+        
+        mid = str(m_obj.get("match_id") or m_obj.get("id") or "")
+        if not mid:
+            continue
+        enriched_by_id[mid] = it
+        
+        status = m_obj.get("status")
+        
+        if status in ALLOWED_STATUS:
              # Filter by DAY if set
-             if DAY and not it["utc_date"].startswith(DAY):
+             utc_date = m_obj.get("utc_kickoff") or m_obj.get("utc_date") or ""
+             if DAY and not utc_date.startswith(DAY):
                  continue
              matches.append(it)
         
-        if it["status"] == "FINISHED" and it.get("home_score") is not None:
-            league_goals.append(it["home_score"] + it["away_score"])
+        # Check for league goals (finished matches)
+        score = m_obj.get("score") or {}
+        home_sc = score.get("home") if isinstance(score.get("home"), int) else m_obj.get("home_score")
+        away_sc = score.get("away") if isinstance(score.get("away"), int) else m_obj.get("away_score")
+        
+        if status == "FINISHED" and home_sc is not None and away_sc is not None:
+             league_goals.append(home_sc + away_sc)
 
     odds_by_day = build_odds_index(odds_data)
-    calibrators = load_or_train_calibrators(LEAGUE)
+    calibrators, _ = load_or_train_calibrators(LEAGUE)
     
     league_total = sum(league_goals) / len(league_goals) if league_goals else 3.0
     print(f"League Avg Goals: {league_total:.2f}")
 
-    tsv_lines = []
+    tsv_lines = [TSV_HEADER]
     out = []
     
     run_id = str(uuid.uuid4())[:8]
     created_at_utc = datetime.utcnow().isoformat() + "Z"
 
     for m in matches:
-        home = norm_team(m["home_team"])
-        away = norm_team(m["away_team"])
-        match_id = m["id"]
-        kickoff_utc = m["utc_date"]
+        # Handle nested match object
+        m_obj = m.get("match") or m
+        
+        home = m_obj.get("home") or m_obj.get("home_team")
+        away = m_obj.get("away") or m_obj.get("away_team")
+        match_id = str(m_obj.get("match_id") or m_obj.get("id") or "")
+        kickoff_utc = m_obj.get("utc_kickoff") or m_obj.get("utc_date")
+        
+        if not home or not away:
+            continue
+            
+        home = norm_team(home)
+        away = norm_team(away)
+        # print(f"DEBUG: Processing {home} vs {away} (id={match_id})")
         
         flags = []
 
         # Context stats
-        ctx_home = ctx_data.get(home, {})
-        ctx_away = ctx_data.get(away, {})
+        match_ctx = ctx_by_id.get(match_id, {})
+        ctx = match_ctx
         
-        stats_home = m.get("stats_home") or {}
-        stats_away = m.get("stats_away") or {}
+        # Use stats from context (like EPL script)
+        stats_home = match_ctx.get("home_home") or match_ctx.get("home_home_split") or {}
+        stats_away = match_ctx.get("away_away") or match_ctx.get("away_away_split") or {}
         
         # --- 1. Goal-based Lambdas ---
         # Simple projection based on season stats
@@ -1605,10 +1675,26 @@ def main() -> None:
         ou_decision = _decision_with_kelly(ou_decision, best_ou_pick)
         btts_decision = _decision_with_kelly(btts_decision, best_btts_pick)
 
+        odds_ev, swapped = find_odds_for_match(odds_by_day, kickoff_utc, home, away)
+        if odds_ev:
+            print(f"DEBUG: Found odds for {home} vs {away}")
+        else:
+            print(f"DEBUG: NO ODDS for {home} vs {away} (UTC={kickoff_utc})")
+            
+        # ... logic ...
+        
+        candidates = []
+        # ... (skipping inside logic) ...
+        # (Need to insert print AFTER candidates generation, which is huge block)
+        # Instead, I'll insert print before rows assignment or after loop.
+        
+        # Let's target the end of loop.
         match_label = f"{home} vs {away}"
+        print(f"DEBUG: Candidates count: {len(candidates)}")
         pairs = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision), (best_btts_pick, btts_decision)]
         rows = pairs
-
+        print(f"DEBUG: Rows count: {len(rows)}")
+        
         if ONE_PICK_PER_MATCH:
             bet_rows = [r for r in pairs if str(r[1] or "").startswith("BET")]
             if bet_rows:
@@ -1746,8 +1832,11 @@ def main() -> None:
             "flags": sorted(set(flags)),
         })
 
+    Path(OUT_PATH).parent.mkdir(parents=True, exist_ok=True)
     Path(OUT_PATH).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    Path(OUT_TSV).write_text("\n".join(tsv_lines), encoding="utf-8")
+    
+    Path(OUT_TSV).parent.mkdir(parents=True, exist_ok=True)
+    Path(OUT_TSV).write_text("\n".join(tsv_lines) + "\n", encoding="utf-8")
 
     print(f"OK -> {OUT_PATH} (items={len(out)})")
     print(f"OK -> {OUT_TSV}")
