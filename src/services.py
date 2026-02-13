@@ -201,6 +201,22 @@ def _db_ensure_picks_status_column() -> bool:
     return True
 
 
+def _db_ensure_picks_api_consensus_column() -> bool:
+    with _db_conn() as conn:
+        if conn is None:
+            return False
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                alter table picks_rows
+                add column if not exists api_consensus text
+                """
+            )
+            conn.commit()
+        _DB_COLUMNS_CACHE[("picks_rows", "api_consensus")] = True
+    return True
+
+
 def _db_get_picks(league: str, day: str) -> str | None:
     with _db_conn() as conn:
         if conn is None:
@@ -333,7 +349,9 @@ def _parse_picks_rows(tsv_text: str):
         "decision",
         "flags",
         "result",
+        "result",
         "bet",
+        "api_consensus",
     }
     for line in lines[1:]:
         parts = line.split("\t")
@@ -437,6 +455,7 @@ def _parse_picks_rows(tsv_text: str):
                 "flags": row.get("flags") or None,
                 "result": row.get("result") or None,
                 "bet": bet_flag,
+                "api_consensus": row.get("api_consensus") or None,
                 "extra_json": extra_json,
             }
         )
@@ -628,7 +647,13 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
         with conn.cursor() as cur:
             has_extra_json = _db_has_column(conn, "picks_rows", "extra_json")
             has_status = _db_has_column(conn, "picks_rows", "status")
-            has_status = _db_has_column(conn, "picks_rows", "status")
+            has_api_consensus = _db_has_column(conn, "picks_rows", "api_consensus")
+            
+            # If columns missing, try to create them on the fly (optional self-healing)
+            if not has_api_consensus:
+                _db_ensure_picks_api_consensus_column()
+                has_api_consensus = True
+            
             cur.execute(
                 """
                 delete from picks_rows
@@ -679,148 +704,81 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
                     values.append(base + (1, extra_value) if has_extra_json else base + (1,))
                 else:
                     values.append(base + (extra_value,) if has_extra_json else base)
+
+            # Build query dynamically to handle optional columns
+            cols = [
+                "league", "day", "match_id", "run_id", "created_at_utc", "kickoff_utc", 
+                "home", "away", "market", "pick", "line", "odds", "book", "books_count", 
+                "lambda_home", "lambda_away", "p_home", "p_draw", "p_away", "p_hat", 
+                "p_implied", "edge", "ev", "hh_games", "aa_games", "decision", "flags", 
+                "result", "bet"
+            ]
+            
+            # Use placeholders for values
+            
+            # Mapping of optional flags to column names and default values if needed
+            # But here values are already constructed in `values` list tuples
+            # We need to construct the SQL that matches the tuple structure in `values`
+            
+            # Use a simpler approach: Reconstruct values list to match exactly the columns we have
+            
+            # Let's reset values and build them strictly based on available columns
+            values = []
+            for r in rows:
+                extra_value = None
+                if has_extra_json and r.get("extra_json") is not None:
+                    extra_value = Json(r.get("extra_json"))
+                    
+                row_vals = [
+                    league, day, r["match_id"], r["run_id"], r["created_at_utc"], r["kickoff_utc"],
+                    r["home"], r["away"], r["market"], r["pick"], r["line"], r["odds"], r["book"],
+                    r["books_count"], r["lambda_home"], r["lambda_away"], r["p_home"], r["p_draw"],
+                    r["p_away"], r["p_hat"], r["p_implied"], r["edge"], r["ev"], r["hh_games"],
+                    r["aa_games"], r["decision"], r["flags"], r["result"], r["bet"]
+                ]
+                
+                if has_status:
+                    row_vals.append(1)
+                if has_api_consensus:
+                    row_vals.append(r.get("api_consensus"))
+                if has_extra_json:
+                    row_vals.append(extra_value)
+                
+                values.append(tuple(row_vals))
+
+            # Now build the SQL columns list
+            sql_cols = list(cols)
+            if has_status:
+                sql_cols.append("status")
+            if has_api_consensus:
+                sql_cols.append("api_consensus")
             if has_extra_json:
-                if has_status:
-                    cur.executemany(
-                        """
-                        insert into picks_rows
-                        (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet, status, extra_json)
-                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                          on conflict (league, day, kickoff_utc, home, away, market, pick, line)
-                        do update set
-                          home = excluded.home,
-                          away = excluded.away,
-                          match_id = excluded.match_id,
-                          run_id = excluded.run_id,
-                          created_at_utc = excluded.created_at_utc,
-                          odds = excluded.odds,
-                          book = excluded.book,
-                          books_count = excluded.books_count,
-                          lambda_home = excluded.lambda_home,
-                          lambda_away = excluded.lambda_away,
-                          p_home = excluded.p_home,
-                          p_draw = excluded.p_draw,
-                          p_away = excluded.p_away,
-                          p_hat = excluded.p_hat,
-                          p_implied = excluded.p_implied,
-                          edge = excluded.edge,
-                          ev = excluded.ev,
-                          hh_games = excluded.hh_games,
-                          aa_games = excluded.aa_games,
-                          decision = excluded.decision,
-                          flags = excluded.flags,
-                          bet = excluded.bet,
-                          status = excluded.status,
-                          extra_json = excluded.extra_json,
-                          created_at = now()
-                        """,
-                        values,
-                    )
-                else:
-                    cur.executemany(
-                        """
-                        insert into picks_rows
-                        (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet, extra_json)
-                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                          on conflict (league, day, kickoff_utc, home, away, market, pick, line)
-                        do update set
-                          home = excluded.home,
-                          away = excluded.away,
-                          match_id = excluded.match_id,
-                          run_id = excluded.run_id,
-                          created_at_utc = excluded.created_at_utc,
-                          odds = excluded.odds,
-                          book = excluded.book,
-                          books_count = excluded.books_count,
-                          lambda_home = excluded.lambda_home,
-                          lambda_away = excluded.lambda_away,
-                          p_home = excluded.p_home,
-                          p_draw = excluded.p_draw,
-                          p_away = excluded.p_away,
-                          p_hat = excluded.p_hat,
-                          p_implied = excluded.p_implied,
-                          edge = excluded.edge,
-                          ev = excluded.ev,
-                          hh_games = excluded.hh_games,
-                          aa_games = excluded.aa_games,
-                          decision = excluded.decision,
-                          flags = excluded.flags,
-                          bet = excluded.bet,
-                          extra_json = excluded.extra_json,
-                          created_at = now()
-                        """,
-                        values,
-                    )
-            else:
-                if has_status:
-                    cur.executemany(
-                        """
-                        insert into picks_rows
-                        (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet, status)
-                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                          on conflict (league, day, kickoff_utc, home, away, market, pick, line)
-                        do update set
-                          home = excluded.home,
-                          away = excluded.away,
-                          match_id = excluded.match_id,
-                          run_id = excluded.run_id,
-                          created_at_utc = excluded.created_at_utc,
-                          odds = excluded.odds,
-                          book = excluded.book,
-                          books_count = excluded.books_count,
-                          lambda_home = excluded.lambda_home,
-                          lambda_away = excluded.lambda_away,
-                          p_home = excluded.p_home,
-                          p_draw = excluded.p_draw,
-                          p_away = excluded.p_away,
-                          p_hat = excluded.p_hat,
-                          p_implied = excluded.p_implied,
-                          edge = excluded.edge,
-                          ev = excluded.ev,
-                          hh_games = excluded.hh_games,
-                          aa_games = excluded.aa_games,
-                          decision = excluded.decision,
-                          flags = excluded.flags,
-                          bet = excluded.bet,
-                          status = excluded.status,
-                          created_at = now()
-                        """,
-                        values,
-                    )
-                else:
-                    cur.executemany(
-                        """
-                        insert into picks_rows
-                        (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet)
-                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                          on conflict (league, day, kickoff_utc, home, away, market, pick, line)
-                        do update set
-                          home = excluded.home,
-                          away = excluded.away,
-                          match_id = excluded.match_id,
-                          run_id = excluded.run_id,
-                          created_at_utc = excluded.created_at_utc,
-                          odds = excluded.odds,
-                          book = excluded.book,
-                          books_count = excluded.books_count,
-                          lambda_home = excluded.lambda_home,
-                          lambda_away = excluded.lambda_away,
-                          p_home = excluded.p_home,
-                          p_draw = excluded.p_draw,
-                          p_away = excluded.p_away,
-                          p_hat = excluded.p_hat,
-                          p_implied = excluded.p_implied,
-                          edge = excluded.edge,
-                          ev = excluded.ev,
-                          hh_games = excluded.hh_games,
-                          aa_games = excluded.aa_games,
-                          decision = excluded.decision,
-                          flags = excluded.flags,
-                          bet = excluded.bet,
-                          created_at = now()
-                        """,
-                        values,
-                    )
+                sql_cols.append("extra_json")
+                
+            cols_str = ", ".join(sql_cols)
+            phs_str = ", ".join(["%s"] * len(sql_cols))
+            
+            # UPDATE clause
+            # Exclude conflict keys: league, day, kickoff_utc, market, pick, line
+            conflict_keys = {"league", "day", "kickoff_utc", "home", "away", "market", "pick", "line"}
+            update_assignments = []
+            for c in sql_cols:
+                if c not in conflict_keys:
+                    update_assignments.append(f"{c} = excluded.{c}")
+            update_assignments.append("created_at = now()")
+            set_clause = ", ".join(update_assignments)
+            
+            if values:
+                cur.executemany(
+                    f"""
+                    insert into picks_rows ({cols_str})
+                    values ({phs_str})
+                    on conflict (league, day, kickoff_utc, home, away, market, pick, line)
+                    do update set {set_clause}
+                    """,
+                    values
+                )
+            
             conn.commit()
     return len(rows)
 
@@ -887,148 +845,75 @@ def _db_put_picks_rows_match(league: str, day: str, tsv_text: str, match_id: int
                     values.append(base + (1, extra_value) if has_extra_json else base + (1,))
                 else:
                     values.append(base + (extra_value,) if has_extra_json else base)
+
+            # --- DYNAMIC SQL CONSTRUCTION (Same as _db_put_picks_rows) ---
+            cols = [
+                "league", "day", "match_id", "run_id", "created_at_utc", "kickoff_utc", 
+                "home", "away", "market", "pick", "line", "odds", "book", "books_count", 
+                "lambda_home", "lambda_away", "p_home", "p_draw", "p_away", "p_hat", 
+                "p_implied", "edge", "ev", "hh_games", "aa_games", "decision", "flags", 
+                "result", "bet"
+            ]
+            
+            has_api_consensus = _db_has_column(conn, "picks_rows", "api_consensus")
+            
+            # Reconstruct values strictly based on available columns
+            values = []
+            for r in rows:
+                extra_value = None
+                if has_extra_json and r.get("extra_json") is not None:
+                    extra_value = Json(r.get("extra_json"))
+                    
+                row_vals = [
+                    league, day, r["match_id"], r["run_id"], r["created_at_utc"], r["kickoff_utc"],
+                    r["home"], r["away"], r["market"], r["pick"], r["line"], r["odds"], r["book"],
+                    r["books_count"], r["lambda_home"], r["lambda_away"], r["p_home"], r["p_draw"],
+                    r["p_away"], r["p_hat"], r["p_implied"], r["edge"], r["ev"], r["hh_games"],
+                    r["aa_games"], r["decision"], r["flags"], r["result"], r["bet"]
+                ]
+                
+                if has_status:
+                    row_vals.append(1)
+                if has_api_consensus:
+                    row_vals.append(r.get("api_consensus"))
+                if has_extra_json:
+                    row_vals.append(extra_value)
+                
+                values.append(tuple(row_vals))
+
+            # Now build the SQL columns list
+            sql_cols = list(cols)
+            if has_status:
+                sql_cols.append("status")
+            if has_api_consensus:
+                sql_cols.append("api_consensus")
             if has_extra_json:
-                if has_status:
-                    cur.executemany(
-                        """
-                        insert into picks_rows
-                        (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet, status, extra_json)
-                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                          on conflict (league, day, kickoff_utc, home, away, market, pick, line)
-                        do update set
-                          home = excluded.home,
-                          away = excluded.away,
-                          match_id = excluded.match_id,
-                          run_id = excluded.run_id,
-                          created_at_utc = excluded.created_at_utc,
-                          odds = excluded.odds,
-                          book = excluded.book,
-                          books_count = excluded.books_count,
-                          lambda_home = excluded.lambda_home,
-                          lambda_away = excluded.lambda_away,
-                          p_home = excluded.p_home,
-                          p_draw = excluded.p_draw,
-                          p_away = excluded.p_away,
-                          p_hat = excluded.p_hat,
-                          p_implied = excluded.p_implied,
-                          edge = excluded.edge,
-                          ev = excluded.ev,
-                          hh_games = excluded.hh_games,
-                          aa_games = excluded.aa_games,
-                          decision = excluded.decision,
-                          flags = excluded.flags,
-                          bet = excluded.bet,
-                          status = excluded.status,
-                          extra_json = excluded.extra_json,
-                          created_at = now()
-                        """,
-                        values,
-                    )
-                else:
-                    cur.executemany(
-                        """
-                        insert into picks_rows
-                        (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet, extra_json)
-                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                          on conflict (league, day, kickoff_utc, home, away, market, pick, line)
-                        do update set
-                          home = excluded.home,
-                          away = excluded.away,
-                          match_id = excluded.match_id,
-                          run_id = excluded.run_id,
-                          created_at_utc = excluded.created_at_utc,
-                          odds = excluded.odds,
-                          book = excluded.book,
-                          books_count = excluded.books_count,
-                          lambda_home = excluded.lambda_home,
-                          lambda_away = excluded.lambda_away,
-                          p_home = excluded.p_home,
-                          p_draw = excluded.p_draw,
-                          p_away = excluded.p_away,
-                          p_hat = excluded.p_hat,
-                          p_implied = excluded.p_implied,
-                          edge = excluded.edge,
-                          ev = excluded.ev,
-                          hh_games = excluded.hh_games,
-                          aa_games = excluded.aa_games,
-                          decision = excluded.decision,
-                          flags = excluded.flags,
-                          bet = excluded.bet,
-                          extra_json = excluded.extra_json,
-                          created_at = now()
-                        """,
-                        values,
-                    )
-            else:
-                if has_status:
-                    cur.executemany(
-                        """
-                        insert into picks_rows
-                        (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet, status)
-                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                          on conflict (league, day, kickoff_utc, home, away, market, pick, line)
-                        do update set
-                          home = excluded.home,
-                          away = excluded.away,
-                          match_id = excluded.match_id,
-                          run_id = excluded.run_id,
-                          created_at_utc = excluded.created_at_utc,
-                          odds = excluded.odds,
-                          book = excluded.book,
-                          books_count = excluded.books_count,
-                          lambda_home = excluded.lambda_home,
-                          lambda_away = excluded.lambda_away,
-                          p_home = excluded.p_home,
-                          p_draw = excluded.p_draw,
-                          p_away = excluded.p_away,
-                          p_hat = excluded.p_hat,
-                          p_implied = excluded.p_implied,
-                          edge = excluded.edge,
-                          ev = excluded.ev,
-                          hh_games = excluded.hh_games,
-                          aa_games = excluded.aa_games,
-                          decision = excluded.decision,
-                          flags = excluded.flags,
-                          bet = excluded.bet,
-                          status = excluded.status,
-                          created_at = now()
-                        """,
-                        values,
-                    )
-                else:
-                    cur.executemany(
-                        """
-                        insert into picks_rows
-                        (league, day, match_id, run_id, created_at_utc, kickoff_utc, home, away, market, pick, line, odds, book, books_count, lambda_home, lambda_away, p_home, p_draw, p_away, p_hat, p_implied, edge, ev, hh_games, aa_games, decision, flags, result, bet)
-                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                          on conflict (league, day, kickoff_utc, home, away, market, pick, line)
-                        do update set
-                          home = excluded.home,
-                          away = excluded.away,
-                          match_id = excluded.match_id,
-                          run_id = excluded.run_id,
-                          created_at_utc = excluded.created_at_utc,
-                          odds = excluded.odds,
-                          book = excluded.book,
-                          books_count = excluded.books_count,
-                          lambda_home = excluded.lambda_home,
-                          lambda_away = excluded.lambda_away,
-                          p_home = excluded.p_home,
-                          p_draw = excluded.p_draw,
-                          p_away = excluded.p_away,
-                          p_hat = excluded.p_hat,
-                          p_implied = excluded.p_implied,
-                          edge = excluded.edge,
-                          ev = excluded.ev,
-                          hh_games = excluded.hh_games,
-                          aa_games = excluded.aa_games,
-                          decision = excluded.decision,
-                          flags = excluded.flags,
-                          bet = excluded.bet,
-                          created_at = now()
-                        """,
-                        values,
-                    )
+                sql_cols.append("extra_json")
+                
+            cols_str = ", ".join(sql_cols)
+            phs_str = ", ".join(["%s"] * len(sql_cols))
+            
+            # UPDATE clause
+            conflict_keys = {"league", "day", "kickoff_utc", "home", "away", "market", "pick", "line"}
+            update_assignments = []
+            for c in sql_cols:
+                if c not in conflict_keys:
+                    update_assignments.append(f"{c} = excluded.{c}")
+            update_assignments.append("created_at = now()")
+            set_clause = ", ".join(update_assignments)
+            
+            if values:
+                cur.executemany(
+                    f"""
+                    insert into picks_rows ({cols_str})
+                    values ({phs_str})
+                    on conflict (league, day, kickoff_utc, home, away, market, pick, line)
+                    do update set {set_clause}
+                    """,
+                    values
+                )
+            # -------------------------------------------------------------
+            
             conn.commit()
     return len(rows)
 

@@ -15,6 +15,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
+from src.api_pred_utils import format_api_prediction
 
 load_dotenv()
 
@@ -1657,6 +1658,8 @@ def main() -> None:
         primary_key = _pick_key(primary_pick) if primary_pick else None
         saved_keys: Set[Tuple[Any, Any, Any, Any]] = set()
 
+        api_text = format_api_prediction(ctx)
+
         for best_pick, decision in rows:
             row_books_count = books_count_by_market.get(best_pick.get("market", ""), 0)
             row_flags = list(flags)
@@ -1710,6 +1713,7 @@ def main() -> None:
                 ",".join(sorted(set(row_flags))),
                 str(bet_level),
                 "",
+                api_text,
             ]))
 
         out.append({

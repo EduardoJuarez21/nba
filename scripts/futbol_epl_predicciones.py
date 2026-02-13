@@ -16,6 +16,8 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
  
 from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
+from src.api_pred_utils import format_api_prediction
+from src.api_pred_utils import format_api_prediction
 
 load_dotenv()
 
@@ -838,6 +840,7 @@ TSV_HEADER = "\t".join([
     "flags",
     "bet",
     "result",
+    "api_consensus",
 ])
 
 def _uniq_keep_order(items: List[str]) -> List[str]:
@@ -1645,6 +1648,8 @@ def main() -> None:
                 except Exception:
                     odds_str = str(odds_val)
 
+            api_text = format_api_prediction(ctx)
+
             tsv_lines.append(
                 "\t".join([
                     run_id,
@@ -1677,6 +1682,7 @@ def main() -> None:
                     flags_str,
                     str(bet_level),
                     "",
+                    api_text,
                 ])
             )
 

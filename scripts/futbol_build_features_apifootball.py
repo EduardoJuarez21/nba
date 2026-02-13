@@ -237,6 +237,47 @@ def _h2h_summary(
     return summary
 
 
+def _extract_api_predictions(predictions_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Parsea la respuesta de /predictions para extraer:
+    - advice
+    - winner_id (o win_or_draw)
+    - prob_home, prob_draw, prob_away
+    """
+    if not predictions_payload:
+        return {}
+
+    # La respuesta es una lista, normalmente 1 elemento por fixture
+    resp = predictions_payload.get("response") or []
+    if not resp:
+        return {}
+
+    item = resp[0]
+    preds = item.get("predictions") or {}
+    winner = preds.get("winner") or {}
+    
+    # Probabilidades vienen como strings "45%"
+    percent = preds.get("percent") or {}
+    
+    def _parse_pct(val):
+        if not val or not isinstance(val, str):
+            return None
+        return float(val.replace("%", "")) / 100.0
+
+    return {
+        "api_advice": preds.get("advice"),
+        "api_winner_id": winner.get("id"),
+        "api_winner_name": winner.get("name"),
+        "api_win_or_draw": True if "win or draw" in (winner.get("comment") or "").lower() else False,
+        "api_prob_home": _parse_pct(percent.get("home")),
+        "api_prob_draw": _parse_pct(percent.get("draw")),
+        "api_prob_away": _parse_pct(percent.get("away")),
+        "api_goals_home": _parse_stat_value(preds.get("goals", {}).get("home")),
+        "api_goals_away": _parse_stat_value(preds.get("goals", {}).get("away")),
+    }
+
+
+
 def main() -> None:
     load_dotenv(override=False)
 
@@ -458,6 +499,7 @@ def main() -> None:
         lineups_payload = enriched_match.get("lineups") or {}
         injuries_payload = enriched_match.get("injuries") or {}
         stats_payload = enriched_match.get("fixture_statistics") or {}
+        predictions_payload = enriched_match.get("predictions") or {}
         h2h_payload = enriched_match.get("head2head") or {}
 
         lineups_map = _lineups_by_team(lineups_payload)
@@ -528,6 +570,7 @@ def main() -> None:
                     "away_rest_days": away_rest_days,
                     "home_xg": _build_xg_stats(team_history.get(home, []), kickoff, form_n) if kickoff and home else None,
                     "away_xg": _build_xg_stats(team_history.get(away, []), kickoff, form_n) if kickoff and away else None,
+                    "api_predictions": _extract_api_predictions(predictions_payload),
                 },
             }
         )

@@ -3,7 +3,7 @@ import math
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -142,6 +142,29 @@ def _sanitize_utc_kickoff(raw: str) -> str:
         parts = s.split("T")
         s = parts[0] + "T" + parts[-1]
     return s
+
+
+def _parse_et_status(date_str: str, status_str: str) -> str:
+    """
+    Intenta parsear '7:30 pm ET' usando el día actual para generar un UTC válido.
+    Asume ET ~ UTC-5 (Standard) en invierno, o UTC-4 en verano.
+    Por simplicidad y dado que estamos en FEB, usaremos +5h (EST).
+    """
+    if not status_str or "ET" not in status_str:
+        return ""
+    
+    # "7:30 pm ET" -> "7:30 pm"
+    s = status_str.replace("ET", "").strip()
+    try:
+        t = datetime.strptime(s, "%I:%M %p") # 19:30
+        d = datetime.strptime(date_str, "%Y-%m-%d")
+        # Combina fecha y hora local ET
+        dt_et = d.replace(hour=t.hour, minute=t.minute, second=0)
+        # EST = UTC-5 -> UTC = EST+5
+        dt_utc = dt_et + timedelta(hours=5)
+        return dt_utc.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
+    except Exception:
+        return ""
 
 
 def _stake_units(p_hat: float | None, odds: float | None) -> float:
@@ -850,6 +873,13 @@ def main() -> None:
         home = match.get("home") or ""
         away = match.get("away") or ""
         kickoff = _sanitize_utc_kickoff(match.get("utc_kickoff") or "")
+
+        # PATCH: Si viene '00:00:00', intentamos rescatar la hora del status (ej: 7:30 pm ET)
+        if "00:00:00" in kickoff:
+            st = match.get("status") or ""
+            fixed = _parse_et_status(DAY, st)
+            if fixed:
+                kickoff = fixed
 
         # id preferido: game_id / match_id / id; fallback por llave estable
         match_id = match.get("game_id") or match.get("match_id") or match.get("id")

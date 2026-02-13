@@ -32,6 +32,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
+from src.api_pred_utils import format_api_prediction
 
 load_dotenv()
 
@@ -749,6 +750,7 @@ def main() -> None:
         "flags",
         "bet",
         "result",
+        "api_consensus",
     ]
 
     if not ctx_data:
@@ -1455,6 +1457,8 @@ def main() -> None:
             base_flags.append("ODDS_SWAPPED")
         saved_keys: Set[Tuple[Any, Any, Any, Any]] = set()
 
+        api_text = format_api_prediction(ctx)
+
         for best_pick, decision, row_flags in rows:
             flags = base_flags + (row_flags or [])
             if primary_key and _pick_key(best_pick) == primary_key:
@@ -1495,7 +1499,9 @@ def main() -> None:
                         decision,
                         ",".join(flags),
                         str(bet_level),
+                        str(bet_level),
                         "",
+                        api_text,
                     ]
                 )
             )

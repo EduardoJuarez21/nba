@@ -119,6 +119,7 @@ def main() -> None:
         url_injuries = f"{base}/injuries"
         url_players = f"{base}/players"
         url_stats = f"{base}/fixtures/statistics"
+        url_predictions = f"{base}/predictions"
         url_h2h = f"{base}/fixtures/headtohead"
 
         lineups = _get_json_cached(url_lineups, {"fixture": match_id}, headers, cache_dir)
@@ -128,6 +129,8 @@ def main() -> None:
         players = _get_json_cached(url_players, {"fixture": match_id}, headers, cache_dir)
         time.sleep(sleep_seconds)
         statistics = _get_json_cached(url_stats, {"fixture": match_id}, headers, cache_dir)
+        time.sleep(sleep_seconds)
+        predictions = _get_json_cached(url_predictions, {"fixture": match_id}, headers, cache_dir)
         time.sleep(sleep_seconds)
 
         h2h = None
@@ -148,6 +151,7 @@ def main() -> None:
                 "injuries": injuries,
                 "players": players,
                 "fixture_statistics": statistics,
+                "predictions": predictions,
                 "head2head": h2h,
                 "teams_statistics": {"home": home_stats, "away": away_stats},
                 "standings": standings,
