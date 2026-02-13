@@ -1499,7 +1499,6 @@ def main() -> None:
                         decision,
                         ",".join(flags),
                         str(bet_level),
-                        str(bet_level),
                         "",
                         api_text,
                     ]

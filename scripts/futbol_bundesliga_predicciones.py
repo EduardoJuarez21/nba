@@ -1019,7 +1019,7 @@ def main() -> None:
     out = []
     
     run_id = str(uuid.uuid4())[:8]
-    created_at_utc = datetime.utcnow().isoformat() + "Z"
+    created_at_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
     for m in matches:
         # Handle nested match object
@@ -1676,24 +1676,13 @@ def main() -> None:
         btts_decision = _decision_with_kelly(btts_decision, best_btts_pick)
 
         odds_ev, swapped = find_odds_for_match(odds_by_day, kickoff_utc, home, away)
-        if odds_ev:
-            print(f"DEBUG: Found odds for {home} vs {away}")
-        else:
-            print(f"DEBUG: NO ODDS for {home} vs {away} (UTC={kickoff_utc})")
             
         # ... logic ...
         
         candidates = []
-        # ... (skipping inside logic) ...
-        # (Need to insert print AFTER candidates generation, which is huge block)
-        # Instead, I'll insert print before rows assignment or after loop.
-        
-        # Let's target the end of loop.
         match_label = f"{home} vs {away}"
-        print(f"DEBUG: Candidates count: {len(candidates)}")
         pairs = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision), (best_btts_pick, btts_decision)]
         rows = pairs
-        print(f"DEBUG: Rows count: {len(rows)}")
         
         if ONE_PICK_PER_MATCH:
             bet_rows = [r for r in pairs if str(r[1] or "").startswith("BET")]
@@ -1761,10 +1750,9 @@ def main() -> None:
             if bet_level == 0 and str(decision or "").startswith("BET"):
                 decision = "NO_BET_KELLY"
 
-            p_imp_raw = best_pick.get("p_implied_raw")
-            p_imp_vf = best_pick.get("p_implied_vigfree")
+            p_implied = best_pick.get("p_implied")
+            edge = best_pick.get("edge")
             edge_raw = best_pick.get("edge_raw")
-            edge_vf = best_pick.get("edge_vigfree")
 
             tsv_lines.append("\t".join([
                 run_id,
@@ -1786,15 +1774,13 @@ def main() -> None:
                 f'{probs["p_draw"]:.4f}',
                 f'{probs["p_away"]:.4f}',
                 f'{best_pick["p_hat"]:.4f}' if best_pick.get("p_hat") is not None else "",
-                f'{float(p_imp_raw):.4f}' if p_imp_raw is not None else "",
-                f'{float(p_imp_vf):.4f}' if p_imp_vf is not None else "",
+                f'{float(p_implied):.4f}' if p_implied is not None else "",
+                f'{float(edge):.4f}' if edge is not None else "",
                 f'{float(edge_raw):.4f}' if edge_raw is not None else "",
-                f'{float(edge_vf):.4f}' if edge_vf is not None else "",
                 "" if best_pick.get("ev") is None else f'{float(best_pick["ev"]):.4f}',
                 "" if best_pick.get("kelly_pct") is None else f'{best_pick["kelly_pct"]:.2f}',
                 str(hh_games),
                 str(aa_games),
-                str(games_eff),
                 decision,
                 ",".join(sorted(set(row_flags))),
                 str(bet_level),
