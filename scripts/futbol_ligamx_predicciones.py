@@ -117,10 +117,10 @@ LIGAMX_CONFIG = {
 
     # betting rules
     "ODDS_MIN": 1.30,
-    "P_MIN_ML": 0.45,
+    "P_MIN_ML": 0.42,
     "EV_MIN_ML": 0.02,
     "P_MIN_OU": 0.46,
-    "EV_MIN_OU": 0.04,
+    "EV_MIN_OU": 0.03,
 
     # BTTS separado
     "P_MIN_BTTS": 0.48,
@@ -137,7 +137,7 @@ LIGAMX_CONFIG = {
     "KELLY_FRACTION": 0.10,
 
     # Liga MX: pide un poquito más de sample para ML
-    "MIN_GAMES_SPLIT": 6,
+    "MIN_GAMES_SPLIT": 4,
 
     # anclaje a mercado (evita falsos value con sample corto)
     "ANCHOR_TO_MARKET": True,
@@ -258,11 +258,11 @@ def p_min_ml_for_odds(odds: float) -> float:
     """
     o = float(odds or 0.0)
     if o >= 3.0:
-        return 0.38
+        return 0.35
     if o >= 2.40:
-        return 0.42
+        return 0.39
     if o >= 2.00:
-        return 0.45
+        return 0.42
     return P_MIN_ML  # default (favoritos)
 
 def parse_iso_z(s: str) -> datetime:
