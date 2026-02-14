@@ -1688,7 +1688,7 @@ def main() -> None:
             bet_rows = [r for r in pairs if str(r[1] or "").startswith("BET")]
             if bet_rows:
                 primary = max(bet_rows, key=lambda r: ((r[0].get("ev") if r[0].get("ev") is not None else -9999.0), (r[0].get("p_hat") if r[0].get("p_hat") is not None else 0.0)))
-                rows = [(primary[0], "BET_PRIMARY")]
+                rows = [(primary[0], "BET_PRIMARY", primary[2])]
             else:
                 if not WRITE_NO_BET:
                     rows = []
@@ -1709,10 +1709,10 @@ def main() -> None:
         def _pick_key(pick: Dict[str, Any]) -> Tuple[Any, Any, Any, Any]:
             return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
 
-        def _pick_primary(rows_list: List[Tuple[Dict[str, Any], str]]) -> Optional[Dict[str, Any]]:
+        def _pick_primary(rows_list: List[Tuple[Dict[str, Any], str, List[str]]]) -> Optional[Dict[str, Any]]:
             best_pick = None
             best_p = None
-            for pick, _ in rows_list:
+            for pick, _, _ in rows_list:
                 odds = pick.get("odds")
                 p_hat = pick.get("p_hat")
                 if odds is None or p_hat is None:
