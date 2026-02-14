@@ -1508,24 +1508,25 @@ def main() -> None:
                 p_min = P_MIN_OU
                 ev_min = EV_MIN_OU
 
-            decision_suffix = None
-
+            # flags logic extracted
+            flags: List[str] = []
+            
             # book quality
             books_count = books_count_by_market.get(market, 0)
             if books_count < MIN_BOOKS_BET:
-                decision_suffix = _append_suffix(decision_suffix, "LOW_BOOKS")
+                flags.append("LOW_BOOKS")
 
-            # odds completeness/sanity flags (soft, but becomes hard block below)
+            # odds completeness/sanity flags
             if market == "ML":
                 if not ml_odds_complete:
-                    decision_suffix = _append_suffix(decision_suffix, "ODDS_INCOMPLETE")
+                    flags.append("ODDS_INCOMPLETE")
                 if not ml_odds_sane:
-                    decision_suffix = _append_suffix(decision_suffix, "ODDS_BROKEN")
+                    flags.append("ODDS_BROKEN")
             if market == "BTTS":
                 if not btts_odds_complete:
-                    decision_suffix = _append_suffix(decision_suffix, "ODDS_INCOMPLETE")
+                    flags.append("ODDS_INCOMPLETE")
                 if not btts_odds_sane:
-                    decision_suffix = _append_suffix(decision_suffix, "ODDS_BROKEN")
+                    flags.append("ODDS_BROKEN")
 
             bettable: List[Dict[str, Any]] = []
             for c in cand_list:
@@ -1535,8 +1536,8 @@ def main() -> None:
                 if market == "OU" and str(c.get("pick")) == "UNDER":
                     line_val = c.get("line")
                     if line_val is not None and under_tail_block(float(line_val), p_tail_ge5, p_tail_ge6):
-                        decision_suffix = _append_suffix(decision_suffix, "TAIL_BLOCK")
-                        continue
+                        # flags.append("TAIL_BLOCK") # logic specific to candidate
+                        pass
                 if odds is None or ev is None or p_hat is None:
                     continue
 
@@ -1558,7 +1559,7 @@ def main() -> None:
                 if odds >= 3.0:
                     edge_vf = c.get("edge_vigfree")
                     edge_raw = c.get("edge_raw")
-                    edge_check = edge_vf if edge_vf is not None else edge_raw
+                    edge_check = edge_vf if edge_vf is not None else edge_check
                     if edge_check is not None and float(edge_check) > EDGE_MAX:
                         continue
                     if float(ev) > EV_MAX:
@@ -1566,7 +1567,7 @@ def main() -> None:
 
                 bettable.append(c)
 
-            # bloqueos duros (NEW: books para TODOS)
+            # bloqueos duros
             if books_count < MIN_BOOKS_BET:
                 bettable = []
             if market == "ML" and (not ml_odds_complete or not ml_odds_sane):
@@ -1575,15 +1576,14 @@ def main() -> None:
                 bettable = []
 
             if bettable:
-                return max(bettable, key=lambda x: (x.get("p_hat", 0.0), x.get("ev", -9999.0))), "BET"
+                return max(bettable, key=lambda x: (x.get("p_hat", 0.0), x.get("ev", -9999.0))), "BET", flags
 
             if cand_list:
                 best = max(cand_list, key=lambda x: (x.get("p_hat", 0.0), (x.get("ev") if x.get("ev") is not None else -9999.0)))
-                if decision_suffix:
-                    return best, f"NO_BET_{decision_suffix}"
-                return best, "NO_BET"
+                return best, "NO_BET", flags
 
             # fallback sin odds
+            flags.append("NO_ODDS")
             if market == "ML":
                 ml_best = max([("HOME", probs["p_home"]), ("DRAW", probs["p_draw"]), ("AWAY", probs["p_away"])], key=lambda x: x[1])
                 return ({
@@ -1599,7 +1599,7 @@ def main() -> None:
                     "edge_raw": None,
                     "edge_vigfree": None,
                     "ev": None,
-                }, "LEAN_NO_ODDS")
+                }, "LEAN_NO_ODDS", flags)
 
             if market == "BTTS":
                 btts_pick = "YES" if probs["p_btts_yes"] >= probs["p_btts_no"] else "NO"
@@ -1617,7 +1617,7 @@ def main() -> None:
                     "edge_raw": None,
                     "edge_vigfree": None,
                     "ev": None,
-                }, "LEAN_NO_ODDS")
+                }, "LEAN_NO_ODDS", flags)
 
             best_ou = None
             for line in OU_LINES:
@@ -1639,15 +1639,15 @@ def main() -> None:
                         "edge_vigfree": None,
                         "ev": None,
                     }
-            return best_ou, "LEAN_NO_ODDS"
+            return best_ou, "LEAN_NO_ODDS", flags
 
         ml_candidates = [c for c in candidates if c["market"] == "ML"]
         ou_candidates = [c for c in candidates if c["market"] == "OU"]
         btts_candidates = [c for c in candidates if c["market"] == "BTTS"]
 
-        best_ml_pick, ml_decision = pick_best("ML", ml_candidates, books_count_by_market, ml_odds_complete, ml_odds_sane, btts_odds_complete, btts_odds_sane)
-        best_ou_pick, ou_decision = pick_best("OU", ou_candidates, books_count_by_market, ml_odds_complete, ml_odds_sane, btts_odds_complete, btts_odds_sane)
-        best_btts_pick, btts_decision = pick_best("BTTS", btts_candidates, books_count_by_market, ml_odds_complete, ml_odds_sane, btts_odds_complete, btts_odds_sane)
+        best_ml_pick, ml_decision, ml_flags = pick_best("ML", ml_candidates, books_count_by_market, ml_odds_complete, ml_odds_sane, btts_odds_complete, btts_odds_sane)
+        best_ou_pick, ou_decision, ou_flags = pick_best("OU", ou_candidates, books_count_by_market, ml_odds_complete, ml_odds_sane, btts_odds_complete, btts_odds_sane)
+        best_btts_pick, btts_decision, btts_flags = pick_best("BTTS", btts_candidates, books_count_by_market, ml_odds_complete, ml_odds_sane, btts_odds_complete, btts_odds_sane)
 
         def _bet_level_from_kelly(pick: Dict[str, Any]) -> int:
             kelly_pct = pick.get("kelly_pct")
@@ -1681,7 +1681,7 @@ def main() -> None:
         
         candidates = []
         match_label = f"{home} vs {away}"
-        pairs = [(best_ml_pick, ml_decision), (best_ou_pick, ou_decision), (best_btts_pick, btts_decision)]
+        pairs = [(best_ml_pick, ml_decision, ml_flags), (best_ou_pick, ou_decision, ou_flags), (best_btts_pick, btts_decision, btts_flags)]
         rows = pairs
         
         if ONE_PICK_PER_MATCH:
@@ -1735,9 +1735,9 @@ def main() -> None:
 
         api_text = format_api_prediction(ctx)
 
-        for best_pick, decision in rows:
+        for best_pick, decision, pick_flags in rows:
             row_books_count = books_count_by_market.get(best_pick.get("market", ""), 0)
-            row_flags = list(flags)
+            row_flags = list(flags) + (pick_flags or [])
             if row_books_count < MIN_BOOKS_BET:
                 row_flags.append("LOW_BOOKS")
             if primary_key and _pick_key(best_pick) == primary_key:

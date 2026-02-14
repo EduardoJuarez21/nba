@@ -1272,7 +1272,7 @@ def main() -> None:
                     ),
                 )
                 if decision_suffix:
-                    return best, f"NO_BET_{decision_suffix}", flags
+                    return best, "NO_BET", flags
                 return best, "NO_BET", flags
 
             # fallback: sin odds/candidatos
