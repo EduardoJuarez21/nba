@@ -53,11 +53,11 @@ LALIGA_CONFIG = {
 
     # betting rules (para etiquetar)
     "ODDS_MIN": 1.30,
-    "P_MIN_ML": 0.50,
+    "P_MIN_ML": 0.42,
     "EV_MIN_ML": 0.02,
-    "P_MIN_OU": 0.50,
+    "P_MIN_OU": 0.46,
     "EV_MIN_OU": 0.04,
-    "P_MIN_BTTS": 0.48,
+    "P_MIN_BTTS": 0.46,
     "EV_MIN_BTTS": 0.03,
 
     # guardrails
@@ -1268,24 +1268,41 @@ def main() -> None:
             return (pick.get("market"), pick.get("pick"), pick.get("line"), pick.get("odds"))
 
         def _pick_primary(rows_list: List[Tuple[Dict[str, Any], str]]) -> Optional[Dict[str, Any]]:
-            best_pick = None
-            best_p = None
+            # New logic: Best EV, subject to min probability guardrail
+            # We want value, but not extreme longshots as "primary".
+            # Let's demand p_hat >= 0.35 to consider it "primary worthy" if it has great EV.
+            
+            candidates = []
             for pick, _ in rows_list:
                 odds = pick.get("odds")
                 p_hat = pick.get("p_hat")
-                if odds is None or p_hat is None:
+                ev = pick.get("ev")
+                
+                if odds is None or p_hat is None or ev is None:
                     continue
                 try:
                     odds_val = float(odds)
                     p_val = float(p_hat)
+                    ev_val = float(ev)
                 except Exception:
                     continue
-                if odds_val < 1.6:
+                
+                # Filter out extreme junk / too risky for primary
+                if odds_val < 1.01: # existing sanity
                     continue
-                if best_pick is None or p_val > best_p:
-                    best_pick = pick
-                    best_p = p_val
-            return best_pick
+                if p_val < 0.35: # Min probability for primary
+                    continue
+                    
+                candidates.append((pick, ev_val, p_val))
+            
+            if not candidates:
+                return None
+                
+            # Sort by EV descending
+            # If EV is very close, prefer higher probability
+            candidates.sort(key=lambda x: (x[1], x[2]), reverse=True)
+            
+            return candidates[0][0]
 
         primary_pick = _pick_primary(rows)
         primary_key = _pick_key(primary_pick) if primary_pick else None
