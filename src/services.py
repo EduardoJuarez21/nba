@@ -796,6 +796,7 @@ def _db_put_picks_rows_match(league: str, day: str, tsv_text: str, match_id: int
             return 0
         with conn.cursor() as cur:
             has_extra_json = _db_has_column(conn, "picks_rows", "extra_json")
+            has_status = _db_has_column(conn, "picks_rows", "status")
             cur.execute(
                 """
                 delete from picks_rows
@@ -805,46 +806,7 @@ def _db_put_picks_rows_match(league: str, day: str, tsv_text: str, match_id: int
                 """,
                 (league, day, match_id),
             )
-            values = []
-            for r in rows:
-                extra_value = None
-                if has_extra_json and r.get("extra_json") is not None:
-                    extra_value = Json(r.get("extra_json"))
-                base = (
-                    league,
-                    day,
-                    r["match_id"],
-                    r["run_id"],
-                    r["created_at_utc"],
-                    r["kickoff_utc"],
-                    r["home"],
-                    r["away"],
-                    r["market"],
-                    r["pick"],
-                    r["line"],
-                    r["odds"],
-                    r["book"],
-                    r["books_count"],
-                    r["lambda_home"],
-                    r["lambda_away"],
-                    r["p_home"],
-                    r["p_draw"],
-                    r["p_away"],
-                    r["p_hat"],
-                    r["p_implied"],
-                    r["edge"],
-                    r["ev"],
-                    r["hh_games"],
-                    r["aa_games"],
-                    r["decision"],
-                    r["flags"],
-                    r["result"],
-                    r["bet"],
-                )
-                if has_status:
-                    values.append(base + (1, extra_value) if has_extra_json else base + (1,))
-                else:
-                    values.append(base + (extra_value,) if has_extra_json else base)
+
 
             # --- DYNAMIC SQL CONSTRUCTION (Same as _db_put_picks_rows) ---
             cols = [

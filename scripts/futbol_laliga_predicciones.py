@@ -57,8 +57,8 @@ LALIGA_CONFIG = {
     "EV_MIN_ML": 0.02,
     "P_MIN_OU": 0.46,
     "EV_MIN_OU": 0.04,
-    "P_MIN_BTTS": 0.46,
-    "EV_MIN_BTTS": 0.03,
+    "P_MIN_BTTS": 0.55,
+    "EV_MIN_BTTS": 0.04,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
