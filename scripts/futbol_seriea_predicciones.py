@@ -83,7 +83,7 @@ SERIEA_CONFIG = {
     "P_MIN_BTTS": 0.46,
     "EV_MIN_BTTS": 0.03,
     "EDGE_MIN_BTTS": 0.03,
-    "ODDS_MIN_BTTS": 1.75,
+
     # guardrails
     "ODDS_MAX_ML": 4.50,
     "EDGE_MAX": 0.20,
@@ -92,7 +92,7 @@ SERIEA_CONFIG = {
     # anchoring
     "ANCHOR_TO_MARKET": True,
     "ANCHOR_K": 20.0,
-    "ANCHOR_K_BTTS": 10.0,
+    "ANCHOR_K_BTTS": 20.0,
     "BTTS_ANCHOR_EDGE_DIFF": 0.10,
     "BTTS_ANCHOR_STRONG_FACTOR": 0.50,
     "BTTS_ANCHOR_LOW_SAMPLE_GAMES": 6,
@@ -140,7 +140,7 @@ ODDS_MIN_BTTS = float(SERIEA_CONFIG["ODDS_MIN_BTTS"])
 P_MIN_ML = float(SERIEA_CONFIG["P_MIN_ML"])
 EV_MIN_ML = float(SERIEA_CONFIG["EV_MIN_ML"])
 EV_MIN_ML_LS = float(SERIEA_CONFIG["EV_MIN_ML_LS"])
-P_MIN_OU = 0.51
+P_MIN_OU = 0.50
 EV_MIN_OU = float(SERIEA_CONFIG["EV_MIN_OU"])
 P_MIN_BTTS = 0.55
 EV_MIN_BTTS = 0.04
@@ -1159,6 +1159,41 @@ def main() -> None:
             flags: List[str] = []
             odds_min = ODDS_MIN
 
+            # Helper for robust scoring (User feedback applied)
+            def _smart_score(x: dict) -> float:
+                ev_val = x.get("ev")
+                p_val = x.get("p_hat")
+                if ev_val is None or p_val is None:
+                    return -1e9
+                try:
+                    ev_f = float(ev_val)
+                    p_f = float(p_val)
+                except Exception:
+                    return -1e9
+
+                if ev_f <= 0:
+                    return -1e9
+
+                # OU .0 lines: use effective probability (remove push mass) to avoid over-penalizing
+                if x.get("market") == "OU":
+                    line_val = x.get("line")
+                    if line_val is not None:
+                        try:
+                            l_float = float(line_val)
+                            # Check if integer line (e.g., 2.0, 3.0)
+                            if abs(l_float - round(l_float)) < 1e-9:
+                                p_push = float(x.get("p_push") or 0.0)
+                                # Denom is the non-push mass
+                                denom = max(1e-9, 1.0 - p_push)
+                                # Scale p up to conditional probability (P(Win | !Push))
+                                p_f = max(0.0, min(1.0, p_f / denom))
+                        except Exception:
+                            pass
+
+                p_f = max(0.0, min(1.0, p_f))
+                # Score = EV * sqrt(P_effective)
+                return ev_f * math.sqrt(p_f)
+
             if market == "ML":
                 p_min = 0.0
                 ev_min = EV_MIN_ML
@@ -1260,15 +1295,23 @@ def main() -> None:
                 bettable = []
 
             if bettable:
-                best = max(bettable, key=lambda x: (x.get("p_hat", 0.0), x.get("ev", -9999.0)))
+                # Equilibrium Refined V2: Robust Smart Score
+                best = max(
+                    bettable, 
+                    key=lambda x: (
+                        _smart_score(x), 
+                        float(x.get("ev") or -9999.0), 
+                        float(x.get("p_hat") or 0.0)
+                    )
+                )
                 return best, "BET", flags
 
             if cand_list:
                 best = max(
                     cand_list,
                     key=lambda x: (
-                        x.get("p_hat", 0.0),
-                        (x.get("ev") if x.get("ev") is not None else -9999.0),
+                        _smart_score(x),
+                        float(x.get("ev") or -9999.0)
                     ),
                 )
                 if decision_suffix:

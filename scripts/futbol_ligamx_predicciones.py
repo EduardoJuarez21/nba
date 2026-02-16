@@ -1558,13 +1558,14 @@ def main() -> None:
 
             # ✅ elegir por EV primero (luego edge, luego p_hat)
             if bettable:
+                # Equilibrium Refined V2: Robust Smart Score
                 best = max(
-                    bettable,
+                    bettable, 
                     key=lambda x: (
-                        float(x.get("ev") if x.get("ev") is not None else -9999.0),
-                        float(x.get("edge") if x.get("edge") is not None else -9999.0),
-                        float(x.get("p_hat") if x.get("p_hat") is not None else 0.0),
-                    ),
+                        _smart_score(x), 
+                        float(x.get("ev") or -9999.0), 
+                        float(x.get("p_hat") or 0.0)
+                    )
                 )
                 return best, "BET"
 
@@ -1573,8 +1574,8 @@ def main() -> None:
                 best = max(
                     cand_list,
                     key=lambda x: (
-                        float(x.get("ev") if x.get("ev") is not None else -9999.0),
-                        float(x.get("p_hat") if x.get("p_hat") is not None else 0.0),
+                        _smart_score(x),
+                        float(x.get("ev") or -9999.0)
                     ),
                 )
                 if decision_suffix:
