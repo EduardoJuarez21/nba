@@ -562,12 +562,20 @@ def _send_telegram_picks(
         odds = row.get("odds") or ""
         line_val = row.get("line") or ""
         decision = (row.get("decision") or "").upper()
+
+        # FILTER: Only send BETs to Telegram
+        if not decision.startswith("BET"):
+            continue
+
         bet_label = "\U0001F7E2" if decision.startswith("BET") else "\u274c"
 
         entry = matches.setdefault(match, {"kickoff": kickoff, "lines": []})
         entry["lines"].append(
             {"market": market, "pick": pick, "line": line_val, "odds": odds, "bet_label": bet_label}
         )
+    
+    # Filter matches with no bets
+    matches = {m: data for m, data in matches.items() if data["lines"]}
 
     if not matches:
         return 0
