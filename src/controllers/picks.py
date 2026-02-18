@@ -146,6 +146,25 @@ def get_ligamx_picks_for_day():
     return jsonify(data)
 
 
+@picks_bp.get("/ligamxfemenil/picks/result")
+def get_ligamxfemenil_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("ligamxfemenil", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "ligamxfemenil", "day": day, "items": items}), 200
+    path = _picks_path("ligamxfemenil", day)
+    resp, code = _read_picks(path, league="ligamxfemenil", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "ligamxfemenil"
+    return jsonify(data)
+
+
 @picks_bp.get("/seriea/picks/result")
 def get_seriea_picks_for_day():
     day = _normalize_day(request.args.get("day"))
@@ -273,6 +292,25 @@ def get_brasileirao_picks_for_day():
     data = resp.get_json()
     data["day"] = day
     data["league"] = "brasileirao"
+    return jsonify(data)
+
+
+@picks_bp.get("/segundadivision/picks/result")
+def get_segundadivision_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("segundadivision", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "segundadivision", "day": day, "items": items}), 200
+    path = _picks_path("segundadivision", day)
+    resp, code = _read_picks(path, league="segundadivision", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "segundadivision"
     return jsonify(data)
 
 

@@ -15,6 +15,11 @@ LEAGUES = [
     "epl",
     "bundesliga",
     "ligue1",
+    "primeiraliga",
+    "eredivisie",
+    "brasileirao",
+    "segundadivision",
+    "ligamxfemenil",
     "ligamx",
 ]
 
@@ -24,6 +29,11 @@ SCRIPTS = {
     "epl": "futbol_epl_predicciones.py",
     "bundesliga": "futbol_bundesliga_predicciones.py",
     "ligue1": "futbol_ligue1_predicciones.py",
+    "primeiraliga": "futbol_primeiraliga_predicciones.py",
+    "eredivisie": "futbol_eredivisie_predicciones.py",
+    "brasileirao": "futbol_brasileirao_predicciones.py",
+    "segundadivision": "futbol_segundadivision_predicciones.py",
+    "ligamxfemenil": "futbol_ligamxfemenil_predicciones.py",
     "ligamx": "futbol_ligamx_predicciones.py",
 }
 

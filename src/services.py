@@ -1,4 +1,4 @@
-import os
+﻿import os
 import re
 import threading
 import unicodedata
@@ -84,6 +84,7 @@ def _apply_league_env(league: str) -> None:
         "epl": {"competition_code": "PL", "odds_sport": "soccer_epl"},
         "laliga": {"competition_code": "PD", "odds_sport": "soccer_spain_la_liga"},
         "ligamx": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
+        "ligamxfemenil": {"competition_code": "LMX", "odds_sport": "soccer_mexico_ligamx"},
         "seriea": {"competition_code": "SA", "odds_sport": "soccer_italy_serie_a"},
         "bundesliga": {"competition_code": "BL1", "odds_sport": "soccer_germany_bundesliga"},
         "ligue1": {"competition_code": "FL1", "odds_sport": "soccer_france_ligue_1"},
@@ -91,6 +92,7 @@ def _apply_league_env(league: str) -> None:
         "primeiraliga": {"competition_code": "PPL", "odds_sport": "soccer_portugal_primeira_liga"},
         "eredivisie": {"competition_code": "DED", "odds_sport": "soccer_netherlands_eredivisie"},
         "brasileirao": {"competition_code": "BSA", "odds_sport": "soccer_brazil_campeonato"},
+        "segundadivision": {"competition_code": "SD", "odds_sport": "soccer_spain_segunda_division"},
         "championsleague": {"competition_code": "CL", "odds_sport": "soccer_uefa_champs_league"},
         "euro": {"competition_code": "EC", "odds_sport": "soccer_uefa_euro"},
         "worldcup": {"competition_code": "WC", "odds_sport": "soccer_fifa_world_cup"},
@@ -113,6 +115,7 @@ def list_soccer_leagues() -> list[str]:
         "epl",
         "laliga",
         "ligamx",
+        "ligamxfemenil",
         "seriea",
         "bundesliga",
         "ligue1",
@@ -120,6 +123,7 @@ def list_soccer_leagues() -> list[str]:
         "primeiraliga",
         "eredivisie",
         "brasileirao",
+        "segundadivision",
         "championsleague",
         "euro",
         "worldcup",
@@ -581,11 +585,16 @@ def _send_telegram_picks(
         return 0
     league_labels = {
         "ligamx": "Liga MX",
+        "ligamxfemenil": "Liga MX Femenil",
         "epl": "EPL",
         "laliga": "La Liga",
         "seriea": "Serie A",
         "bundesliga": "Bundesliga",
         "ligue1": "Ligue 1",
+        "primeiraliga": "Primeira Liga",
+        "eredivisie": "Eredivisie",
+        "brasileirao": "Brasileirao",
+        "segundadivision": "Segunda Division",
         "facup": "FA Cup",
         "nfl": "NFL",
         "nba": "NBA",
@@ -667,8 +676,6 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
                 delete from picks_rows
                 where league = %s
                   and day = %s
-                  and market in ('ML', 'BTTS')
-                  and line is null
                 """,
                 (league, day),
             )
@@ -1366,13 +1373,12 @@ def _fetch_fixtures_soccer(league: str, day: str) -> list:
     if not api_key:
         raise ValueError("Falta API_FOOTBALL_KEY en .env")
 
-    league_id = (
-        os.getenv(f"{league.upper()}_LEAGUE_ID")
-        or os.getenv("API_FOOTBALL_LEAGUE_ID")
-        or os.getenv("LIGAMX_LEAGUE_ID")
-    )
+    league_env_key = f"{league.upper()}_LEAGUE_ID"
+    league_id = os.getenv(league_env_key)
+    if not league_id and league == "ligamx":
+        league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
     if not league_id:
-        raise ValueError(f"Falta <LEAGUE>_LEAGUE_ID para '{league}' en .env")
+        raise ValueError(f"Falta {league_env_key} en .env")
 
     base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
     season = os.getenv("API_FOOTBALL_SEASON")
@@ -1439,9 +1445,12 @@ def _fetch_calendar_apifootball(league: str, day: str | None, days_ahead: int) -
     if not api_key:
         raise ValueError("Falta API_FOOTBALL_KEY en .env")
 
-    league_id = os.getenv(f"{league.upper()}_LEAGUE_ID") or os.getenv("API_FOOTBALL_LEAGUE_ID")
+    league_env_key = f"{league.upper()}_LEAGUE_ID"
+    league_id = os.getenv(league_env_key)
+    if not league_id and league == "ligamx":
+        league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
     if not league_id:
-        raise ValueError(f"Falta <LEAGUE>_LEAGUE_ID para '{league}' en .env")
+        raise ValueError(f"Falta {league_env_key} en .env")
 
     if day:
         base_day = date.fromisoformat(day)
@@ -1503,6 +1512,7 @@ def fetch_calendar_and_store(league: str, day: str | None, days_ahead: int) -> t
         "epl",
         "laliga",
         "ligamx",
+        "ligamxfemenil",
         "seriea",
         "ligue1",
         "bundesliga",
@@ -1510,6 +1520,7 @@ def fetch_calendar_and_store(league: str, day: str | None, days_ahead: int) -> t
         "primeiraliga",
         "eredivisie",
         "brasileirao",
+        "segundadivision",
         "championsleague",
         "euro",
         "worldcup",
@@ -1841,8 +1852,12 @@ def queue_job(league: str, payload: dict | None):
     day_value = _parse_day(payload)
     if payload and isinstance(payload, dict) and payload.get("day") and not day_value:
         return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    force = False
+    if isinstance(payload, dict):
+        raw_force = payload.get("force")
+        force = str(raw_force).strip().lower() in {"1", "true", "yes", "y", "si", "on"}
     check_day = day_value or os.getenv("DAY")
-    if check_day:
+    if check_day and not force:
         print("check_day", check_day)
         if _db_has_picks_rows(league, check_day):
             return jsonify(

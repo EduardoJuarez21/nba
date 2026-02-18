@@ -288,13 +288,12 @@ def main() -> None:
     DATA_DIR = os.getenv("DATA_DIR", "data")
 
     league = os.getenv("LEAGUE", "ligamx")
-    league_id = (
-        os.getenv(f"{league.upper()}_LEAGUE_ID")
-        or os.getenv("API_FOOTBALL_LEAGUE_ID")
-        or os.getenv("LIGAMX_LEAGUE_ID")
-    )
+    league_env_key = f"{league.upper()}_LEAGUE_ID"
+    league_id = os.getenv(league_env_key)
+    if not league_id and league == "ligamx":
+        league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
     if not league_id:
-        raise SystemExit("Falta <LEAGUE>_LEAGUE_ID o API_FOOTBALL_LEAGUE_ID en .env")
+        raise SystemExit(f"Falta {league_env_key} en .env")
 
     day = os.getenv("DAY", date.today().isoformat())
     days_ahead = int(os.getenv("DAYS_AHEAD", "0"))
