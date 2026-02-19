@@ -1,4 +1,5 @@
 import os
+import time
 import uuid
 
 from flask import Blueprint, jsonify, request
@@ -97,28 +98,53 @@ def db_picks_rows_backfill():
 
 @db_bp.post("/calendario")
 def calendario_post():
+    request_id = uuid.uuid4().hex[:8]
+    started = time.perf_counter()
     payload = request.get_json(silent=True) or {}
+    print(
+        f"[calendario:{request_id}] request "
+        f"league={payload.get('league')} day={payload.get('day')} days_ahead={payload.get('days_ahead', 0)}"
+    )
     league = (payload.get("league") or "").lower().strip()
     if not league:
+        print(f"[calendario:{request_id}] missing league")
         return jsonify({"status": "error", "error": "Falta league"}), 400
 
     day_raw = payload.get("day")
     day = _normalize_day(day_raw) if day_raw else None
     if day_raw and not day:
+        print(f"[calendario:{request_id}] invalid day format day={day_raw}")
         return jsonify({"status": "error", "error": "Formato invalido para day. Usa YYYY-MM-DD."}), 400
 
     days_ahead = payload.get("days_ahead", 0)
     try:
         days_ahead = int(days_ahead)
     except (TypeError, ValueError):
+        print(f"[calendario:{request_id}] invalid days_ahead value={payload.get('days_ahead')}")
         return jsonify({"status": "error", "error": "days_ahead invalido"}), 400
     if days_ahead < 0:
+        print(f"[calendario:{request_id}] negative days_ahead={days_ahead}")
         return jsonify({"status": "error", "error": "days_ahead no puede ser negativo"}), 400
 
     try:
+        print(
+            f"[calendario:{request_id}] fetching calendar "
+            f"league={league} day={day} days_ahead={days_ahead}"
+        )
         fixtures, saved = fetch_calendar_and_store(league, day, days_ahead)
     except Exception as exc:
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        print(
+            f"[calendario:{request_id}] failed "
+            f"league={league} day={day} days_ahead={days_ahead} elapsed_ms={elapsed_ms} error={exc}"
+        )
         return jsonify({"status": "error", "error": str(exc)}), 400
+    elapsed_ms = int((time.perf_counter() - started) * 1000)
+    print(
+        f"[calendario:{request_id}] success "
+        f"league={league} day={day} days_ahead={days_ahead} "
+        f"fixtures={len(fixtures)} saved={saved} elapsed_ms={elapsed_ms}"
+    )
 
     return jsonify(
         {
