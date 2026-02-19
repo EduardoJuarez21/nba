@@ -1507,6 +1507,65 @@ def _fetch_calendar_apifootball(league: str, day: str | None, days_ahead: int) -
     return fixtures
 
 
+def _fetch_calendar_nba(day: str | None, days_ahead: int) -> list:
+    if day:
+        base_day = date.fromisoformat(day)
+    else:
+        base_day = date.today()
+    
+    fixtures = []
+    # Fetch each day in the range
+    for i in range(days_ahead + 1):
+        target_date = base_day + timedelta(days=i)
+        target_str = target_date.isoformat()
+        dates = target_str.replace("-", "")
+        url = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+        try:
+            r = requests.get(url, params={"dates": dates}, timeout=15)
+            if r.status_code >= 400:
+                print(f"[nba_calendar] API error {r.status_code} for {target_str}")
+                continue
+            data = r.json()
+            for ev in data.get("events") or []:
+                match_id = ev.get("id")
+                kickoff = ev.get("date")
+                status_raw = (ev.get("status") or {}).get("type", {}).get("state", "").lower()
+                status = "SCHEDULED"
+                if status_raw in ("pre", "scheduled"):
+                    status = "SCHEDULED"
+                elif status_raw in ("in", "live"):
+                    status = "TIMED"
+                elif status_raw in ("post", "final"):
+                    status = "FINISHED"
+
+                competitions = ev.get("competitions") or []
+                if not competitions:
+                    continue
+                comp = competitions[0]
+                competitors = comp.get("competitors") or []
+                home = next((c for c in competitors if c.get("homeAway") == "home"), {})
+                away = next((c for c in competitors if c.get("homeAway") == "away"), {})
+                home_team = (home.get("team") or {}).get("displayName") or ""
+                away_team = (away.get("team") or {}).get("displayName") or ""
+                
+                if not match_id or not kickoff or not home_team or not away_team:
+                    continue
+                    
+                fixtures.append({
+                    "match_id": match_id,
+                    "kickoff_utc": _to_utc_iso(kickoff),
+                    "status": status,
+                    "matchday": None, 
+                    "home": home_team,
+                    "away": away_team,
+                })
+        except Exception as exc:
+            print(f"[nba_calendar] Error fetching {target_str}: {exc}")
+            continue
+
+    return fixtures
+
+
 def fetch_calendar_and_store(league: str, day: str | None, days_ahead: int) -> tuple[list[dict], int]:
     soccer_leagues = {
         "epl",
@@ -1526,8 +1585,15 @@ def fetch_calendar_and_store(league: str, day: str | None, days_ahead: int) -> t
         "worldcup",
         "facup",
     }
+    league = league.lower()
+    if league == "nba":
+        fixtures = _fetch_calendar_nba(day, days_ahead)
+        saved = _db_upsert_calendar(league, fixtures)
+        return fixtures, saved
+
     if league not in soccer_leagues:
         raise ValueError(f"Calendario no soportado para liga '{league}'")
+
     fixtures = _fetch_calendar_apifootball(league, day, days_ahead)
     saved = _db_upsert_calendar(league, fixtures)
     return fixtures, saved
