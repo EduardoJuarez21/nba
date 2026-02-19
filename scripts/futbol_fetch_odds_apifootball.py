@@ -448,6 +448,70 @@ def _extract_bookmakers(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     return []
 
 
+def _fetch_bookmakers_for_fixture(
+    base: str,
+    headers: Dict[str, str],
+    cache_dir: str,
+    league_id: str,
+    season: str,
+    fixture_id: Any,
+    odds_date: str,
+    bookmaker_id: str,
+    timezone_param: str,
+) -> List[Dict[str, Any]]:
+    url = f"{base}/odds"
+    attempts: List[Dict[str, Any]] = []
+
+    # 1) Preferred request (date + bookmaker)
+    params_base = {
+        "fixture": fixture_id,
+        "league": league_id,
+        "season": season,
+    }
+    p1 = dict(params_base)
+    p1["date"] = odds_date
+    if bookmaker_id:
+        p1["bookmaker"] = bookmaker_id
+    if timezone_param:
+        p1["timezone"] = timezone_param
+    attempts.append(p1)
+
+    # 2) Same day but without bookmaker constraint (may unlock women/alt books)
+    p2 = dict(params_base)
+    p2["date"] = odds_date
+    if timezone_param:
+        p2["timezone"] = timezone_param
+    attempts.append(p2)
+
+    # 3) No date filter with preferred bookmaker
+    p3 = dict(params_base)
+    if bookmaker_id:
+        p3["bookmaker"] = bookmaker_id
+    if timezone_param:
+        p3["timezone"] = timezone_param
+    attempts.append(p3)
+
+    # 4) Broadest query: no date and no bookmaker filters
+    p4 = dict(params_base)
+    if timezone_param:
+        p4["timezone"] = timezone_param
+    attempts.append(p4)
+
+    seen = set()
+    for idx, params in enumerate(attempts, start=1):
+        key = tuple(sorted(params.items()))
+        if key in seen:
+            continue
+        seen.add(key)
+        payload = _get_json_cached(url, params, headers, cache_dir)
+        bks = _extract_bookmakers(payload)
+        if bks:
+            if idx > 1:
+                print(f"[odds] fallback hit fixture={fixture_id} attempt={idx} bookmakers={len(bks)}")
+            return bks
+    return []
+
+
 def main() -> None:
     load_dotenv(override=False)
 
@@ -521,19 +585,17 @@ def main() -> None:
             fid = fx.get("match_id")
             if not fid:
                 continue
-            url = f"{base}/odds"
-            params = {
-                "fixture": fid,
-                "league": league_id,
-                "season": season,
-                "date": odds_date,
-            }
-            if bookmaker_id:
-                params["bookmaker"] = bookmaker_id
-            if timezone_param:
-                params["timezone"] = timezone_param
-            payload = _get_json_cached(url, params, headers, cache_dir)
-            odds_by_fixture[str(fid)] = _extract_bookmakers(payload)
+            odds_by_fixture[str(fid)] = _fetch_bookmakers_for_fixture(
+                base=base,
+                headers=headers,
+                cache_dir=cache_dir,
+                league_id=league_id,
+                season=season,
+                fixture_id=fid,
+                odds_date=odds_date,
+                bookmaker_id=bookmaker_id,
+                timezone_param=timezone_param,
+            )
             time.sleep(sleep_seconds)
 
     out = []
