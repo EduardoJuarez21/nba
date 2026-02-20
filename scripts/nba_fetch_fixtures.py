@@ -168,6 +168,7 @@ def main() -> None:
     try:
         stats_data = _fetch_stats_scoreboard()
         fixtures = _fixtures_from_stats(stats_data)
+        del stats_data  # Free memory
     except Exception as stats_error:
         if not NBA_FIXTURES_ESPN_FALLBACK:
             raise SystemExit(f"Fallo NBA stats: {stats_error}") from stats_error

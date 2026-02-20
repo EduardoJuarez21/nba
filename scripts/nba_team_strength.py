@@ -160,6 +160,12 @@ def main() -> None:
     # Debug opcional: imprime headers y filas completas.
     if os.getenv("NBA_DEBUG_TEAM_STATS") == "1":
         print(json.dumps({"headers": headers, "rows": row_maps}, ensure_ascii=False, indent=2))
+    
+    # Free memory
+    del stats
+    del result
+    del row_maps
+    del rows
 
     out: List[Dict[str, Any]] = []
     for tid in sorted(team_ids):
@@ -211,6 +217,7 @@ def main() -> None:
                 "as_of": date.fromisoformat(DAY).isoformat(),
             }
         )
+        del splits  # Free inside loop
 
     Path(OUT_PATH).parent.mkdir(parents=True, exist_ok=True)
     Path(OUT_PATH).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
