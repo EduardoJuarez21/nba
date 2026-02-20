@@ -16,7 +16,7 @@ if not DAY:
 
 DEFAULT_PATH = versioned_path(LEAGUE, "fixtures", "fixtures", DAY)
 OUT_PATH = os.getenv("FIXTURES_PATH", DEFAULT_PATH)
-NBA_STATS_TIMEOUT = int(os.getenv("NBA_STATS_TIMEOUT", "30"))
+NBA_STATS_TIMEOUT = int(os.getenv("NBA_STATS_TIMEOUT", "60"))
 NBA_STATS_RETRIES = max(1, int(os.getenv("NBA_STATS_RETRIES", "3")))
 NBA_STATS_RETRY_SLEEP = float(os.getenv("NBA_STATS_RETRY_SLEEP", "2.0"))
 NBA_FIXTURES_ESPN_FALLBACK = os.getenv("NBA_FIXTURES_ESPN_FALLBACK", "1").strip().lower() in {
