@@ -1,8 +1,10 @@
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any, Dict, List
 
+import requests
 from nba_api.stats.endpoints import scoreboardv2
 
 from nba_utils import versioned_path
@@ -14,6 +16,16 @@ if not DAY:
 
 DEFAULT_PATH = versioned_path(LEAGUE, "fixtures", "fixtures", DAY)
 OUT_PATH = os.getenv("FIXTURES_PATH", DEFAULT_PATH)
+NBA_STATS_TIMEOUT = int(os.getenv("NBA_STATS_TIMEOUT", "30"))
+NBA_STATS_RETRIES = max(1, int(os.getenv("NBA_STATS_RETRIES", "3")))
+NBA_STATS_RETRY_SLEEP = float(os.getenv("NBA_STATS_RETRY_SLEEP", "2.0"))
+NBA_FIXTURES_ESPN_FALLBACK = os.getenv("NBA_FIXTURES_ESPN_FALLBACK", "1").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
 
 
 def _team_name(team: Dict[str, Any]) -> str:
@@ -33,8 +45,44 @@ def _kickoff_utc(game_date: str | None) -> str:
         return f"{raw}Z"
     return f"{raw}T00:00:00Z"
 
-def main() -> None:
-    data = scoreboardv2.ScoreboardV2(game_date=DAY).get_dict()
+
+def _row_to_map(headers: List[Any], row: List[Any]) -> Dict[str, Any]:
+    size = min(len(headers), len(row))
+    return {str(headers[i]): row[i] for i in range(size)}
+
+
+def _safe_int(value: Any) -> int | None:
+    try:
+        if value is None or value == "":
+            return None
+        return int(str(value))
+    except Exception:
+        return None
+
+
+def _fetch_stats_scoreboard() -> Dict[str, Any]:
+    last_error: Exception | None = None
+    for attempt in range(1, NBA_STATS_RETRIES + 1):
+        try:
+            return scoreboardv2.ScoreboardV2(
+                game_date=DAY,
+                timeout=NBA_STATS_TIMEOUT,
+            ).get_dict()
+        except Exception as exc:
+            last_error = exc
+            if attempt < NBA_STATS_RETRIES:
+                wait_s = NBA_STATS_RETRY_SLEEP * attempt
+                print(
+                    f"[warn] nba stats timeout/error attempt {attempt}/{NBA_STATS_RETRIES}: "
+                    f"{exc}. retry in {wait_s:.1f}s"
+                )
+                time.sleep(wait_s)
+    if last_error:
+        raise last_error
+    raise RuntimeError("No se pudo consultar NBA Stats")
+
+
+def _fixtures_from_stats(data: Dict[str, Any]) -> List[Dict[str, Any]]:
     result_sets = data.get("resultSets") or []
     sets_by_name = {rs.get("name"): rs for rs in result_sets if isinstance(rs, dict)}
     game_header = sets_by_name.get("GameHeader") or {}
@@ -47,18 +95,18 @@ def main() -> None:
 
     teams_by_id: Dict[int, Dict[str, Any]] = {}
     for row in ls_rows:
-        row_map = {ls_headers[i]: row[i] for i in range(len(ls_headers))}
+        row_map = _row_to_map(ls_headers, row)
         tid = row_map.get("TEAM_ID")
         if tid is not None:
             teams_by_id[int(tid)] = row_map
 
     fixtures: List[Dict[str, Any]] = []
     for row in gh_rows:
-        g = {gh_headers[i]: row[i] for i in range(len(gh_headers))}
-        home_id = g.get("HOME_TEAM_ID")
-        away_id = g.get("VISITOR_TEAM_ID")
-        home = teams_by_id.get(int(home_id)) if home_id is not None else {}
-        away = teams_by_id.get(int(away_id)) if away_id is not None else {}
+        g = _row_to_map(gh_headers, row)
+        home_id = _safe_int(g.get("HOME_TEAM_ID"))
+        away_id = _safe_int(g.get("VISITOR_TEAM_ID"))
+        home = teams_by_id.get(home_id) if home_id is not None else {}
+        away = teams_by_id.get(away_id) if away_id is not None else {}
         game_date = g.get("GAME_DATE_EST") or DAY
         fixtures.append(
             {
@@ -73,10 +121,63 @@ def main() -> None:
                 "away": _team_name(away),
             }
         )
+    return fixtures
+
+
+def _fixtures_from_espn() -> List[Dict[str, Any]]:
+    dates = DAY.replace("-", "")
+    r = requests.get(ESPN_SCOREBOARD, params={"dates": dates}, timeout=NBA_STATS_TIMEOUT)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Error ESPN scoreboard: {r.status_code} {r.text[:200]}")
+    data = r.json()
+
+    fixtures: List[Dict[str, Any]] = []
+    for ev in data.get("events") or []:
+        comps = ev.get("competitions") or []
+        if not comps:
+            continue
+        comp = comps[0]
+        competitors = comp.get("competitors") or []
+        home = next((c for c in competitors if c.get("homeAway") == "home"), {}) or {}
+        away = next((c for c in competitors if c.get("homeAway") == "away"), {}) or {}
+        home_team = (home.get("team") or {}).get("displayName") or ""
+        away_team = (away.get("team") or {}).get("displayName") or ""
+        if not home_team or not away_team:
+            continue
+
+        status_obj = (comp.get("status") or {}).get("type") or {}
+        status = status_obj.get("shortDetail") or status_obj.get("description") or ""
+        season = (ev.get("season") or {}).get("year") or ""
+        fixtures.append(
+            {
+                "game_id": ev.get("id"),
+                "utc_kickoff": _kickoff_utc(ev.get("date") or DAY),
+                "status": status,
+                "league": "NBA",
+                "season": season,
+                "home_team_id": _safe_int((home.get("team") or {}).get("id")),
+                "away_team_id": _safe_int((away.get("team") or {}).get("id")),
+                "home": home_team,
+                "away": away_team,
+            }
+        )
+    return fixtures
+
+def main() -> None:
+    source = "nba_stats"
+    try:
+        stats_data = _fetch_stats_scoreboard()
+        fixtures = _fixtures_from_stats(stats_data)
+    except Exception as stats_error:
+        if not NBA_FIXTURES_ESPN_FALLBACK:
+            raise SystemExit(f"Fallo NBA stats: {stats_error}") from stats_error
+        print(f"[warn] nba stats no disponible para {DAY}: {stats_error}")
+        fixtures = _fixtures_from_espn()
+        source = "espn"
 
     Path(OUT_PATH).parent.mkdir(parents=True, exist_ok=True)
     Path(OUT_PATH).write_text(json.dumps(fixtures, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"OK -> {OUT_PATH} (items={len(fixtures)})")
+    print(f"OK -> {OUT_PATH} (items={len(fixtures)}, source={source})")
 
 
 if __name__ == "__main__":
