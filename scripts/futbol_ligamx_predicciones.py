@@ -1500,6 +1500,41 @@ def main() -> None:
 
             decision_suffix = None
 
+            # Helper for robust scoring (User feedback applied)
+            def _smart_score(x: dict) -> float:
+                ev_val = x.get("ev")
+                p_val = x.get("p_hat")
+                if ev_val is None or p_val is None:
+                    return -1e9
+                try:
+                    ev_f = float(ev_val)
+                    p_f = float(p_val)
+                except Exception:
+                    return -1e9
+
+                if ev_f <= 0:
+                    return -1e9
+
+                # OU .0 lines: use effective probability (remove push mass) to avoid over-penalizing
+                if x.get("market") == "OU":
+                    line_val = x.get("line")
+                    if line_val is not None:
+                        try:
+                            l_float = float(line_val)
+                            # Check if integer line (e.g., 2.0, 3.0)
+                            if abs(l_float - round(l_float)) < 1e-9:
+                                p_push = float(x.get("p_push") or 0.0)
+                                # Denom is the non-push mass
+                                denom = max(1e-9, 1.0 - p_push)
+                                # Scale p up to conditional probability (P(Win | !Push))
+                                p_f = max(0.0, min(1.0, p_f / denom))
+                        except Exception:
+                            pass
+
+                p_f = max(0.0, min(1.0, p_f))
+                # Score = EV * sqrt(P_effective)
+                return ev_f * math.sqrt(p_f)
+
             if market == "ML":
                 sides_with_odds = {c.get("pick") for c in cand_list if c.get("odds") is not None}
                 if len(sides_with_odds) < 3:
