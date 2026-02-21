@@ -8,6 +8,8 @@ from typing import Any, Dict
 import requests
 from dotenv import load_dotenv
 
+RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+
 
 def _to_utc_iso(dt_str: str) -> str:
     dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).astimezone(timezone.utc)
@@ -31,23 +33,59 @@ def _cache_key(url: str, params: Dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 
+def _retry_delay_seconds(attempt: int, base_seconds: float, cap_seconds: float, retry_after: str | None) -> float:
+    if retry_after:
+        try:
+            delay = float(retry_after)
+            if delay > 0:
+                return min(delay, cap_seconds)
+        except ValueError:
+            pass
+    return min(cap_seconds, base_seconds * (2**attempt))
+
+
 def _get_json_cached(
     url: str,
     params: Dict[str, Any],
     headers: Dict[str, str],
     cache_dir: str,
 ) -> Dict[str, Any]:
-    r = requests.get(url, params=params, headers=headers, timeout=30)
-    if r.status_code >= 400:
+    retries = max(0, int(os.getenv("API_FOOTBALL_RETRIES", "3")))
+    base_seconds = max(0.1, float(os.getenv("API_FOOTBALL_RETRY_BASE_SECONDS", "0.8")))
+    cap_seconds = max(base_seconds, float(os.getenv("API_FOOTBALL_RETRY_MAX_SECONDS", "8.0")))
+    timeout_seconds = max(1.0, float(os.getenv("API_FOOTBALL_TIMEOUT_SECONDS", "30")))
+    last_error: str | None = None
+    for attempt in range(retries + 1):
+        try:
+            r = requests.get(url, params=params, headers=headers, timeout=timeout_seconds)
+        except requests.RequestException as exc:
+            last_error = str(exc)
+            if attempt >= retries:
+                break
+            delay = _retry_delay_seconds(attempt, base_seconds, cap_seconds, None)
+            print(f"API-Football request failed ({exc}); retry in {delay:.1f}s [{attempt + 1}/{retries}]")
+            time.sleep(delay)
+            continue
+        if r.status_code < 400:
+            return r.json()
+        if r.status_code in RETRYABLE_STATUSES and attempt < retries:
+            delay = _retry_delay_seconds(
+                attempt,
+                base_seconds,
+                cap_seconds,
+                r.headers.get("Retry-After"),
+            )
+            print(f"API-Football temporary error {r.status_code}; retry in {delay:.1f}s [{attempt + 1}/{retries}]")
+            time.sleep(delay)
+            continue
         raise SystemExit(f"API-Football error {r.status_code}: {r.text[:800]}")
-    return r.json()
+    raise SystemExit(f"API-Football request failed after retries: {last_error or 'unknown error'}")
 
 
 def main() -> None:
     load_dotenv(override=False)
 
     api_key = os.getenv("API_FOOTBALL_KEY")
-    print("api_key", api_key)
     if not api_key:
         raise SystemExit("Falta API_FOOTBALL_KEY en .env")
 

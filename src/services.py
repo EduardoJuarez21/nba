@@ -16,6 +16,8 @@ from src import main
 _jobs = {}
 _lock = threading.Lock()
 _DB_COLUMNS_CACHE: dict[tuple[str, str], bool] = {}
+_MATCH_PIPELINE_LOCKS: dict[tuple[str, str], threading.Lock] = {}
+_MATCH_PIPELINE_LOCKS_GUARD = threading.Lock()
 
 
 def _run_job(job_id: str, day_value: str | None, league: str) -> None:
@@ -1948,6 +1950,16 @@ def _run_pipeline_for_day(league: str, day: str, store_to_db: bool = True) -> st
     return "ok"
 
 
+def _get_match_pipeline_lock(league: str, day: str) -> threading.Lock:
+    key = (league.lower().strip(), day)
+    with _MATCH_PIPELINE_LOCKS_GUARD:
+        lock = _MATCH_PIPELINE_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _MATCH_PIPELINE_LOCKS[key] = lock
+        return lock
+
+
 def _filter_match_picks(items: list[dict], home: str, away: str, kickoff_utc: object, match_id: int | None) -> list[dict]:
     home_key = _normalize_team(home or "")
     away_key = _normalize_team(away or "")
@@ -2017,17 +2029,24 @@ def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
     if not day:
         return {"status": "error", "error": "No se pudo resolver el day del kickoff"}, 400
 
-    if not _db_has_picks_rows(league, day) or not _db_has_picks_rows(league, day, fixture.get("match_id")):
-        try:
-            result = _run_pipeline_for_day(league, day, store_to_db=False)
-        except Exception as exc:
-            return {"status": "error", "error": f"pipeline_failed: {exc}"}, 500
-        if result == "no_fixtures":
-            return {"status": "empty", "error": "No hay fixtures para ese dia"}, 200
-        tsv_path = _picks_path(league, day)
-        if os.path.exists(tsv_path):
-            tsv_text = open(tsv_path, "r", encoding="utf-8").read()
-            _db_put_picks_rows_match(league, day, tsv_text, match_id)
+    needs_pipeline = not _db_has_picks_rows(league, day) or not _db_has_picks_rows(league, day, fixture.get("match_id"))
+    if needs_pipeline:
+        pipeline_lock = _get_match_pipeline_lock(league, day)
+        with pipeline_lock:
+            needs_pipeline = not _db_has_picks_rows(league, day) or not _db_has_picks_rows(
+                league, day, fixture.get("match_id")
+            )
+            if needs_pipeline:
+                try:
+                    result = _run_pipeline_for_day(league, day, store_to_db=False)
+                except Exception as exc:
+                    return {"status": "error", "error": f"pipeline_failed: {exc}"}, 500
+                if result == "no_fixtures":
+                    return {"status": "empty", "error": "No hay fixtures para ese dia"}, 200
+                tsv_path = _picks_path(league, day)
+                if os.path.exists(tsv_path):
+                    tsv_text = open(tsv_path, "r", encoding="utf-8").read()
+                    _db_put_picks_rows_match(league, day, tsv_text, match_id)
 
     if not _db_has_picks_rows(league, day, fixture.get("match_id")):
         return {"status": "empty", "error": "No hay picks para ese partido"}, 200
