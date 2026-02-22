@@ -1003,29 +1003,26 @@ def _db_get_picks_rows_raw(league: str, day: str) -> list:
             return []
         with conn.cursor() as cur:
             has_status = _db_has_column(conn, "picks_rows", "status")
-            if has_status:
-                cur.execute(
-                    """
-                    select kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
+            _sql = """
+                    select kickoff_utc, home, away, match_id, market, pick, line, odds,
+                           p_hat, ev, edge, decision, flags, book, books_count,
+                           lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+                           hh_games, aa_games, run_id, api_consensus, bet_level,
+                           result, bet, home_score, away_score
                     from picks_rows
-                    where league = %s and day = %s and status = 1
+                    where league = %s and day = %s{status_filter}
                     order by kickoff_utc asc, market asc
-                    """,
-                    (league, day),
-                )
-            else:
-                cur.execute(
-                    """
-                    select kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
-                    from picks_rows
-                    where league = %s and day = %s
-                    order by kickoff_utc asc, market asc
-                    """,
-                    (league, day),
-                )
+                    """.format(status_filter=" and status = 1" if has_status else "")
+            cur.execute(_sql, (league, day))
             rows = cur.fetchall()
     items = []
-    for kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
+    for (
+        kickoff_utc, home, away, match_id, market, pick, line, odds,
+        p_hat, ev, edge, decision, flags, book, books_count,
+        lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+        hh_games, aa_games, run_id, api_consensus, bet_level,
+        result, bet, home_score, away_score,
+    ) in rows:
         items.append(
             {
                 "kickoff_utc": kickoff_utc,
@@ -1038,6 +1035,22 @@ def _db_get_picks_rows_raw(league: str, day: str) -> list:
                 "odds": odds,
                 "p_hat": p_hat,
                 "ev": ev,
+                "edge": edge,
+                "decision": decision or "",
+                "flags": flags or "",
+                "book": book or "",
+                "books_count": books_count,
+                "lambda_home": lambda_home,
+                "lambda_away": lambda_away,
+                "p_home": p_home,
+                "p_draw": p_draw,
+                "p_away": p_away,
+                "p_implied": p_implied,
+                "hh_games": hh_games,
+                "aa_games": aa_games,
+                "run_id": run_id or "",
+                "api_consensus": api_consensus,
+                "bet_level": bet_level,
                 "result": result or "",
                 "bet": 0 if bet in (None, "") else int(bet),
                 "home_score": home_score,
@@ -1067,45 +1080,25 @@ def _db_get_picks_rows(league: str, day: str) -> list:
             return []
         with conn.cursor() as cur:
             has_status = _db_has_column(conn, "picks_rows", "status")
-            if has_status:
-                cur.execute(
-                    """
-                    select kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, edge, decision, result, bet, home_score, away_score
+            _sql = """
+                    select kickoff_utc, home, away, match_id, market, pick, line, odds,
+                           p_hat, ev, edge, decision, flags, book, books_count,
+                           lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+                           hh_games, aa_games, run_id, api_consensus, bet_level,
+                           result, bet, home_score, away_score
                     from picks_rows
-                    where league = %s and day = %s and status = 1
+                    where league = %s and day = %s{status_filter}
                     order by kickoff_utc asc, market asc
-                    """,
-                    (league, day),
-                )
-            else:
-                cur.execute(
-                    """
-                    select kickoff_utc, home, away, match_id, market, pick, line, odds, p_hat, ev, edge, decision, result, bet, home_score, away_score
-                    from picks_rows
-                    where league = %s and day = %s
-                    order by kickoff_utc asc, market asc
-                    """,
-                    (league, day),
-                )
+                    """.format(status_filter=" and status = 1" if has_status else "")
+            cur.execute(_sql, (league, day))
             rows = cur.fetchall()
     items = []
     for (
-        kickoff_utc,
-        home,
-        away,
-        match_id,
-        market,
-        pick,
-        line,
-        odds,
-        p_hat,
-        ev,
-        edge,
-        decision,
-        result,
-        bet,
-        home_score,
-        away_score,
+        kickoff_utc, home, away, match_id, market, pick, line, odds,
+        p_hat, ev, edge, decision, flags, book, books_count,
+        lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+        hh_games, aa_games, run_id, api_consensus, bet_level,
+        result, bet, home_score, away_score,
     ) in rows:
         if hasattr(kickoff_utc, "astimezone"):
             ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -1131,7 +1124,22 @@ def _db_get_picks_rows(league: str, day: str) -> list:
                 "p_hat": "" if p_hat is None else str(p_hat),
                 "ev": "" if ev is None else str(ev),
                 "value": "" if edge is None else str(edge),
+                "edge": "" if edge is None else str(edge),
                 "decision": decision or "",
+                "flags": flags or "",
+                "book": book or "",
+                "books_count": books_count,
+                "lambda_home": lambda_home,
+                "lambda_away": lambda_away,
+                "p_home": p_home,
+                "p_draw": p_draw,
+                "p_away": p_away,
+                "p_implied": p_implied,
+                "hh_games": hh_games,
+                "aa_games": aa_games,
+                "run_id": run_id or "",
+                "api_consensus": api_consensus,
+                "bet_level": bet_level,
                 "result": result or "",
                 "bet": 0 if bet in (None, "") else int(bet),
                 "score_home": "" if home_score is None else str(home_score),
@@ -1200,29 +1208,26 @@ def _db_get_all_picks_rows(day: str) -> list:
             return []
         with conn.cursor() as cur:
             has_status = _db_has_column(conn, "picks_rows", "status")
-            if has_status:
-                cur.execute(
-                    """
-                    select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
+            _sql = """
+                    select league, day, kickoff_utc, home, away, match_id, market, pick, line, odds,
+                           p_hat, ev, edge, decision, flags, book, books_count,
+                           lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+                           hh_games, aa_games, run_id, api_consensus, bet_level,
+                           result, bet, home_score, away_score
                     from picks_rows
-                    where day = %s and status = 1
+                    where day = %s{status_filter}
                     order by day desc, kickoff_utc desc, league asc, market asc
-                    """,
-                    (day,),
-                )
-            else:
-                cur.execute(
-                    """
-                    select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
-                    from picks_rows
-                    where day = %s
-                    order by day desc, kickoff_utc desc, league asc, market asc
-                    """,
-                    (day,),
-                )
+                    """.format(status_filter=" and status = 1" if has_status else "")
+            cur.execute(_sql, (day,))
             rows = cur.fetchall()
     items = []
-    for league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
+    for (
+        league, day, kickoff_utc, home, away, match_id, market, pick, line, odds,
+        p_hat, ev, edge, decision, flags, book, books_count,
+        lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+        hh_games, aa_games, run_id, api_consensus, bet_level,
+        result, bet, home_score, away_score,
+    ) in rows:
         if hasattr(kickoff_utc, "astimezone"):
             ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         else:
@@ -1238,12 +1243,29 @@ def _db_get_all_picks_rows(day: str) -> list:
                 "match": f"{home} vs {away}",
                 "home": home,
                 "away": away,
+                "match_id": match_id,
                 "pick_market": market,
                 "pick": pick,
                 "line": "" if line is None else str(line),
                 "odds": "" if odds is None else str(odds),
                 "p_hat": "" if p_hat is None else str(p_hat),
                 "ev": "" if ev is None else str(ev),
+                "edge": "" if edge is None else str(edge),
+                "decision": decision or "",
+                "flags": flags or "",
+                "book": book or "",
+                "books_count": books_count,
+                "lambda_home": lambda_home,
+                "lambda_away": lambda_away,
+                "p_home": p_home,
+                "p_draw": p_draw,
+                "p_away": p_away,
+                "p_implied": p_implied,
+                "hh_games": hh_games,
+                "aa_games": aa_games,
+                "run_id": run_id or "",
+                "api_consensus": api_consensus,
+                "bet_level": bet_level,
                 "result": result or "",
                 "bet": 0 if bet in (None, "") else int(bet),
                 "score_home": "" if home_score is None else str(home_score),
@@ -1260,32 +1282,27 @@ def _db_get_soccer_picks_rows(day: str) -> list:
             return []
         with conn.cursor() as cur:
             has_status = _db_has_column(conn, "picks_rows", "status")
-            if has_status:
-                cur.execute(
-                    """
-                    select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
+            _sql = """
+                    select league, day, kickoff_utc, home, away, match_id, market, pick, line, odds,
+                           p_hat, ev, edge, decision, flags, book, books_count,
+                           lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+                           hh_games, aa_games, run_id, api_consensus, bet_level,
+                           result, bet, home_score, away_score
                     from picks_rows
-                    where day = %s
-                      and status = 1
+                    where day = %s{status_filter}
                       and league not in ('nba', 'nfl')
                     order by day desc, kickoff_utc desc, league asc, market asc
-                    """,
-                    (day,),
-                )
-            else:
-                cur.execute(
-                    """
-                    select league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score
-                    from picks_rows
-                    where day = %s
-                      and league not in ('nba', 'nfl')
-                    order by day desc, kickoff_utc desc, league asc, market asc
-                    """,
-                    (day,),
-                )
+                    """.format(status_filter=" and status = 1" if has_status else "")
+            cur.execute(_sql, (day,))
             rows = cur.fetchall()
     items = []
-    for league, day, kickoff_utc, home, away, market, pick, line, odds, p_hat, ev, result, bet, home_score, away_score in rows:
+    for (
+        league, day, kickoff_utc, home, away, match_id, market, pick, line, odds,
+        p_hat, ev, edge, decision, flags, book, books_count,
+        lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+        hh_games, aa_games, run_id, api_consensus, bet_level,
+        result, bet, home_score, away_score,
+    ) in rows:
         if hasattr(kickoff_utc, "astimezone"):
             ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         else:
@@ -1301,12 +1318,29 @@ def _db_get_soccer_picks_rows(day: str) -> list:
                 "match": f"{home} vs {away}",
                 "home": home,
                 "away": away,
+                "match_id": match_id,
                 "pick_market": market,
                 "pick": pick,
-                "line": line,
-                "odds": odds,
-                "p_hat": p_hat,
-                "ev": ev,
+                "line": "" if line is None else str(line),
+                "odds": "" if odds is None else str(odds),
+                "p_hat": "" if p_hat is None else str(p_hat),
+                "ev": "" if ev is None else str(ev),
+                "edge": "" if edge is None else str(edge),
+                "decision": decision or "",
+                "flags": flags or "",
+                "book": book or "",
+                "books_count": books_count,
+                "lambda_home": lambda_home,
+                "lambda_away": lambda_away,
+                "p_home": p_home,
+                "p_draw": p_draw,
+                "p_away": p_away,
+                "p_implied": p_implied,
+                "hh_games": hh_games,
+                "aa_games": aa_games,
+                "run_id": run_id or "",
+                "api_consensus": api_consensus,
+                "bet_level": bet_level,
                 "result": result or "",
                 "bet": 0 if bet in (None, "") else int(bet),
                 "score_home": "" if home_score is None else str(home_score),
