@@ -2,16 +2,16 @@
 """
 ligamxfemenil_predicciones_patched_v2.py
 
-Serie A "patched" — versión hardcoded (sin depender de variables de entorno para reglas),
+Serie A "patched" â€” versiÃ³n hardcoded (sin depender de variables de entorno para reglas),
 alineada al estilo patched:
 
 - Odds merge con tolerancia de tiempo + swap HOME/AWAY
 - Anclaje opcional a mercado (anchor_prob) usando games_eff = min(hh_games, aa_games)
 - Guardrails anti-outliers (ODDS_MAX_ML, EDGE_MAX, EV_MAX)
-- ML requiere sample mínimo (MIN_GAMES_SPLIT) y odds completas (3-way) para permitir BET
-- OU evalúa TODAS las líneas disponibles en odds (.0/.5) y calcula push para .0
+- ML requiere sample mÃ­nimo (MIN_GAMES_SPLIT) y odds completas (3-way) para permitir BET
+- OU evalÃºa TODAS las lÃ­neas disponibles en odds (.0/.5) y calcula push para .0
 - TSV extendido (run_id + created_at_utc + flags base ODDS_NOT_FOUND/ODDS_SWAPPED + PRIMARY)
-- Edge consistente con decisión: edge = p_hat - p_implied, edge_raw = p_hat_raw - p_implied
+- Edge consistente con decisiÃ³n: edge = p_hat - p_implied, edge_raw = p_hat_raw - p_implied
 """
 
 import json
@@ -76,8 +76,8 @@ SERIEA_CONFIG = {
     "ODDS_MIN_OU": 1.38,
     "ODDS_MIN_BTTS": 1.38,
     "P_MIN_ML": 0.42,
-    "EV_MIN_ML": 0.02,
-    "EV_MIN_ML_LS": 0.03,
+    "EV_MIN_ML": 0.03,  # Subido de 0.02: mercado con suficiente eficiencia para requerir EV minimo creible
+    "EV_MIN_ML_LS": 0.04,
     "P_MIN_OU": 0.46,
     "EV_MIN_OU": 0.04,
     "P_MIN_BTTS": 0.46,
@@ -343,7 +343,7 @@ def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: 
         p_under = under_x(base + 0.5)
         return {"line": line, "p_over": p_over, "p_under": p_under, "p_push": 0.0}
 
-    # líneas raras (.25/.75) no soportadas aquí
+    # lÃ­neas raras (.25/.75) no soportadas aquÃ­
     return {"line": line, "p_over": 0.0, "p_under": 0.0, "p_push": 0.0}
 
 
@@ -902,7 +902,7 @@ def main() -> None:
 
         candidates: List[Dict[str, Any]] = []
 
-        games_eff = min(hh_games, aa_games)  # <- IMPORTANT: anchoring basado en el split más débil
+        games_eff = min(hh_games, aa_games)  # <- IMPORTANT: anchoring basado en el split mÃ¡s dÃ©bil
         probs["p_btts_yes"] = shrink_btts_prob(probs["p_btts_yes"], games_eff, min_games=6)
         probs["p_btts_no"] = 1.0 - probs["p_btts_yes"]
 
@@ -970,7 +970,7 @@ def main() -> None:
                     line = float(line_str)
                 except Exception:
                     continue
-                # soporta .0 / .5 (si viene .25/.75, se ignora en esta versión)
+                # soporta .0 / .5 (si viene .25/.75, se ignora en esta versiÃ³n)
                 if not (abs(line * 2 - round(line * 2)) < 1e-9):
                     continue
 
@@ -1590,3 +1590,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

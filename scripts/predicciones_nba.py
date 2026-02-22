@@ -31,20 +31,26 @@ EV_MIN = float(os.getenv("EV_MIN", "0.00"))  # informativo (fallback)
 RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
 
 # ===== market-specific thresholds (override con .env) =====
-P_MIN_ML = float(os.getenv("P_MIN_ML", "0.52"))
+# Subido de 0.52: NBA home win rate ~50%; apostar con 52% es prácticamente azar
+P_MIN_ML = float(os.getenv("P_MIN_ML", "0.55"))
 P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", "0.56"))
 P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.53"))  # más estricto por leak (SPREAD)
 P_MIN_TOTAL_OVER = float(os.getenv("P_MIN_TOTAL_OVER", "0.58"))
-P_MIN_TOTAL_UNDER = float(os.getenv("P_MIN_TOTAL_UNDER", "0.52"))
+# Subido de 0.52 a 0.55: simetría con OVER — el mercado no favorece sistemáticamente al UNDER
+P_MIN_TOTAL_UNDER = float(os.getenv("P_MIN_TOTAL_UNDER", "0.55"))
 
-EV_MIN_ML = float(os.getenv("EV_MIN_ML", "-0.02"))
+# CRÍTICO: EV negativo significa aceptar picks matemáticamente perdedores. NBA es ultra-sharp.
+# Corregido de -0.02 a +0.02
+EV_MIN_ML = float(os.getenv("EV_MIN_ML", "0.02"))
 EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "0.02"))
-EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.00"))
+# Subido de 0.00: con EV=0 simplemente estás pagando el vig del bookmaker
+EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.02"))
 
 EDGE_MIN = float(os.getenv("EDGE_MIN", "0.00"))
 EDGE_MIN_SPREAD = float(os.getenv("EDGE_MIN_SPREAD", "0.02"))
 EDGE_MIN_TOTAL_OVER = float(os.getenv("EDGE_MIN_TOTAL_OVER", "0.03"))
-EDGE_MIN_TOTAL_UNDER = float(os.getenv("EDGE_MIN_TOTAL_UNDER", "0.00"))
+# Subido de 0.00 a 0.02: consistencia con OVER — sin edge mínimo se paga solo el vig
+EDGE_MIN_TOTAL_UNDER = float(os.getenv("EDGE_MIN_TOTAL_UNDER", "0.02"))
 
 TOTAL_HIGH_LINE = float(os.getenv("TOTAL_HIGH_LINE", "238.0"))
 P_MIN_TOTAL_HIGH = float(os.getenv("P_MIN_TOTAL_HIGH", "0.72"))
@@ -275,7 +281,8 @@ IMPACT_TIERS = {
 }
 
 # Kelly Fraction (conservador para evitar ruina)
-KELLY_FRACTION = float(os.getenv("KELLY_FRACTION", "0.25"))  # K/4
+# Bajado de 0.25 (K/4) a 0.20 (K/5): NBA es el mercado más sharp de deportes americanos
+KELLY_FRACTION = float(os.getenv("KELLY_FRACTION", "0.20"))  # K/5
 MAX_STAKE = float(os.getenv("MAX_STAKE", "0.05")) # Cap duro del 5% del bankroll
 
 TOTAL_CAL_PATH = os.getenv("NBA_TOTAL_CAL_PATH", "./scripts/calib/nba_total_cal_v1.json")

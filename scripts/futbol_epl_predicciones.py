@@ -61,9 +61,10 @@ EPL_CONFIG = {
 
     # === base minima (modelo) ===
     "P_MIN_ML": 0.35,
-    "P_MIN_ML_HOME": 0.38,  # override per side if needed
-    "P_MIN_ML_DRAW": 0.30,
-    "P_MIN_ML_AWAY": 0.30,
+    "P_MIN_ML_HOME": 0.38,
+    # Subidos de 0.30: en EPL apostar DRAW/AWAY con <35% de prob es ruido estadístico
+    "P_MIN_ML_DRAW": 0.35,
+    "P_MIN_ML_AWAY": 0.35,
     "P_MIN_OU": 0.40,
     "P_MIN_BTTS": 0.48,
 
@@ -79,7 +80,8 @@ EPL_CONFIG = {
 
     # Tier 2 (secundario, más volumen)
     "ODDS_MIN_2": 1.40,
-    "EV_MIN_ML_2": 0.01,
+    # EPL es ultra-eficiente: 1% EV en ML es ruido. Subido a 0.03 (= cota mínima creíble)
+    "EV_MIN_ML_2": 0.03,
     "EV_MIN_OU_2": 0.015,
     "EV_MIN_BTTS_2": 0.02,
     "EDGE_MIN_ML_2": 0.002,
@@ -95,11 +97,15 @@ EPL_CONFIG = {
     # Dixon-Coles + Kelly
     "DC_RHO": -0.11,
     "KELLY_FRACTION": 0.05,
-    "MIN_GAMES_SPLIT": 0,
+    # EPL tiene 38 jornadas: al inicio de temporada con 0-2 partidos en casa las lambdas son ruido
+    "MIN_GAMES_SPLIT": 3,
 
     # market anchoring
     "ANCHOR_TO_MARKET": True,
-    "ANCHOR_K": 20.0,  # lower -> más anchoring
+    # 25.0: EPL es el mercado más líquido del mundo (Pinnacle/Betfair/Asian markets).
+    # El mercado incorpora MÁS información que nuestro modelo → anclar más fuerte.
+    # Con 8 juegos: peso modelo = 8/(8+25) = 24% (vs 29% con k=20)
+    "ANCHOR_K": 25.0,
 
     # normalize totals
     "TOTAL_NORM_TO_LEAGUE_AVG": False,

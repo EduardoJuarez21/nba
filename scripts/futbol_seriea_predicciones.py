@@ -76,8 +76,9 @@ SERIEA_CONFIG = {
     "ODDS_MIN_OU": 1.38,
     "ODDS_MIN_BTTS": 1.38,
     "P_MIN_ML": 0.42,
-    "EV_MIN_ML": 0.02,
-    "EV_MIN_ML_LS": 0.03,
+    # Subido de 0.02 a 0.03 — Serie A es un mercado sharp (Pinnacle/Bet365 bien calibrados)
+    "EV_MIN_ML": 0.03,
+    "EV_MIN_ML_LS": 0.04,
     "P_MIN_OU": 0.46,
     "EV_MIN_OU": 0.04,
     "P_MIN_BTTS": 0.46,

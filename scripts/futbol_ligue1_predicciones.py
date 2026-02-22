@@ -77,7 +77,7 @@ LIGUE1_CONFIG = {
     # betting rules (labeling)
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.50,
-    "EV_MIN_ML": 0.02,
+    "EV_MIN_ML": 0.03,  # Subido de 0.02: mercado con suficiente eficiencia para requerir EV minimo creible
     "P_MIN_OU": 0.50,
     "EV_MIN_OU": 0.04,
     "P_MIN_BTTS": 0.48,
@@ -323,7 +323,7 @@ def prob_total_leq(k: int, lam_total: float, max_goals: int) -> float:
 
 def ou_probs_for_line(lam_home: float, lam_away: float, line: float, max_goals: int) -> Dict[str, float]:
     """
-    Soporta líneas x.0 y x.5 (push en x.0).
+    Soporta lÃ­neas x.0 y x.5 (push en x.0).
     Para x.25/x.75 usar asian_total_components() y combinar.
     """
     lam_total = max(0.0, float(lam_home) + float(lam_away))
@@ -926,7 +926,7 @@ def main() -> None:
             if not ml_odds_complete and odds_map:
                 flags.append("ML_ODDS_INCOMPLETE")
 
-            # si está completo, normalizamos vig en 3-vías; si no, usamos 1/odds directo
+            # si estÃ¡ completo, normalizamos vig en 3-vÃ­as; si no, usamos 1/odds directo
             imp_norm: Dict[str, float] = {}
             if ml_odds_complete:
                 imp_sum = sum(imp_raw.values())
@@ -1010,7 +1010,7 @@ def main() -> None:
                     ou_odds_complete_any = True
                     p_imp_over, p_imp_under = implied_win_probs_with_push(odds_over, odds_under, p_push_w)
                 else:
-                    # odds incompletas para esta línea
+                    # odds incompletas para esta lÃ­nea
                     if odds_over and odds_over > 0:
                         p_imp_over = 1.0 / odds_over
                     if odds_under and odds_under > 0:
@@ -1249,7 +1249,7 @@ def main() -> None:
 
                 bettable.append(c)
 
-            # bloqueos duros para ML (evita BET por datos frágiles)
+            # bloqueos duros para ML (evita BET por datos frÃ¡giles)
             if market == "ML" and (not ml_quality_ok or not ml_odds_ok):
                 bettable = []
 
@@ -1504,3 +1504,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

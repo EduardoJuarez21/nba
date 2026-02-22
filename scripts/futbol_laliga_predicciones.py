@@ -54,7 +54,7 @@ LALIGA_CONFIG = {
     # betting rules (para etiquetar)
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.42,
-    "EV_MIN_ML": 0.02,
+    "EV_MIN_ML": 0.04,
     "P_MIN_OU": 0.46,
     "EV_MIN_OU": 0.04,
     "P_MIN_BTTS": 0.55,
@@ -67,6 +67,10 @@ LALIGA_CONFIG = {
     "MIN_GAMES_SPLIT": 4,
 
     "ANCHOR_TO_MARKET": True,
+    # La Liga es un mercado ultra-eficiente (Pinnacle/Bet365 muy sharp).
+    # El mercado YA incorpora mucha información → seguir más al mercado en ML.
+    # 20.0: con 8 juegos el modelo tiene 8/(8+20)=29% de influencia — correcto para LaLiga.
+    # (Contrasta con Liga MX=15, donde el mercado es menos eficiente)
     "ANCHOR_K": 20.0,
 
     # rest/injuries (soft adjustments)

@@ -70,7 +70,8 @@ BUNDESLIGA_CONFIG = {
     # betting rules (etiquetado)
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.42,
-    "EV_MIN_ML": 0.02,
+    # Subido de 0.02 a 0.03 — Bundesliga es un mercado sharp
+    "EV_MIN_ML": 0.03,
     "P_MIN_OU": 0.46,
     "EV_MIN_OU": 0.04,
     "P_MIN_BTTS": 0.46,
@@ -84,10 +85,12 @@ BUNDESLIGA_CONFIG = {
     "EV_DISCOUNT": 0.97,
     # Dixon-Coles + Kelly
     "DC_RHO": -0.11,
-    "KELLY_FRACTION": 0.15,
+    # Bajado de 0.15 a 0.05: Kelly 15% en mercado sharp es extremadamente agresivo.
+    # Con error de solo 3% en probabilidad se puede perder toda la stake en 7 apuestas.
+    "KELLY_FRACTION": 0.05,
 
-    # calidad minima de sample home/away (split)
-    "MIN_GAMES_SPLIT": 0,
+    # Bundesliga tiene 34 jornadas: al inicio con 0-2 partidos las lambdas son ruido puro
+    "MIN_GAMES_SPLIT": 3,
     "BTTS_MIN_GAMES": 6,
     "MIN_BOOKS_BET": 1,
     "LOW_SAMPLE_K": 8.0,
@@ -95,6 +98,11 @@ BUNDESLIGA_CONFIG = {
     # guardrail cola de goles (UNDER)
     "UNDER_TAIL_PGE6_MAX": 0.06,
     "UNDER_TAIL_PGE5_MAX": 0.14,
+    # --- Guardrail empate (Bundesliga ~27% empates hist\u00f3rico) ---
+    # Si p_draw del modelo supera este umbral, se exige un p_hat
+    # adicional para apuestas ML HOME/AWAY (evita partidos muy igualados)
+    "P_DRAW_ML_GUARD": 0.28,
+    "P_DRAW_ML_P_BOOST": 0.05,
     "UNDER_TAIL_PGE5_HIGH_LINE_MAX": 0.10,
     "UNDER_TAIL_LINE_HIGH": 3.5,
 
@@ -160,6 +168,8 @@ ODDS_MIN = float(BUNDESLIGA_CONFIG["ODDS_MIN"])
 P_MIN_ML = float(BUNDESLIGA_CONFIG["P_MIN_ML"])
 EV_MIN_ML = float(BUNDESLIGA_CONFIG["EV_MIN_ML"])
 P_MIN_OU = 0.51
+P_DRAW_ML_GUARD = float(BUNDESLIGA_CONFIG.get("P_DRAW_ML_GUARD", 0.28))
+P_DRAW_ML_P_BOOST = float(BUNDESLIGA_CONFIG.get("P_DRAW_ML_P_BOOST", 0.05))
 EV_MIN_OU = float(BUNDESLIGA_CONFIG["EV_MIN_OU"])
 P_MIN_BTTS = 0.55
 EV_MIN_BTTS = 0.04
@@ -1211,6 +1221,15 @@ def main() -> None:
                 edge_raw = p_hat - p_imp_raw
                 edge_vigfree = (p_hat - float(p_imp_vigfree)) if p_imp_vigfree is not None else None
 
+                # --- Guardrail empate Bundesliga ---
+                # Si el modelo ve alta probabilidad de empate y el pick es HOME/AWAY,
+                # exigimos un p_hat adicional para no apostar en partidos muy igualados.
+                p_min_ml_effective = P_MIN_ML
+                if side in ("HOME", "AWAY"):
+                    p_draw_model = float(probs.get("p_draw", 0.0))
+                    if p_draw_model >= P_DRAW_ML_GUARD:
+                        p_min_ml_effective = P_MIN_ML + P_DRAW_ML_P_BOOST
+
                 candidates.append({
                     "market": "ML",
                     "pick": side,
@@ -1226,6 +1245,8 @@ def main() -> None:
                     "edge_vigfree": edge_vigfree,
                     "ev": ev,
                     "kelly_pct": kelly_pct,
+                    # guardrail: p_min efectivo para este candidato
+                    "p_min_effective": p_min_ml_effective,
                 })
 
 
@@ -1581,7 +1602,9 @@ def main() -> None:
                     continue
                 if market == "ML" and odds > ODDS_MAX_ML:
                     continue
-                if float(p_hat) < p_min:
+                # Usar p_min efectivo del candidato (incluye boost por p_draw alta en BL)
+                p_min_c = float(c.get("p_min_effective") or p_min)
+                if float(p_hat) < p_min_c:
                     continue
                 if float(ev) < ev_min:
                     edge_vf = c.get("edge_vigfree")
