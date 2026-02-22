@@ -515,11 +515,14 @@ def picks_for_match():
     payload = request.get_json(silent=True) or {}
     league = (payload.get("league") or "").lower().strip()
     match_id = payload.get("match_id")
+    print(f"[picks/match] request league={league!r} match_id={match_id!r}")
     if not league:
         return jsonify({"status": "error", "error": "Falta league"}), 400
     try:
         match_id_val = int(match_id)
+        print(f"[picks/match] parsed league={league} match_id={match_id_val}")
     except (TypeError, ValueError):
         return jsonify({"status": "error", "error": "match_id invalido"}), 400
     resp, code = picks_for_match_id(league, match_id_val)
+    print(f"[picks/match] response status={resp.get('status')} http={code}")
     return jsonify(resp), code

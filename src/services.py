@@ -2021,37 +2021,57 @@ def _filter_tsv_for_match(tsv_text: str, home: str, away: str, kickoff_utc: obje
 
 
 def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
+    print(f"[picks/match] start league={league} match_id={match_id}")
     fixture = _db_get_fixture_by_match_id(league, match_id)
+    print(f"[picks/match] fixture_found={bool(fixture)}")
     if not fixture:
         return {"status": "not_found", "error": "match_id no existe"}, 404
     kickoff_utc = fixture.get("kickoff_utc")
     day = _date_from_kickoff(kickoff_utc)
+    print(f"[picks/match] resolved day={day} kickoff_utc={_kickoff_str(kickoff_utc)}")
     if not day:
         return {"status": "error", "error": "No se pudo resolver el day del kickoff"}, 400
 
-    needs_pipeline = not _db_has_picks_rows(league, day) or not _db_has_picks_rows(league, day, fixture.get("match_id"))
+    has_day_rows = _db_has_picks_rows(league, day)
+    has_match_rows = _db_has_picks_rows(league, day, fixture.get("match_id"))
+    print(
+        f"[picks/match] db precheck has_day_rows={has_day_rows} "
+        f"has_match_rows={has_match_rows}"
+    )
+    needs_pipeline = not has_day_rows or not has_match_rows
     if needs_pipeline:
+        print(f"[picks/match] pipeline required for league={league} day={day}")
         pipeline_lock = _get_match_pipeline_lock(league, day)
         with pipeline_lock:
-            needs_pipeline = not _db_has_picks_rows(league, day) or not _db_has_picks_rows(
-                league, day, fixture.get("match_id")
+            has_day_rows = _db_has_picks_rows(league, day)
+            has_match_rows = _db_has_picks_rows(league, day, fixture.get("match_id"))
+            needs_pipeline = not has_day_rows or not has_match_rows
+            print(
+                f"[picks/match] db recheck has_day_rows={has_day_rows} "
+                f"has_match_rows={has_match_rows} needs_pipeline={needs_pipeline}"
             )
             if needs_pipeline:
                 try:
                     result = _run_pipeline_for_day(league, day, store_to_db=False)
+                    print(f"[picks/match] pipeline result={result}")
                 except Exception as exc:
+                    print(f"[picks/match] pipeline failed: {exc}")
                     return {"status": "error", "error": f"pipeline_failed: {exc}"}, 500
                 if result == "no_fixtures":
                     return {"status": "empty", "error": "No hay fixtures para ese dia"}, 200
                 tsv_path = _picks_path(league, day)
+                print(f"[picks/match] tsv_path={tsv_path} exists={os.path.exists(tsv_path)}")
                 if os.path.exists(tsv_path):
                     tsv_text = open(tsv_path, "r", encoding="utf-8").read()
-                    _db_put_picks_rows_match(league, day, tsv_text, match_id)
+                    rows_saved = _db_put_picks_rows_match(league, day, tsv_text, match_id)
+                    print(f"[picks/match] rows_saved_for_match={rows_saved}")
 
     if not _db_has_picks_rows(league, day, fixture.get("match_id")):
+        print("[picks/match] no picks rows for match after pipeline")
         return {"status": "empty", "error": "No hay picks para ese partido"}, 200
 
     items = _db_get_picks_rows(league, day)
+    print(f"[picks/match] total day items={len(items)}")
     matched = _filter_match_picks(
         items,
         fixture.get("home", ""),
@@ -2059,13 +2079,19 @@ def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
         kickoff_utc,
         fixture.get("match_id"),
     )
+    print(f"[picks/match] matched items={len(matched)}")
 
     tsv_path = _picks_path(league, day)
     if os.path.exists(tsv_path):
         tsv_text = open(tsv_path, "r", encoding="utf-8").read()
         tsv_match = _filter_tsv_for_match(tsv_text, fixture.get("home", ""), fixture.get("away", ""), kickoff_utc)
         if tsv_match:
-            _send_telegram_picks(tsv_match, league, day, max_chars=3500, single_message=True)
+            sent = _send_telegram_picks(tsv_match, league, day, max_chars=3500, single_message=True)
+            print(f"[picks/match] telegram sent_messages={sent}")
+        else:
+            print("[picks/match] no TSV rows for that match; telegram skipped")
+    else:
+        print(f"[picks/match] tsv missing at path={tsv_path}; telegram skipped")
     return (
         {
             "status": "ok" if matched else "empty",

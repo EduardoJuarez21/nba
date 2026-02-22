@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 import requests
-from nba_api.stats.endpoints import scoreboardv2
+from nba_api.stats.endpoints import scoreboardv3
 
 from nba_utils import versioned_path
 
@@ -29,11 +29,17 @@ ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/
 
 
 def _team_name(team: Dict[str, Any]) -> str:
-    city = team.get("TEAM_CITY_NAME") or ""
-    name = team.get("TEAM_NICKNAME") or ""
+    city = team.get("TEAM_CITY_NAME") or team.get("teamCity") or ""
+    name = team.get("TEAM_NICKNAME") or team.get("teamName") or ""
     if city and name:
         return f"{city} {name}".strip()
-    return team.get("TEAM_NAME") or team.get("TEAM_ABBREVIATION") or ""
+    return (
+        team.get("TEAM_NAME")
+        or team.get("teamName")
+        or team.get("TEAM_ABBREVIATION")
+        or team.get("teamTricode")
+        or ""
+    )
 
 def _kickoff_utc(game_date: str | None) -> str:
     if not game_date:
@@ -64,7 +70,7 @@ def _fetch_stats_scoreboard() -> Dict[str, Any]:
     last_error: Exception | None = None
     for attempt in range(1, NBA_STATS_RETRIES + 1):
         try:
-            return scoreboardv2.ScoreboardV2(
+            return scoreboardv3.ScoreboardV3(
                 game_date=DAY,
                 timeout=NBA_STATS_TIMEOUT,
             ).get_dict()
@@ -83,6 +89,31 @@ def _fetch_stats_scoreboard() -> Dict[str, Any]:
 
 
 def _fixtures_from_stats(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    # ScoreboardV3 raw payload has homeTeam/awayTeam directly under scoreboard.games.
+    scoreboard = data.get("scoreboard") or {}
+    games = scoreboard.get("games") or []
+    if games:
+        fixtures: List[Dict[str, Any]] = []
+        for g in games:
+            home = g.get("homeTeam") or {}
+            away = g.get("awayTeam") or {}
+            game_date = g.get("gameTimeUTC") or DAY
+            fixtures.append(
+                {
+                    "game_id": g.get("gameId"),
+                    "utc_kickoff": _kickoff_utc(game_date),
+                    "status": g.get("gameStatusText") or g.get("gameStatus"),
+                    "league": "NBA",
+                    "season": "",
+                    "home_team_id": _safe_int(home.get("teamId")),
+                    "away_team_id": _safe_int(away.get("teamId")),
+                    "home": _team_name(home),
+                    "away": _team_name(away),
+                }
+            )
+        return fixtures
+
+    # Backward-compatible parser for tabular/legacy payload shapes.
     result_sets = data.get("resultSets") or []
     sets_by_name = {rs.get("name"): rs for rs in result_sets if isinstance(rs, dict)}
     game_header = sets_by_name.get("GameHeader") or {}
