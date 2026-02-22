@@ -1387,22 +1387,26 @@ def main() -> None:
                     flags.append("ODDS_ONE_SIDED")
                 if was_cal:
                     flags.append("CALIBRATED")
-                candidates.append({
-                    "market": "BTTS",
-                    "pick": "NO",
-                    "line": None,
-                    "p_hat": p_no,
-                    "p_hat_raw": p_no_raw,
-                    "p_hat_model": p_no_model,
-                    "odds": odds_no,
-                    "book": book_no,
-                    "p_implied": p_be,
-                    "edge": edge,
-                    "edge_raw": edge_raw,
-                    "ev": ev,
-                    "kelly_pct": kelly_pct,
-                    "flags": flags,
-                })
+                # BTTS NO en EPL con lambda alto: WR empírico 29%, ROI -21.6% (14 bets, Jan-Feb 2026)
+                # Solo incluir el candidato cuando λ ≤ 1.80 O el EV es muy alto (≥ 0.35)
+                _lam_total = lam_home + lam_away
+                if _lam_total <= 1.80 or ev >= 0.35:
+                    candidates.append({
+                        "market": "BTTS",
+                        "pick": "NO",
+                        "line": None,
+                        "p_hat": p_no,
+                        "p_hat_raw": p_no_raw,
+                        "p_hat_model": p_no_model,
+                        "odds": odds_no,
+                        "book": book_no,
+                        "p_implied": p_be,
+                        "edge": edge,
+                        "edge_raw": edge_raw,
+                        "ev": ev,
+                        "kelly_pct": kelly_pct,
+                        "flags": flags,
+                    })
 
         def pick_best(market: str, cand_list: List[Dict[str, Any]], ml_quality_ok: bool) -> Tuple[Dict[str, Any], str, int]:
             required_sides = 3 if market == "ML" else 2 if market == "BTTS" else None
