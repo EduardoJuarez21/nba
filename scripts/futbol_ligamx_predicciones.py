@@ -1,46 +1,3 @@
-import json
-import math
-import os
-import re
-import unicodedata
-import uuid
-import sys
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Set, Tuple, List
-from pathlib import Path
-from dotenv import load_dotenv
-
-ROOT_DIR = Path(__file__).resolve().parents[1]
-if str(ROOT_DIR) not in sys.path:
-    sys.path.append(str(ROOT_DIR))
-
-from src.calibration import load_or_train_calibrators, maybe_calibrate_prob
-
-load_dotenv()
-
-# =========================
-# Paths
-# =========================
-LEAGUE = "ligamx"
-DATA_DIR = os.getenv("DATA_DIR", "data")
-DAY = os.getenv("DAY", "").strip()
-
-def _versioned_path(subdir: str, name: str) -> str:
-    if DAY:
-        return f"./{DATA_DIR}/fuente/{LEAGUE}/{subdir}/{name}_{DAY}.json"
-    return f"./{DATA_DIR}/fuente/{LEAGUE}/{subdir}/{name}.json"
-
-CONTEXT_PATH = os.getenv("CONTEXT_PATH", _versioned_path("features", "ready_context_strong"))
-ENRICHED_PATH = os.getenv("ENRICHED_PATH", _versioned_path("enriched", "enriched"))
-ODDS_PATH = os.getenv("ODDS_PATH", _versioned_path("odds", "odds_ml_ou_bulk"))
-
-OUT_PATH = os.getenv("OUT_PATH_PRED", os.getenv("OUT_PATH", _versioned_path("predictions", "predictions_with_odds")))
-OUT_TSV = os.getenv(
-    "OUT_TSV",
-    f"./out/{LEAGUE}/picks_{DAY}.tsv" if DAY else f"./out/{LEAGUE}/picks.tsv",
-)
-PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
-
 # =========================
 import json
 import math
@@ -118,7 +75,7 @@ LIGAMX_CONFIG = {
     # betting rules
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.42,
-    "EV_MIN_ML": 0.02,
+    "EV_MIN_ML": 0.03,
     "P_MIN_OU": 0.46,
     "EV_MIN_OU": 0.03,
 
@@ -136,12 +93,19 @@ LIGAMX_CONFIG = {
     "DC_RHO": -0.11,
     "KELLY_FRACTION": 0.10,
 
-    # Liga MX: pide un poquito más de sample para ML
-    "MIN_GAMES_SPLIT": 4,
+    # Liga MX: muestra mínima para activar quality_ok (EV floor relajado si < este valor)
+    "MIN_GAMES_SPLIT": 2,
 
     # anclaje a mercado (evita falsos value con sample corto)
+    # 15.0: más independencia del modelo vs mercado (antes era 25.0)
+    # Con 15 y 5 juegos: peso modelo = 5/(5+15) = 25% (antes solo 17%)
     "ANCHOR_TO_MARKET": True,
-    "ANCHOR_K": 25.0,
+    "ANCHOR_K": 15.0,
+
+    # Forma reciente como señal adicional cuando el split home/away es escaso
+    # Se activa cuando hh_games o aa_games < FORM_MIN_GAMES
+    "FORM_WEIGHT": 0.20,      # peso máximo de la forma reciente sobre las lambdas base
+    "FORM_MIN_GAMES": 5,      # umbral: si el split tiene < N juegos, activamos la forma
 
     # Normaliza (suave) lambdas al promedio total de goles de liga del contexto
     "TOTAL_NORM_TO_LEAGUE_AVG": False,
@@ -198,7 +162,7 @@ P_MIN_ML = float(LIGAMX_CONFIG["P_MIN_ML"])
 EV_MIN_ML = float(LIGAMX_CONFIG["EV_MIN_ML"])
 P_MIN_OU = float(LIGAMX_CONFIG["P_MIN_OU"])
 EV_MIN_OU = float(LIGAMX_CONFIG["EV_MIN_OU"])
-P_MIN_BTTS = 0.47
+P_MIN_BTTS = float(LIGAMX_CONFIG["P_MIN_BTTS"])
 EV_MIN_BTTS = float(LIGAMX_CONFIG["EV_MIN_BTTS"])
 
 ODDS_MAX_ML = float(LIGAMX_CONFIG["ODDS_MAX_ML"])
@@ -207,10 +171,12 @@ EV_MAX = float(LIGAMX_CONFIG["EV_MAX"])
 EV_DISCOUNT = float(LIGAMX_CONFIG["EV_DISCOUNT"])
 DC_RHO = float(LIGAMX_CONFIG["DC_RHO"])
 KELLY_FRACTION = float(LIGAMX_CONFIG["KELLY_FRACTION"])
-MIN_GAMES_SPLIT = 2
+MIN_GAMES_SPLIT = int(LIGAMX_CONFIG["MIN_GAMES_SPLIT"])
 
 ANCHOR_TO_MARKET = bool(LIGAMX_CONFIG["ANCHOR_TO_MARKET"])
 ANCHOR_K = float(LIGAMX_CONFIG["ANCHOR_K"])
+FORM_WEIGHT = float(LIGAMX_CONFIG["FORM_WEIGHT"])
+FORM_MIN_GAMES = int(LIGAMX_CONFIG["FORM_MIN_GAMES"])
 
 TOTAL_NORM_TO_LEAGUE_AVG = bool(LIGAMX_CONFIG["TOTAL_NORM_TO_LEAGUE_AVG"])
 TOTAL_NORM_EPS = float(LIGAMX_CONFIG["TOTAL_NORM_EPS"])
@@ -1063,29 +1029,56 @@ def main() -> None:
         lam_home_goals = lh_gpg * home_attack * away_def
         lam_away_goals = la_gpg * away_attack * home_def
 
+        # --- Blend con forma reciente cuando el split home/away tiene pocas muestras ---
+        # Cuando un equipo lleva pocos partidos en casa / fuera, la forma reciente
+        # general (todos sus partidos) es más informativa que el split con muestra bajía.
+        home_form_ctx = ctx.get("home_form") or {}
+        away_form_ctx = ctx.get("away_form") or {}
+        home_form_n = int(home_form_ctx.get("n") or 0)
+        away_form_n = int(away_form_ctx.get("n") or 0)
+
+        # gf_pg y ga_pg de la forma reciente (todos los partidos)
+        home_form_gf_pg = safe_div(float(home_form_ctx.get("gf") or 0), max(1, home_form_n))
+        home_form_ga_pg = safe_div(float(home_form_ctx.get("ga") or 0), max(1, home_form_n))
+        away_form_gf_pg = safe_div(float(away_form_ctx.get("gf") or 0), max(1, away_form_n))
+        away_form_ga_pg = safe_div(float(away_form_ctx.get("ga") or 0), max(1, away_form_n))
+
+        if hh_games < FORM_MIN_GAMES and home_form_n >= 3:
+            # Peso del blend: crece a medida que el split tiene MENOS juegos
+            w_form_h = _clamp(FORM_WEIGHT * (1.0 - hh_games / FORM_MIN_GAMES), 0.0, FORM_WEIGHT)
+            # Lambda de forma: attack desde gf_pg vs promedio de liga, defense desde ga_pg
+            lam_home_from_form = lh_gpg * safe_div(home_form_gf_pg, lh_gpg) * safe_div(away_form_ga_pg, la_gpg)
+            lam_home_goals = (1.0 - w_form_h) * lam_home_goals + w_form_h * _clamp(lam_home_from_form, 0.3, 5.0)
+
+        if aa_games < FORM_MIN_GAMES and away_form_n >= 3:
+            w_form_a = _clamp(FORM_WEIGHT * (1.0 - aa_games / FORM_MIN_GAMES), 0.0, FORM_WEIGHT)
+            lam_away_from_form = la_gpg * safe_div(away_form_gf_pg, la_gpg) * safe_div(home_form_ga_pg, lh_gpg)
+            lam_away_goals = (1.0 - w_form_a) * lam_away_goals + w_form_a * _clamp(lam_away_from_form, 0.3, 5.0)
+
         # --- xG Integration ---
         # Try to get xG stats from enriched item
         enriched_item = enriched_by_id.get(match_id, {})
         stats_h = enriched_item.get("stats_home") or {}
         stats_a = enriched_item.get("stats_away") or {}
-        
+
         xg_h_for = float(stats_h.get("xg_for_pg") or 0)
         xg_a_ag = float(stats_a.get("xg_against_pg") or 0)
         xg_a_for = float(stats_a.get("xg_for_pg") or 0)
         xg_h_ag = float(stats_h.get("xg_against_pg") or 0)
-        
+
         lam_home_xg = lam_home_goals
         lam_away_xg = lam_away_goals
-        
+
         if xg_h_for > 0 and xg_a_ag > 0:
-             lam_home_xg = (xg_h_for + xg_a_ag) / 2.0
+            lam_home_xg = (xg_h_for + xg_a_ag) / 2.0
         if xg_a_for > 0 and xg_h_ag > 0:
-             lam_away_xg = (xg_a_for + xg_h_ag) / 2.0
-             
-        # Blend
-        w_xg = XG_WEIGHT
-        if hh_games < XG_MIN_GAMES: w_xg = 0.0
-        
+            lam_away_xg = (xg_a_for + xg_h_ag) / 2.0
+
+        # Blend xG progresivo: el peso crece suavemente con los juegos disponibles
+        # (evita el corte abrupto de 0%→40% al llegar a XG_MIN_GAMES)
+        w_xg = XG_WEIGHT * shrink_ratio(1.0, hh_games, k=float(XG_MIN_GAMES)) if (xg_h_for > 0 or xg_a_for > 0) else 0.0
+        w_xg = _clamp(w_xg, 0.0, XG_WEIGHT)
+
         lam_home = (1.0 - w_xg) * lam_home_goals + w_xg * lam_home_xg
         lam_away = (1.0 - w_xg) * lam_away_goals + w_xg * lam_away_xg
 
@@ -1215,6 +1208,16 @@ def main() -> None:
                     flags.append("ML_ODDS_INCOMPLETE")
                 if was_cal:
                     flags.append("CALIBRATED")
+                # API_DIVERGENCE: alerta cuando nuestro modelo difiere >10% del consenso de API-Football
+                api_preds = ctx.get("api_predictions") or {}
+                api_key_map = {"HOME": "api_prob_home", "DRAW": "api_prob_draw", "AWAY": "api_prob_away"}
+                api_p = api_preds.get(api_key_map.get(side, ""))
+                if api_p is not None:
+                    try:
+                        if abs(p_hat_raw - float(api_p)) > 0.10:
+                            flags.append("API_DIVERGENCE")
+                    except Exception:
+                        pass
 
                 candidates.append({
                     "market": "ML",
@@ -1422,7 +1425,10 @@ def main() -> None:
             if odds_yes and odds_yes > 0:
                 p_yes_raw = float(probs["p_btts_yes"])
                 p_fair_yes = imp_norm.get("YES")
-                # BTTS en Liga MX: no anclar a odds, usar solo el modelo
+                # BTTS en Liga MX: no anclamos al mercado intencionalmente.
+                # El modelo Dixon-Coles + shrink de BTTS tiende a ser más estable
+                # que las implied odds de casas con mucho vig en este mercado.
+                # Si el backtesting muestra sobre-fitting, re-activar anchor_prob aquí.
                 p_yes_model = p_yes_raw
                 p_yes, was_cal = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
@@ -1456,7 +1462,7 @@ def main() -> None:
             if odds_no and odds_no > 0:
                 p_no_raw = float(probs["p_btts_no"])
                 p_fair_no = imp_norm.get("NO")
-                # BTTS en Liga MX: no anclar a odds, usar solo el modelo
+                # Ver comentario en BTTS YES: no anclamos al mercado intencionalmente.
                 p_no_model = p_no_raw
                 p_no, was_cal = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)

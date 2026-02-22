@@ -28,11 +28,44 @@ def _get_json_cached(
     params: Dict[str, Any],
     headers: Dict[str, str],
     cache_dir: str,
+    max_retries: int = 3,
 ) -> Dict[str, Any]:
-    r = requests.get(url, params=params, headers=headers, timeout=30)
-    if r.status_code >= 400:
-        raise SystemExit(f"API-Football error {r.status_code}: {r.text[:800]}")
-    return r.json()
+    """Hace la llamada a la API con retry/backoff exponencial en errores transitorios.
+
+    Reintentos en: 429 (rate-limit) y 5xx (errores de servidor).
+    Error permanente (4xx != 429) lanza excepción inmediatamente.
+    """
+    last_exc: Exception | None = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            r = requests.get(url, params=params, headers=headers, timeout=30)
+        except requests.RequestException as exc:
+            last_exc = exc
+            wait = 2 ** attempt
+            print(f"[fetch_odds] network error (attempt {attempt}/{max_retries}): {exc} — retrying in {wait}s")
+            time.sleep(wait)
+            continue
+
+        if r.status_code == 429:
+            wait = 2 ** attempt
+            print(f"[fetch_odds] 429 rate-limit (attempt {attempt}/{max_retries}) — retrying in {wait}s")
+            time.sleep(wait)
+            last_exc = RuntimeError(f"429 after {attempt} attempts")
+            continue
+
+        if r.status_code >= 500:
+            wait = 2 ** attempt
+            print(f"[fetch_odds] {r.status_code} server error (attempt {attempt}/{max_retries}) — retrying in {wait}s")
+            time.sleep(wait)
+            last_exc = RuntimeError(f"{r.status_code}: {r.text[:200]}")
+            continue
+
+        if r.status_code >= 400:
+            raise SystemExit(f"API-Football error {r.status_code}: {r.text[:800]}")
+
+        return r.json()
+
+    raise SystemExit(f"API-Football odds: max retries exceeded. Último error: {last_exc}")
 
 
 # -------------------------
