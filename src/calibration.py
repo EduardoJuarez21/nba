@@ -167,64 +167,7 @@ def _db_put_calibration(conn, league: str, signature: Dict[str, Any], models: Di
 
 
 def _train_calibrators(conn, league: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    import pandas as pd
-    from sklearn.model_selection import TimeSeriesSplit
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.metrics import log_loss, brier_score_loss
-
-    rows = _fetch_calibration_rows(conn, league)
-    if not rows:
-        return {}, {}
-
-    df = pd.DataFrame(rows)
-    df = df[df["result"].isin(["G", "P"]) & df["p_hat"].notna()].copy()
-    if df.empty:
-        return {}, {}
-
-    df["order_ts"] = df["kickoff_utc"].where(df["kickoff_utc"] != "", df["created_at_utc"])
-    df = df.sort_values("order_ts")
-    df["y"] = (df["result"] == "G").astype(int)
-
-    models: Dict[str, Any] = {}
-    metrics: Dict[str, Any] = {}
-
-    for market in ("ML", "OU", "BTTS"):
-        df_m = df[df["market"] == market]
-        if len(df_m) < CALIBRATE_MIN_ROWS:
-            continue
-        X = df_m[["p_hat"]].astype(float).values
-        y = df_m["y"].values
-
-        model = LogisticRegression(solver="lbfgs")
-
-        n_splits = min(CALIBRATE_SPLITS, max(2, min(len(df_m) - 1, len(df_m) // 10)))
-        split_scores = []
-        if n_splits >= 2:
-            tscv = TimeSeriesSplit(n_splits=n_splits)
-            for train_idx, test_idx in tscv.split(X):
-                model.fit(X[train_idx], y[train_idx])
-                probs = model.predict_proba(X[test_idx])[:, 1]
-                split_scores.append(
-                    {
-                        "log_loss": float(log_loss(y[test_idx], probs, labels=[0, 1])),
-                        "brier": float(brier_score_loss(y[test_idx], probs)),
-                    }
-                )
-
-        model.fit(X, y)
-        models[market] = model
-
-        if split_scores:
-            avg_log_loss = sum(s["log_loss"] for s in split_scores) / len(split_scores)
-            avg_brier = sum(s["brier"] for s in split_scores) / len(split_scores)
-            metrics[market] = {
-                "n_samples": int(len(df_m)),
-                "n_splits": int(n_splits),
-                "log_loss": avg_log_loss,
-                "brier": avg_brier,
-            }
-
-    return models, metrics
+    return {}, {}
 
 
 def load_or_train_calibrators(league: str, model_path: Optional[str] = None) -> Tuple[Dict[str, Any], Dict[str, Any]]:
