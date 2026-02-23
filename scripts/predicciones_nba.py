@@ -35,9 +35,9 @@ RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
 P_MIN_ML = float(os.getenv("P_MIN_ML", "0.55"))
 P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", "0.56"))
 P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.53"))  # más estricto por leak (SPREAD)
-P_MIN_TOTAL_OVER = float(os.getenv("P_MIN_TOTAL_OVER", "0.65"))
-# Subido a 0.65: simetría con OVER + validación empírica (picks con p<0.65 mostraron 33% hit rate)
-P_MIN_TOTAL_UNDER = float(os.getenv("P_MIN_TOTAL_UNDER", "0.65"))
+P_MIN_TOTAL_OVER = float(os.getenv("P_MIN_TOTAL_OVER", "0.58"))
+# 0.58: con sigma=16 requiere ~4.5pts de ventaja sobre la línea — EV_MIN_TOTAL=0.06 es el filtro principal
+P_MIN_TOTAL_UNDER = float(os.getenv("P_MIN_TOTAL_UNDER", "0.58"))
 
 # CRÍTICO: EV negativo significa aceptar picks matemáticamente perdedores. NBA es ultra-sharp.
 # ML subido a 0.04 (requiere edge real sobre el vig)
