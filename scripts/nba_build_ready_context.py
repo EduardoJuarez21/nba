@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+import requests
 
 from nba_utils import versioned_path, ensure_parent_dir
 
@@ -111,6 +113,91 @@ ABBR_TO_NICK = {
     "WAS": "Wizards",
 }
 NICK_TO_ABBR = {v: k for k, v in ABBR_TO_NICK.items()}
+
+# ---------------------------------
+# Rest computation (B2B / 3-in-4)
+# ---------------------------------
+_ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+_REST_LOOKBACK_DAYS = int(os.getenv("NBA_REST_LOOKBACK_DAYS", "3"))
+_REST_FETCH_ENABLED = os.getenv("NBA_REST_FETCH_ENABLED", "1") not in ("0", "false", "no")
+_REST_FETCH_TIMEOUT = int(os.getenv("NBA_REST_FETCH_TIMEOUT", "10"))
+
+
+def _fetch_teams_played_on(date_str: str) -> List[str]:
+    """Devuelve los displayNames de todos los equipos que jugaron en esa fecha (ESPN)."""
+    dates_param = date_str.replace("-", "")
+    try:
+        r = requests.get(_ESPN_SCOREBOARD, params={"dates": dates_param}, timeout=_REST_FETCH_TIMEOUT)
+        if r.status_code >= 400:
+            return []
+        data = r.json()
+    except Exception:
+        return []
+
+    teams: List[str] = []
+    for ev in data.get("events") or []:
+        comps = ev.get("competitions") or []
+        if not comps:
+            continue
+        for competitor in comps[0].get("competitors") or []:
+            name = (competitor.get("team") or {}).get("displayName") or ""
+            if name:
+                teams.append(name)
+    return teams
+
+
+def _build_recent_games_map(day: str) -> Dict[str, List[str]]:
+    """
+    Retorna {norm_key: [fechas_jugadas]} para los últimos _REST_LOOKBACK_DAYS días.
+    Cada equipo puede aparecer con múltiples keys (norm del full name y del nickname)
+    para maximizar el match con los nombres de fixtures.
+    """
+    if not _REST_FETCH_ENABLED:
+        return {}
+
+    d = datetime.strptime(day, "%Y-%m-%d")
+    result: Dict[str, List[str]] = {}
+
+    for offset in range(1, _REST_LOOKBACK_DAYS + 1):
+        past_day = (d - timedelta(days=offset)).strftime("%Y-%m-%d")
+        for team_name in _fetch_teams_played_on(past_day):
+            # Indexamos por norm del nombre completo Y por norm del nickname
+            for key in (_norm_team(team_name), _norm_team(_team_nickname(team_name))):
+                if key:
+                    result.setdefault(key, []).append(past_day)
+
+    return result
+
+
+def _compute_rest_flags(team_name: str, recent_map: Dict[str, List[str]], day: str) -> Dict[str, bool]:
+    """
+    Calcula flags de descanso para un equipo dado el mapa de partidos recientes.
+      b2b          → jugó ayer (DAY-1)
+      three_in_four → jugó ayer Y (anteayer o hace 3 días)
+    """
+    if not recent_map:
+        return {}
+
+    d = datetime.strptime(day, "%Y-%m-%d")
+    d1 = (d - timedelta(days=1)).strftime("%Y-%m-%d")
+    d2 = (d - timedelta(days=2)).strftime("%Y-%m-%d")
+    d3 = (d - timedelta(days=3)).strftime("%Y-%m-%d")
+
+    # Buscar por varias keys posibles
+    dates_played: List[str] = []
+    for key in (_norm_team(team_name), _norm_team(_team_nickname(team_name))):
+        if key and key in recent_map:
+            dates_played = recent_map[key]
+            break
+
+    played_d1 = d1 in dates_played
+    played_d2 = d2 in dates_played
+    played_d3 = d3 in dates_played
+
+    return {
+        "b2b": played_d1,
+        "three_in_four": played_d1 and (played_d2 or played_d3),
+    }
 
 
 def _norm_team(s: str) -> str:
@@ -333,6 +420,13 @@ def main() -> None:
     strength_list = _normalize_strength(strength_raw)
     strength_by_team, strength_by_id = _strength_maps(strength_list)
 
+    # --- Rest data (B2B / 3-in-4) ---
+    recent_games_map = _build_recent_games_map(DAY)
+    if recent_games_map:
+        print(f"[rest] mapa de partidos recientes cargado ({len(recent_games_map)} equipos indexados)")
+    else:
+        print("[rest] sin datos de descanso (ESPN no disponible o NBA_REST_FETCH_ENABLED=0)")
+
     inj_path = _find_injury_path(DAY)
     injuries = _load_json(inj_path) if inj_path else {}
 
@@ -381,11 +475,14 @@ def main() -> None:
         if not away_strength and away:
             away_strength = strength_by_team.get(away, {}) or strength_by_team.get(_team_nickname(away), {})
 
+        home_rest = _compute_rest_flags(str(home), recent_games_map, DAY)
+        away_rest = _compute_rest_flags(str(away), recent_games_map, DAY)
+
         context = {
             "home_strength": home_strength,
             "away_strength": away_strength,
-            "home_rest": {},
-            "away_rest": {},
+            "home_rest": home_rest,
+            "away_rest": away_rest,
             "injuries_unknown": injuries_unknown,
             "injuries_parsed": bool(injuries_by_team),
             "home_injuries": home_inj,

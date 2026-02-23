@@ -35,14 +35,15 @@ RECENT_WEIGHT = float(os.getenv("NBA_RECENT_WEIGHT", "0.20"))
 P_MIN_ML = float(os.getenv("P_MIN_ML", "0.55"))
 P_MIN_TOTAL = float(os.getenv("P_MIN_TOTAL", "0.56"))
 P_MIN_SPREAD = float(os.getenv("P_MIN_SPREAD", "0.53"))  # más estricto por leak (SPREAD)
-P_MIN_TOTAL_OVER = float(os.getenv("P_MIN_TOTAL_OVER", "0.58"))
-# Subido de 0.52 a 0.55: simetría con OVER — el mercado no favorece sistemáticamente al UNDER
-P_MIN_TOTAL_UNDER = float(os.getenv("P_MIN_TOTAL_UNDER", "0.55"))
+P_MIN_TOTAL_OVER = float(os.getenv("P_MIN_TOTAL_OVER", "0.65"))
+# Subido a 0.65: simetría con OVER + validación empírica (picks con p<0.65 mostraron 33% hit rate)
+P_MIN_TOTAL_UNDER = float(os.getenv("P_MIN_TOTAL_UNDER", "0.65"))
 
 # CRÍTICO: EV negativo significa aceptar picks matemáticamente perdedores. NBA es ultra-sharp.
-# Corregido de -0.02 a +0.02
-EV_MIN_ML = float(os.getenv("EV_MIN_ML", "0.02"))
-EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "0.02"))
+# ML subido a 0.04 (requiere edge real sobre el vig)
+EV_MIN_ML = float(os.getenv("EV_MIN_ML", "0.04"))
+# TOTAL subido a 0.06: mayor incertidumbre en el modelo de totales exige más margen
+EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "0.06"))
 # Subido de 0.00: con EV=0 simplemente estás pagando el vig del bookmaker
 EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.02"))
 
@@ -51,6 +52,13 @@ EDGE_MIN_SPREAD = float(os.getenv("EDGE_MIN_SPREAD", "0.02"))
 EDGE_MIN_TOTAL_OVER = float(os.getenv("EDGE_MIN_TOTAL_OVER", "0.03"))
 # Subido de 0.00 a 0.02: consistencia con OVER — sin edge mínimo se paga solo el vig
 EDGE_MIN_TOTAL_UNDER = float(os.getenv("EDGE_MIN_TOTAL_UNDER", "0.02"))
+
+# ===== Pinnacle ML divergence gate =====
+# Edge > 0.12 contra Pinnacle en ML => el modelo probablemente está equivocado,
+# no encontrando valor real. Pinnacle es el book más sharp del mercado y
+# sus líneas son la referencia de mercado. Un edge tan alto suele indicar
+# que el modelo sobreestima la prob de un equipo por info que ya está en el precio.
+EDGE_ML_SUSPICION = float(os.getenv("NBA_EDGE_ML_SUSPICION", "0.12"))
 
 TOTAL_HIGH_LINE = float(os.getenv("TOTAL_HIGH_LINE", "238.0"))
 P_MIN_TOTAL_HIGH = float(os.getenv("P_MIN_TOTAL_HIGH", "0.72"))
@@ -92,6 +100,18 @@ SIGMA_MAX_TOTAL = float(os.getenv("NBA_SIGMA_MAX_TOTAL", "19.0"))
 # ===== sigma inflation by sample size =====
 SIGMA_SAMPLE_REF = int(os.getenv("NBA_SIGMA_SAMPLE_REF", "20"))
 SIGMA_SAMPLE_CAP = float(os.getenv("NBA_SIGMA_SAMPLE_CAP", "1.35"))
+
+# ===== pace-matchup params =====
+# Cuando dos equipos de ritmo alto se enfrentan, el partido genera más
+# posesiones de lo que sugiere el promedio simple de paces.
+# PACE_INTERACTION: por cada punto que el avg_pace supera PACE_BASELINE,
+#   se suman (PACE_INTERACTION * exceso) posesiones extra.
+#   Ej: avg_pace=103 → bonus = (103-100)*0.5 = +1.5 poss → exp_total sube ~3 pts
+PACE_INTERACTION = float(os.getenv("NBA_PACE_INTERACTION", "0.5"))
+# PACE_HIGH_THRESHOLD / SIGMA_MULT: si el ritmo efectivo supera el umbral,
+#   se amplía sigma_total para reflejar mayor incertidumbre en el marcador.
+PACE_HIGH_THRESHOLD = float(os.getenv("NBA_PACE_HIGH_THRESHOLD", "100.5"))
+PACE_HIGH_SIGMA_MULT = float(os.getenv("NBA_PACE_HIGH_SIGMA_MULT", "1.12"))
 
 # ===== TSV columns =====
 # Nota: este header está alineado con lo que realmente escribimos abajo,
@@ -517,6 +537,9 @@ def _expected_points(
         exp_pos_split = (home_pace_h + away_pace_a) / 2.0
         exp_pos_ovr = (home_pace + away_pace) / 2.0
         exp_pos = 0.7 * exp_pos_split + 0.3 * exp_pos_ovr
+        # Pace-matchup: cuando ambos equipos son de alto ritmo, el partido genera
+        # más posesiones de lo que indica el promedio simple.
+        exp_pos += max(0.0, exp_pos - PACE_BASELINE) * PACE_INTERACTION
         
         # Ratings blended
         eff_ortg_h = 0.7 * home_ortg_h + 0.3 * home_ortg
@@ -530,6 +553,7 @@ def _expected_points(
         
     elif use_adv:
         exp_pos = (home_pace + away_pace) / 2.0
+        exp_pos += max(0.0, exp_pos - PACE_BASELINE) * PACE_INTERACTION
         exp_home = ((home_ortg + away_drtg) / 2.0) * exp_pos / 100.0
         exp_away = ((away_ortg + home_drtg) / 2.0) * exp_pos / 100.0
     else:
@@ -573,6 +597,7 @@ def _expected_points(
         for v in (last10_ortg, last10_drtg, last10_pace, last10_ortg_a, last10_drtg_a, last10_pace_a)
     ):
         exp_pos_l10 = (last10_pace + last10_pace_a) / 2.0
+        exp_pos_l10 += max(0.0, exp_pos_l10 - PACE_BASELINE) * PACE_INTERACTION
         exp_home_l10 = ((last10_ortg + last10_drtg_a) / 2.0) * exp_pos_l10 / 100.0
         exp_away_l10 = ((last10_ortg_a + last10_drtg) / 2.0) * exp_pos_l10 / 100.0
         exp_home = (1.0 - RECENT_WEIGHT) * exp_home + RECENT_WEIGHT * exp_home_l10
@@ -790,6 +815,12 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
         return "LEAN"
 
     # ===== NORMAL (cuando NO es INJ_UNKNOWN) =====
+
+    # Pinnacle divergence gate: edge muy alto en ML => modelo probablemente equivocado
+    if market == "ML" and isinstance(edge, (int, float)) and edge > EDGE_ML_SUSPICION:
+        flags.append("ML_MARKET_DIVERGENCE")
+        return "LEAN"
+
     if p_hat < p_min:
         return "NO_BET"
     if isinstance(ev, (int, float)) and ev < ev_min:
@@ -931,6 +962,11 @@ def main() -> None:
         # sigma inflation por sample size (reduce sobreconfianza)
         sigma_margin = _sigma_with_sample(sigma_margin, hh_games, aa_games)
         sigma_total = _sigma_with_sample(sigma_total, hh_games, aa_games)
+
+        # Pace-high sigma: partidos de alto ritmo tienen distribución de totales
+        # más ancha → se reduce overconfidence en picks OVER/UNDER.
+        if exp_pos and exp_pos > PACE_HIGH_THRESHOLD:
+            sigma_total = min(SIGMA_MAX_TOTAL, sigma_total * PACE_HIGH_SIGMA_MULT)
 
         # Base probs "tipo fútbol" solo para no romper esquema (NBA no tiene draw)
         p_home_base = _norm_cdf(exp_margin / sigma_margin) if sigma_margin else None
