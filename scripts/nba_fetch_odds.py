@@ -28,6 +28,9 @@ if not DAY:
     raise SystemExit("Falta DAY en .env (YYYY-MM-DD)")
 
 SPORT = os.getenv("NBA_ODDS_SPORT", "basketball_nba")
+# Pinnacle por default: sus líneas son la referencia sharp del mercado.
+# Si se vacía NBA_ODDS_BOOKMAKERS, cae a REGIONS como fallback.
+BOOKMAKERS = os.getenv("NBA_ODDS_BOOKMAKERS", "pinnacle").strip()
 REGIONS = os.getenv("NBA_ODDS_REGIONS", os.getenv("ODDS_REGIONS", "us"))
 ODDS_FORMAT = os.getenv("ODDS_FORMAT", "decimal").lower()
 MARKETS = os.getenv("NBA_ODDS_MARKETS", "h2h,totals,spreads")
@@ -268,13 +271,19 @@ def main() -> None:
         return
 
     bulk_url = f"https://api.the-odds-api.com/v4/sports/{SPORT}/odds"
-    params = {
+    params: Dict[str, Any] = {
         "apiKey": API_KEY,
-        "regions": REGIONS,
         "markets": MARKETS,
         "oddsFormat": ODDS_FORMAT,
         "dateFormat": "iso",
     }
+    # bookmakers= y regions= son mutuamente excluyentes en la Odds API.
+    # Si BOOKMAKERS está definido (default: "pinnacle"), usarlo para obtener
+    # exactamente las líneas del book donde apuestas. Si se vacía, usar regions.
+    if BOOKMAKERS:
+        params["bookmakers"] = BOOKMAKERS
+    else:
+        params["regions"] = REGIONS
     data = get_json_cached(bulk_url, params, cache_salt=f"DAY={DAY}")
 
     odds_events: List[Dict[str, Any]] = []

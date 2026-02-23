@@ -94,13 +94,18 @@ def _fetch_team_splits(
     result_sets = stats.get("resultSets") or []
     splits = {}
     for rs in result_sets:
-        if rs.get("name") == "OverallTeamDashboard":
-            headers = rs.get("headers") or []
-            rows = rs.get("rowSet") or []
-            for row in rows:
-                row_map = {headers[i]: row[i] for i in range(len(headers))}
-                loc = (row_map.get("GROUP_VALUE") or "").upper()
-                splits[loc] = row_map
+        # OverallTeamDashboard: GROUP_VALUE = "Overall"
+        # LocationTeamDashboard: GROUP_VALUE = "Home" | "Road"  (no "Away")
+        if rs.get("name") not in ("OverallTeamDashboard", "LocationTeamDashboard"):
+            continue
+        headers = rs.get("headers") or []
+        rows = rs.get("rowSet") or []
+        for row in rows:
+            row_map = {headers[i]: row[i] for i in range(len(headers))}
+            loc = (row_map.get("GROUP_VALUE") or "").upper()
+            if loc == "ROAD":
+                loc = "AWAY"
+            splits[loc] = row_map
     return splits
 
 
@@ -153,9 +158,11 @@ def main() -> None:
             continue
         by_team[int(team_id)] = row_map
 
-    # Stats avanzados (ORTG/DRTG/PACE) y últimos 10 (base).
+    # Stats avanzados (ORTG/DRTG/PACE) y últimos 10 (base + advanced).
     by_team_adv = _fetch_team_stats(measure_type="Advanced")
     by_team_last10 = _fetch_team_stats(last_n_games=10, measure_type="Base")
+    # Advanced para last10: ORtg/DRtg/PACE recientes (Base no los incluye)
+    by_team_last10_adv = _fetch_team_stats(last_n_games=10, measure_type="Advanced")
 
     # Debug opcional: imprime headers y filas completas.
     if os.getenv("NBA_DEBUG_TEAM_STATS") == "1":
@@ -172,6 +179,7 @@ def main() -> None:
         row = by_team.get(tid, {})
         row_adv = by_team_adv.get(tid, {})
         row_last10 = by_team_last10.get(tid, {})
+        row_last10_adv = by_team_last10_adv.get(tid, {})
         splits = _fetch_team_splits(tid)
 
         split_home = splits.get("HOME", {}) or row
@@ -209,9 +217,9 @@ def main() -> None:
                 "last10_games": split_l10.get("GP"),
                 "last10_pf_pg": l10_pts,
                 "last10_pa_pg": l10_opp_pts,
-                "last10_ortg": split_l10.get("OFF_RATING"),
-                "last10_drtg": split_l10.get("DEF_RATING"),
-                "last10_pace": split_l10.get("PACE"),
+                "last10_ortg": row_last10_adv.get("OFF_RATING"),
+                "last10_drtg": row_last10_adv.get("DEF_RATING"),
+                "last10_pace": row_last10_adv.get("PACE"),
                 "recent_games": [],
                 "stats_unknown": not bool(row),
                 "as_of": date.fromisoformat(DAY).isoformat(),
