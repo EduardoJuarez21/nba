@@ -1675,13 +1675,14 @@ def _fetch_scores_nba(day: str) -> list:
         status_type = status.get("type") or {}
         completed = bool(status_type.get("completed", False))
         state = (status_type.get("state") or "").lower()
-        if not completed or (state and state != "post"):
+        if not completed or (state and state not in ("post", "final")):
             continue
         competitors = comp.get("competitors") or []
         home = next((c for c in competitors if c.get("homeAway") == "home"), {}) or {}
         away = next((c for c in competitors if c.get("homeAway") == "away"), {}) or {}
-        home_team = (home.get("team") or {}).get("shortDisplayName") or (home.get("team") or {}).get("displayName") or ""
-        away_team = (away.get("team") or {}).get("shortDisplayName") or (away.get("team") or {}).get("displayName") or ""
+        # Prefer full names to match picks rows (e.g., "Oklahoma City Thunder" vs "Thunder").
+        home_team = (home.get("team") or {}).get("displayName") or (home.get("team") or {}).get("shortDisplayName") or ""
+        away_team = (away.get("team") or {}).get("displayName") or (away.get("team") or {}).get("shortDisplayName") or ""
         home_score = _safe_int(home.get("score"))
         away_score = _safe_int(away.get("score"))
         if home_score is None or away_score is None:
