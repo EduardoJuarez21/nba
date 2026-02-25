@@ -1571,16 +1571,22 @@ def main() -> None:
 
             best_ou = None
             for line in OU_LINES:
-                oup = ou_probs_for_line(lam_home, lam_away, line, MAX_GOALS)
-                p_over = float(oup["p_over"])
-                p_under = float(oup["p_under"])
-                if best_ou is None or max(p_over, p_under) > float(best_ou["p_hat"]):
+                # Asian lines (.25/.75) deben descomponerse igual que en el flujo principal
+                components = asian_total_components(line)
+                if not components:
+                    continue
+                p_over_raw = p_under_raw = 0.0
+                for comp_line, w in components:
+                    oup = ou_probs_for_line(lam_home, lam_away, comp_line, MAX_GOALS)
+                    p_over_raw += w * float(oup["p_over"])
+                    p_under_raw += w * float(oup["p_under"])
+                if best_ou is None or max(p_over_raw, p_under_raw) > float(best_ou["p_hat"]):
                     best_ou = {
                         "market": "OU",
-                        "pick": "OVER" if p_over >= p_under else "UNDER",
+                        "pick": "OVER" if p_over_raw >= p_under_raw else "UNDER",
                         "line": line,
-                        "p_hat": max(p_over, p_under),
-                        "p_hat_raw": max(p_over, p_under),
+                        "p_hat": max(p_over_raw, p_under_raw),
+                        "p_hat_raw": max(p_over_raw, p_under_raw),
                         "odds": None,
                         "book": None,
                         "p_implied": None,
