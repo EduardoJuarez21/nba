@@ -55,17 +55,17 @@ EPL_CONFIG = {
     "SHRINK_K": 8.0,
     "XG_WEIGHT": 0.40, # 40% xG, 60% Goals
     "XG_MIN_GAMES": 4, # min games to trust xG
-    "OU_LINES": [2.0, 2.5, 3.0],
-    "OU_FULL_LINES_ONLY": True,  # only integer/.5 totals (no .25/.75)
+    "OU_LINES": [2.0, 2.25, 2.5, 2.75, 3.0],
+    "OU_FULL_LINES_ONLY": False,  # incluye Asian lines (.25/.75) — EPL mercado #1 para AH
     "ALLOWED_STATUS": {"TIMED", "SCHEDULED"},
 
     # === base minima (modelo) ===
-    "P_MIN_ML": 0.35,
-    "P_MIN_ML_HOME": 0.38,
-    # Subidos de 0.30: en EPL apostar DRAW/AWAY con <35% de prob es ruido estadístico
-    "P_MIN_ML_DRAW": 0.35,
-    "P_MIN_ML_AWAY": 0.35,
-    "P_MIN_OU": 0.40,
+    # Tipster: nunca apostar algo que el modelo da <45% — por debajo de eso es ruido
+    "P_MIN_ML": 0.45,
+    "P_MIN_ML_HOME": 0.47,
+    "P_MIN_ML_DRAW": 0.40,
+    "P_MIN_ML_AWAY": 0.45,
+    "P_MIN_OU": 0.52,  # mínimo 52%: cualquier pick debe superar el 50% de break-even
     "P_MIN_BTTS": 0.48,
 
     # === TIERS (bet=1 / bet=2) ===
@@ -84,8 +84,8 @@ EPL_CONFIG = {
     "EV_MIN_ML_2": 0.03,
     "EV_MIN_OU_2": 0.015,
     "EV_MIN_BTTS_2": 0.02,
-    "EDGE_MIN_ML_2": 0.002,
-    "EDGE_MIN_OU_2": 0.002,
+    "EDGE_MIN_ML_2": 0.010,   # 0.2% era ruido en EPL; mínimo creíble = 1%
+    "EDGE_MIN_OU_2": 0.010,   # idem
     "EDGE_MIN_BTTS_2": 0.01,
 
     # guardrails
@@ -130,6 +130,22 @@ EPL_CONFIG = {
     "CORNERS_WEIGHT": 0.03,
     "CARDS_WEIGHT": 0.03,
     "STAT_ADJ_MAX": 0.15,
+
+    # Big 6 derby adjustment
+    # Man City/Arsenal/Liverpool/Chelsea/Man Utd/Tottenham se neutralizan entre sí:
+    # ~2.4 goles promedio vs 2.8 de la liga → lambdas 8% más bajas, más 0-0/1-1
+    "BIG_SIX_LAMBDA_REDUCTION": 0.92,
+    "BIG_SIX_DC_RHO_BOOST": -0.05,  # más correlación baja en scorelines (0-0, 1-1)
+
+    # UCL rotation penalty
+    # Equipos con UCL dentro de <=4 días rotan titulares en liga
+    "UCL_NEXT_DAYS_THRESHOLD": 4,
+    "UCL_ROTATION_PENALTY": 0.06,  # 6% reducción de lambda del equipo que rota
+
+    # BTTS NO lambda filter
+    # Datos Jan-Feb 2026 (14 bets): λ_total > 2.0 → WR=27% (3/11), λ_total ≤ 2.0 → WR=60% (6/10)
+    # El modelo Poisson subestima BTTS YES cuando ambos equipos tienen ataque moderado-alto
+    "BTTS_NO_MAX_TOTAL_LAMBDA": 2.0,
 
     # output
     "ONE_PICK_PER_MATCH": False,
@@ -217,6 +233,14 @@ BETS_ONLY = bool(EPL_CONFIG["BETS_ONLY"])
 WRITE_NO_BET = bool(EPL_CONFIG["WRITE_NO_BET"])
 
 MATCH_TIME_TOL_MIN = int(EPL_CONFIG["MATCH_TIME_TOL_MIN"])
+
+# Big 6 / UCL rotation
+BIG_SIX_TEAMS = {"man city", "arsenal", "liverpool", "chelsea", "man united", "tottenham"}
+BIG_SIX_LAMBDA_REDUCTION = float(EPL_CONFIG.get("BIG_SIX_LAMBDA_REDUCTION", 0.92))
+BIG_SIX_DC_RHO_BOOST = float(EPL_CONFIG.get("BIG_SIX_DC_RHO_BOOST", -0.05))
+UCL_NEXT_DAYS_THRESHOLD = int(EPL_CONFIG.get("UCL_NEXT_DAYS_THRESHOLD", 4))
+UCL_ROTATION_PENALTY = float(EPL_CONFIG.get("UCL_ROTATION_PENALTY", 0.06))
+BTTS_NO_MAX_TOTAL_LAMBDA = float(EPL_CONFIG.get("BTTS_NO_MAX_TOTAL_LAMBDA", 2.0))
 
 # =========================
 # Team normalize
@@ -581,6 +605,25 @@ def _lineup_multiplier(starters: Optional[int]) -> float:
     penalty = _clamp(penalty, 0.0, LINEUP_PENALTY_MAX)
     return _clamp(1.0 - penalty, 1.0 - LINEUP_PENALTY_MAX, 1.0)
 
+def _big6_multiplier(home: str, away: str) -> float:
+    """Reduce goal expectation when two Big 6 sides meet.
+    Historically ~2.4 goles promedio vs 2.8 de liga — matchups más tácticos/cerrados."""
+    if norm_team(home) in BIG_SIX_TEAMS and norm_team(away) in BIG_SIX_TEAMS:
+        return BIG_SIX_LAMBDA_REDUCTION
+    return 1.0
+
+def _ucl_rotation_multiplier(next_match_days: Optional[float]) -> float:
+    """Penaliza equipos que rotan titulares cuando tienen UCL/copa en <=N días."""
+    if next_match_days is None:
+        return 1.0
+    try:
+        d = float(next_match_days)
+    except Exception:
+        return 1.0
+    if d <= UCL_NEXT_DAYS_THRESHOLD:
+        return 1.0 - UCL_ROTATION_PENALTY
+    return 1.0
+
 def _ctx_int(value: Any) -> Optional[int]:
     if value is None:
         return None
@@ -921,15 +964,15 @@ def _classify_tier(market: str, c: Dict[str, Any]) -> int:
     ev = float(c["ev"])
     edge = float(c["edge"])
 
-    # tier 1
+    # tier 1 — las tres condiciones son obligatorias (EPL es ultra-eficiente)
     o_min, ev_min, ed_min = _tier_thresholds(market, 1)
-    if odds >= o_min and edge >= ed_min and (ev >= ev_min or edge > 0.0):
+    if odds >= o_min and edge >= ed_min and ev >= ev_min:
         c["tier_reason"] = ""
         return 1
 
     # tier 2
     o_min, ev_min, ed_min = _tier_thresholds(market, 2)
-    if odds >= o_min and edge >= ed_min and (ev >= ev_min or edge > 0.0):
+    if odds >= o_min and edge >= ed_min and ev >= ev_min:
         c["tier_reason"] = ""
         return 2
 
@@ -1095,9 +1138,26 @@ def main() -> None:
         lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(a_inj_norm, a_inj_key) * _lineup_multiplier(away_lineup)
 
         lam_home, lam_away = _apply_stat_adjustments(lam_home, lam_away, ctx)
+
+        # --- Big 6 Derby ---
+        big6_mult = _big6_multiplier(home, away)
+        is_big6_derby = big6_mult < 1.0
+        if is_big6_derby:
+            lam_home *= big6_mult
+            lam_away *= big6_mult
+
+        # --- UCL Rotation ---
+        home_ucl_days = _ctx_float(ctx.get("home_days_to_next_ucl") or ctx.get("home_ucl_next_days"))
+        away_ucl_days = _ctx_float(ctx.get("away_days_to_next_ucl") or ctx.get("away_ucl_next_days"))
+        ucl_home_mult = _ucl_rotation_multiplier(home_ucl_days)
+        ucl_away_mult = _ucl_rotation_multiplier(away_ucl_days)
+        lam_home *= ucl_home_mult
+        lam_away *= ucl_away_mult
+
         lam_home, lam_away = normalize_lambdas_to_league_avg(lam_home, lam_away, league_total)
 
-        probs = probs_from_lambdas_dc(lam_home, lam_away, MAX_GOALS, DC_RHO)
+        effective_rho = DC_RHO + (BIG_SIX_DC_RHO_BOOST if is_big6_derby else 0.0)
+        probs = probs_from_lambdas_dc(lam_home, lam_away, MAX_GOALS, effective_rho)
         h2h_yes_rate, h2h_n = _h2h_btts_yes_rate(
             enriched_by_id.get(match_id, {}),
             match_id,
@@ -1121,6 +1181,12 @@ def main() -> None:
             base_flags.append("ODDS_NOT_FOUND")
         if swapped:
             base_flags.append("ODDS_SWAPPED")
+        if is_big6_derby:
+            base_flags.append("BIG6_DERBY")
+        if ucl_home_mult < 1.0:
+            base_flags.append("UCL_ROT_HOME")
+        if ucl_away_mult < 1.0:
+            base_flags.append("UCL_ROT_AWAY")
 
         candidates: List[Dict[str, Any]] = []
 
@@ -1387,10 +1453,11 @@ def main() -> None:
                     flags.append("ODDS_ONE_SIDED")
                 if was_cal:
                     flags.append("CALIBRATED")
-                # BTTS NO en EPL con lambda alto: WR empírico 29%, ROI -21.6% (14 bets, Jan-Feb 2026)
-                # Solo incluir el candidato cuando λ ≤ 1.80 O el EV es muy alto (≥ 0.35)
+                # BTTS NO: solo cuando λ_home + λ_away ≤ 2.0
+                # Datos Jan-Feb 2026: con λ_total > 2.0 → WR=27% (3/11 bets), pérdida sistemática
+                # El bypass por EV alto fue eliminado: EV alto no predice BTTS NO correctamente
                 _lam_total = lam_home + lam_away
-                if _lam_total <= 1.80 or ev >= 0.35:
+                if _lam_total <= BTTS_NO_MAX_TOTAL_LAMBDA:
                     candidates.append({
                         "market": "BTTS",
                         "pick": "NO",
@@ -1511,16 +1578,22 @@ def main() -> None:
 
             best_ou = None
             for line in OU_LINES:
-                oup = ou_probs_for_line(lam_home, lam_away, line, MAX_GOALS)
-                p_over = float(oup["p_over"])
-                p_under = float(oup["p_under"])
-                if best_ou is None or max(p_over, p_under) > float(best_ou["p_hat"]):
+                # Asian lines (.25/.75) deben descomponerse igual que en el flujo principal
+                components = asian_total_components(line)
+                if not components:
+                    continue
+                p_over_raw = p_under_raw = 0.0
+                for comp_line, w in components:
+                    oup = ou_probs_for_line(lam_home, lam_away, comp_line, MAX_GOALS)
+                    p_over_raw += w * float(oup["p_over"])
+                    p_under_raw += w * float(oup["p_under"])
+                if best_ou is None or max(p_over_raw, p_under_raw) > float(best_ou["p_hat"]):
                     best_ou = {
                         "market": "OU",
-                        "pick": "OVER" if p_over >= p_under else "UNDER",
+                        "pick": "OVER" if p_over_raw >= p_under_raw else "UNDER",
                         "line": line,
-                        "p_hat": max(p_over, p_under),
-                        "p_hat_raw": max(p_over, p_under),
+                        "p_hat": max(p_over_raw, p_under_raw),
+                        "p_hat_raw": max(p_over_raw, p_under_raw),
                         "odds": None,
                         "book": None,
                         "p_implied": None,
