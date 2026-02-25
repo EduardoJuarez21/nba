@@ -55,17 +55,17 @@ EPL_CONFIG = {
     "SHRINK_K": 8.0,
     "XG_WEIGHT": 0.40, # 40% xG, 60% Goals
     "XG_MIN_GAMES": 4, # min games to trust xG
-    "OU_LINES": [2.0, 2.5, 3.0],
-    "OU_FULL_LINES_ONLY": True,  # only integer/.5 totals (no .25/.75)
+    "OU_LINES": [2.0, 2.25, 2.5, 2.75, 3.0],
+    "OU_FULL_LINES_ONLY": False,  # incluye Asian lines (.25/.75) — EPL mercado #1 para AH
     "ALLOWED_STATUS": {"TIMED", "SCHEDULED"},
 
     # === base minima (modelo) ===
-    "P_MIN_ML": 0.35,
-    "P_MIN_ML_HOME": 0.38,
-    # Subidos de 0.30: en EPL apostar DRAW/AWAY con <35% de prob es ruido estadístico
-    "P_MIN_ML_DRAW": 0.35,
-    "P_MIN_ML_AWAY": 0.35,
-    "P_MIN_OU": 0.40,
+    # Tipster: nunca apostar algo que el modelo da <45% — por debajo de eso es ruido
+    "P_MIN_ML": 0.45,
+    "P_MIN_ML_HOME": 0.47,
+    "P_MIN_ML_DRAW": 0.40,
+    "P_MIN_ML_AWAY": 0.45,
+    "P_MIN_OU": 0.52,  # mínimo 52%: cualquier pick debe superar el 50% de break-even
     "P_MIN_BTTS": 0.48,
 
     # === TIERS (bet=1 / bet=2) ===
@@ -130,6 +130,17 @@ EPL_CONFIG = {
     "CORNERS_WEIGHT": 0.03,
     "CARDS_WEIGHT": 0.03,
     "STAT_ADJ_MAX": 0.15,
+
+    # Big 6 derby adjustment
+    # Man City/Arsenal/Liverpool/Chelsea/Man Utd/Tottenham se neutralizan entre sí:
+    # ~2.4 goles promedio vs 2.8 de la liga → lambdas 8% más bajas, más 0-0/1-1
+    "BIG_SIX_LAMBDA_REDUCTION": 0.92,
+    "BIG_SIX_DC_RHO_BOOST": -0.05,  # más correlación baja en scorelines (0-0, 1-1)
+
+    # UCL rotation penalty
+    # Equipos con UCL dentro de <=4 días rotan titulares en liga
+    "UCL_NEXT_DAYS_THRESHOLD": 4,
+    "UCL_ROTATION_PENALTY": 0.06,  # 6% reducción de lambda del equipo que rota
 
     # output
     "ONE_PICK_PER_MATCH": False,
@@ -217,6 +228,13 @@ BETS_ONLY = bool(EPL_CONFIG["BETS_ONLY"])
 WRITE_NO_BET = bool(EPL_CONFIG["WRITE_NO_BET"])
 
 MATCH_TIME_TOL_MIN = int(EPL_CONFIG["MATCH_TIME_TOL_MIN"])
+
+# Big 6 / UCL rotation
+BIG_SIX_TEAMS = {"man city", "arsenal", "liverpool", "chelsea", "man united", "tottenham"}
+BIG_SIX_LAMBDA_REDUCTION = float(EPL_CONFIG.get("BIG_SIX_LAMBDA_REDUCTION", 0.92))
+BIG_SIX_DC_RHO_BOOST = float(EPL_CONFIG.get("BIG_SIX_DC_RHO_BOOST", -0.05))
+UCL_NEXT_DAYS_THRESHOLD = int(EPL_CONFIG.get("UCL_NEXT_DAYS_THRESHOLD", 4))
+UCL_ROTATION_PENALTY = float(EPL_CONFIG.get("UCL_ROTATION_PENALTY", 0.06))
 
 # =========================
 # Team normalize
@@ -580,6 +598,25 @@ def _lineup_multiplier(starters: Optional[int]) -> float:
     penalty = missing * LINEUP_PENALTY_PER_MISSING
     penalty = _clamp(penalty, 0.0, LINEUP_PENALTY_MAX)
     return _clamp(1.0 - penalty, 1.0 - LINEUP_PENALTY_MAX, 1.0)
+
+def _big6_multiplier(home: str, away: str) -> float:
+    """Reduce goal expectation when two Big 6 sides meet.
+    Historically ~2.4 goles promedio vs 2.8 de liga — matchups más tácticos/cerrados."""
+    if norm_team(home) in BIG_SIX_TEAMS and norm_team(away) in BIG_SIX_TEAMS:
+        return BIG_SIX_LAMBDA_REDUCTION
+    return 1.0
+
+def _ucl_rotation_multiplier(next_match_days: Optional[float]) -> float:
+    """Penaliza equipos que rotan titulares cuando tienen UCL/copa en <=N días."""
+    if next_match_days is None:
+        return 1.0
+    try:
+        d = float(next_match_days)
+    except Exception:
+        return 1.0
+    if d <= UCL_NEXT_DAYS_THRESHOLD:
+        return 1.0 - UCL_ROTATION_PENALTY
+    return 1.0
 
 def _ctx_int(value: Any) -> Optional[int]:
     if value is None:
@@ -1095,9 +1132,26 @@ def main() -> None:
         lam_away *= _rest_multiplier(away_rest) * _injury_multiplier(a_inj_norm, a_inj_key) * _lineup_multiplier(away_lineup)
 
         lam_home, lam_away = _apply_stat_adjustments(lam_home, lam_away, ctx)
+
+        # --- Big 6 Derby ---
+        big6_mult = _big6_multiplier(home, away)
+        is_big6_derby = big6_mult < 1.0
+        if is_big6_derby:
+            lam_home *= big6_mult
+            lam_away *= big6_mult
+
+        # --- UCL Rotation ---
+        home_ucl_days = _ctx_float(ctx.get("home_days_to_next_ucl") or ctx.get("home_ucl_next_days"))
+        away_ucl_days = _ctx_float(ctx.get("away_days_to_next_ucl") or ctx.get("away_ucl_next_days"))
+        ucl_home_mult = _ucl_rotation_multiplier(home_ucl_days)
+        ucl_away_mult = _ucl_rotation_multiplier(away_ucl_days)
+        lam_home *= ucl_home_mult
+        lam_away *= ucl_away_mult
+
         lam_home, lam_away = normalize_lambdas_to_league_avg(lam_home, lam_away, league_total)
 
-        probs = probs_from_lambdas_dc(lam_home, lam_away, MAX_GOALS, DC_RHO)
+        effective_rho = DC_RHO + (BIG_SIX_DC_RHO_BOOST if is_big6_derby else 0.0)
+        probs = probs_from_lambdas_dc(lam_home, lam_away, MAX_GOALS, effective_rho)
         h2h_yes_rate, h2h_n = _h2h_btts_yes_rate(
             enriched_by_id.get(match_id, {}),
             match_id,
@@ -1121,6 +1175,12 @@ def main() -> None:
             base_flags.append("ODDS_NOT_FOUND")
         if swapped:
             base_flags.append("ODDS_SWAPPED")
+        if is_big6_derby:
+            base_flags.append("BIG6_DERBY")
+        if ucl_home_mult < 1.0:
+            base_flags.append("UCL_ROT_HOME")
+        if ucl_away_mult < 1.0:
+            base_flags.append("UCL_ROT_AWAY")
 
         candidates: List[Dict[str, Any]] = []
 
