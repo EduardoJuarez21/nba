@@ -1100,8 +1100,7 @@ def main() -> None:
                     k_btts *= BTTS_ANCHOR_LOW_SAMPLE_MULT
                 if abs(p_yes_raw - p_imp) >= BTTS_ANCHOR_EDGE_DIFF:
                     k_btts *= BTTS_ANCHOR_STRONG_FACTOR
-                # BTTS en Serie A: no anclar a odds, usar solo el modelo
-                p_yes_model = p_yes_raw
+                p_yes_model = anchor_prob(p_yes_raw, p_imp, games_eff, k_btts)
                 p_yes, _ = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
                 candidates.append(
@@ -1129,8 +1128,7 @@ def main() -> None:
                     k_btts *= BTTS_ANCHOR_LOW_SAMPLE_MULT
                 if abs(p_no_raw - p_imp) >= BTTS_ANCHOR_EDGE_DIFF:
                     k_btts *= BTTS_ANCHOR_STRONG_FACTOR
-                # BTTS en Serie A: no anclar a odds, usar solo el modelo
-                p_no_model = p_no_raw
+                p_no_model = anchor_prob(p_no_raw, p_imp, games_eff, k_btts)
                 p_no, _ = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
                 candidates.append(
