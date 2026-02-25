@@ -142,6 +142,11 @@ EPL_CONFIG = {
     "UCL_NEXT_DAYS_THRESHOLD": 4,
     "UCL_ROTATION_PENALTY": 0.06,  # 6% reducción de lambda del equipo que rota
 
+    # BTTS NO lambda filter
+    # Datos Jan-Feb 2026 (14 bets): λ_total > 2.0 → WR=27% (3/11), λ_total ≤ 2.0 → WR=60% (6/10)
+    # El modelo Poisson subestima BTTS YES cuando ambos equipos tienen ataque moderado-alto
+    "BTTS_NO_MAX_TOTAL_LAMBDA": 2.0,
+
     # output
     "ONE_PICK_PER_MATCH": False,
     "BETS_ONLY": False,
@@ -235,6 +240,7 @@ BIG_SIX_LAMBDA_REDUCTION = float(EPL_CONFIG.get("BIG_SIX_LAMBDA_REDUCTION", 0.92
 BIG_SIX_DC_RHO_BOOST = float(EPL_CONFIG.get("BIG_SIX_DC_RHO_BOOST", -0.05))
 UCL_NEXT_DAYS_THRESHOLD = int(EPL_CONFIG.get("UCL_NEXT_DAYS_THRESHOLD", 4))
 UCL_ROTATION_PENALTY = float(EPL_CONFIG.get("UCL_ROTATION_PENALTY", 0.06))
+BTTS_NO_MAX_TOTAL_LAMBDA = float(EPL_CONFIG.get("BTTS_NO_MAX_TOTAL_LAMBDA", 2.0))
 
 # =========================
 # Team normalize
@@ -1447,10 +1453,11 @@ def main() -> None:
                     flags.append("ODDS_ONE_SIDED")
                 if was_cal:
                     flags.append("CALIBRATED")
-                # BTTS NO en EPL con lambda alto: WR empírico 29%, ROI -21.6% (14 bets, Jan-Feb 2026)
-                # Solo incluir el candidato cuando λ ≤ 1.80 O el EV es muy alto (≥ 0.35)
+                # BTTS NO: solo cuando λ_home + λ_away ≤ 2.0
+                # Datos Jan-Feb 2026: con λ_total > 2.0 → WR=27% (3/11 bets), pérdida sistemática
+                # El bypass por EV alto fue eliminado: EV alto no predice BTTS NO correctamente
                 _lam_total = lam_home + lam_away
-                if _lam_total <= 1.80 or ev >= 0.35:
+                if _lam_total <= BTTS_NO_MAX_TOTAL_LAMBDA:
                     candidates.append({
                         "market": "BTTS",
                         "pick": "NO",
