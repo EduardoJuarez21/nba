@@ -59,6 +59,9 @@ EDGE_MIN_TOTAL_UNDER = float(os.getenv("EDGE_MIN_TOTAL_UNDER", "0.02"))
 # sus líneas son la referencia de mercado. Un edge tan alto suele indicar
 # que el modelo sobreestima la prob de un equipo por info que ya está en el precio.
 EDGE_ML_SUSPICION = float(os.getenv("NBA_EDGE_ML_SUSPICION", "0.12"))
+# Edge > 0.25 en TOTAL contra Pinnacle => el modelo probablemente no está capturando
+# info de lesiones/lineup. Un 25% de edge en totales es señal de fallo del modelo.
+EDGE_TOTAL_SUSPICION = float(os.getenv("NBA_EDGE_TOTAL_SUSPICION", "0.25"))
 
 TOTAL_HIGH_LINE = float(os.getenv("TOTAL_HIGH_LINE", "238.0"))
 P_MIN_TOTAL_HIGH = float(os.getenv("P_MIN_TOTAL_HIGH", "0.72"))
@@ -306,7 +309,7 @@ KELLY_FRACTION = float(os.getenv("KELLY_FRACTION", "0.20"))  # K/5
 MAX_STAKE = float(os.getenv("MAX_STAKE", "0.05")) # Cap duro del 5% del bankroll
 
 TOTAL_CAL_PATH = os.getenv("NBA_TOTAL_CAL_PATH", "./scripts/calib/nba_total_cal_v1.json")
-TOTAL_CAL_USE = True  # <- apágalo/préndelo aquí
+TOTAL_CAL_USE = False  # desactivado: origen de training data incierto (no se sabe si usó Pinnacle)
 
 def _load_total_calibrator() -> dict | None:
     if not TOTAL_CAL_USE:
@@ -816,9 +819,30 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
 
     # ===== NORMAL (cuando NO es INJ_UNKNOWN) =====
 
+    # Fix 1: INJ_SEV4PLUS en ML => LEAN.
+    # Un jugador clave (S+/S/A/B) ausente introduce demasiada incertidumbre en el
+    # expected_margin; el modelo de lambda no puede valorarla bien => no apostar ML.
+    if market == "ML" and "INJ_SEV4PLUS" in flags:
+        if "INJ_DEGRADED" not in flags:
+            flags.append("INJ_DEGRADED")
+        return "LEAN"
+
     # Pinnacle divergence gate: edge muy alto en ML => modelo probablemente equivocado
     if market == "ML" and isinstance(edge, (int, float)) and edge > EDGE_ML_SUSPICION:
         flags.append("ML_MARKET_DIVERGENCE")
+        return "LEAN"
+
+    # Fix 2a: TOTAL con ML_MARKET_DIVERGENCE propagado + edge propio alto.
+    # Si el ML ya fue demotado por divergencia, la misma incertidumbre afecta el total.
+    if market == "TOTAL" and "ML_MARKET_DIVERGENCE" in flags and isinstance(edge, (int, float)) and edge > EDGE_ML_SUSPICION:
+        return "LEAN"
+
+    # Fix 2b: TOTAL con edge extremo vs Pinnacle (independiente del ML).
+    # Edge > EDGE_TOTAL_SUSPICION indica que el modelo no está capturando info del mercado
+    # (p.ej. lesiones severas que Pinnacle ya descontó pero los lambdas no).
+    if market == "TOTAL" and isinstance(edge, (int, float)) and edge > EDGE_TOTAL_SUSPICION:
+        if "TOTAL_MARKET_DIVERGENCE" not in flags:
+            flags.append("TOTAL_MARKET_DIVERGENCE")
         return "LEAN"
 
     if p_hat < p_min:
@@ -834,10 +858,6 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
         risk = True
 
     if "DATA_LOW" in flags or inj_suspect:
-        risk = True
-
-    # si spread con sev1, aunque pase, lo dejamos como LEAN (más realista)
-    if market == "SPREAD" and "INJ_SEV_WARN" in flags:
         risk = True
 
     if market == "TOTAL" and TOTAL_HIGH_AUTO_LEAN:
@@ -1257,11 +1277,11 @@ def main() -> None:
 
         def _bet_level(pick: Dict[str, Any], decision: str) -> int:
             """
-            Antes: LEAN también podía salir como "1".
-            Ahora: bet=1 SOLO para BET o BET_DEGRADED.
+            bet=1 SOLO para BET. BET_DEGRADED/LEAN/NO_BET = 0.
+            El usuario solo apuesta decision=BET; BET_DEGRADED es informativo.
             """
             d = str(decision or "").upper()
-            if d in ("BET", "BET_DEGRADED"):
+            if d == "BET":
                 return 1
             return 0
 
@@ -1291,6 +1311,33 @@ def main() -> None:
                 "flags": row_flags,
                 "books_count_pick": int(pick.get("books_count") or 0),
             }
+
+        # ===== Fix 3: concentración — máximo 1 BET por partido =====
+        # Si hay >1 BET en el mismo partido, solo el de mayor EDGE mantiene BET;
+        # los demás bajan a LEAN + CONC_DOWNGRADE.
+        # Criterio: edge (p_hat - p_implied) en lugar de EV — mide la ventaja pura
+        # sobre Pinnacle sin inflar por las odds. Kelly óptimo ∝ edge/(odds-1).
+        # Razón: BETs correlacionados en el mismo partido = N× exposición al mismo evento.
+        bet_indices = [i for i, (_, dec, _) in enumerate(rows) if dec == "BET"]
+        if len(bet_indices) > 1:
+            best_i = max(bet_indices, key=lambda i: float(rows[i][0].get("edge") or -9999.0))
+            new_rows = []
+            for i, (rp, rd, rf) in enumerate(rows):
+                if i in bet_indices and i != best_i:
+                    rp = dict(rp)
+                    rf = list(rf) + ["CONC_DOWNGRADE"]
+                    rd = "LEAN"
+                    rp["stake_u"] = _stake_for_pick(rp, "LEAN", rf)
+                    mkt = rp.get("market")
+                    if mkt and mkt in best_picks:
+                        best_picks[mkt] = {
+                            "decision": rd,
+                            "pick": rp,
+                            "flags": rf,
+                            "books_count_pick": int(rp.get("books_count") or 0),
+                        }
+                new_rows.append((rp, rd, rf))
+            rows = new_rows
 
         # Best overall (compatibilidad)
         overall_pick, overall_decision = _pick_best_v2(candidates, base_flags)
