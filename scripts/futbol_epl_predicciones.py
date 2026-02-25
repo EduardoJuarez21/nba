@@ -84,8 +84,8 @@ EPL_CONFIG = {
     "EV_MIN_ML_2": 0.03,
     "EV_MIN_OU_2": 0.015,
     "EV_MIN_BTTS_2": 0.02,
-    "EDGE_MIN_ML_2": 0.002,
-    "EDGE_MIN_OU_2": 0.002,
+    "EDGE_MIN_ML_2": 0.010,   # 0.2% era ruido en EPL; mínimo creíble = 1%
+    "EDGE_MIN_OU_2": 0.010,   # idem
     "EDGE_MIN_BTTS_2": 0.01,
 
     # guardrails
@@ -958,15 +958,15 @@ def _classify_tier(market: str, c: Dict[str, Any]) -> int:
     ev = float(c["ev"])
     edge = float(c["edge"])
 
-    # tier 1
+    # tier 1 — las tres condiciones son obligatorias (EPL es ultra-eficiente)
     o_min, ev_min, ed_min = _tier_thresholds(market, 1)
-    if odds >= o_min and edge >= ed_min and (ev >= ev_min or edge > 0.0):
+    if odds >= o_min and edge >= ed_min and ev >= ev_min:
         c["tier_reason"] = ""
         return 1
 
     # tier 2
     o_min, ev_min, ed_min = _tier_thresholds(market, 2)
-    if odds >= o_min and edge >= ed_min and (ev >= ev_min or edge > 0.0):
+    if odds >= o_min and edge >= ed_min and ev >= ev_min:
         c["tier_reason"] = ""
         return 2
 
