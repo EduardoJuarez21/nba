@@ -1425,11 +1425,7 @@ def main() -> None:
             if odds_yes and odds_yes > 0:
                 p_yes_raw = float(probs["p_btts_yes"])
                 p_fair_yes = imp_norm.get("YES")
-                # BTTS en Liga MX: no anclamos al mercado intencionalmente.
-                # El modelo Dixon-Coles + shrink de BTTS tiende a ser más estable
-                # que las implied odds de casas con mucho vig en este mercado.
-                # Si el backtesting muestra sobre-fitting, re-activar anchor_prob aquí.
-                p_yes_model = p_yes_raw
+                p_yes_model = anchor_prob(p_yes_raw, p_fair_yes, games_eff, ANCHOR_K) if p_fair_yes is not None else p_yes_raw
                 p_yes, was_cal = maybe_calibrate_prob("BTTS", p_yes_model, calibrators)
                 ev = ev_decimal(p_yes, odds_yes, 0.0)
                 kelly_pct = calculate_kelly(p_yes, odds_yes, KELLY_FRACTION)
@@ -1462,8 +1458,7 @@ def main() -> None:
             if odds_no and odds_no > 0:
                 p_no_raw = float(probs["p_btts_no"])
                 p_fair_no = imp_norm.get("NO")
-                # Ver comentario en BTTS YES: no anclamos al mercado intencionalmente.
-                p_no_model = p_no_raw
+                p_no_model = anchor_prob(p_no_raw, p_fair_no, games_eff, ANCHOR_K) if p_fair_no is not None else p_no_raw
                 p_no, was_cal = maybe_calibrate_prob("BTTS", p_no_model, calibrators)
                 ev = ev_decimal(p_no, odds_no, 0.0)
                 kelly_pct = calculate_kelly(p_no, odds_no, KELLY_FRACTION)
