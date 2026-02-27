@@ -21,6 +21,7 @@ LEAGUES = [
     "segundadivision",
     "ligamxfemenil",
     "ligamx",
+    "nba",
 ]
 
 # Scripts map (normalized league name -> script name)
@@ -35,6 +36,7 @@ SCRIPTS = {
     "segundadivision": "futbol_segundadivision_predicciones.py",
     "ligamxfemenil": "futbol_ligamxfemenil_predicciones.py",
     "ligamx": "futbol_ligamx_predicciones.py",
+    "nba": "predicciones_nba.py",
 }
 
 DATA_DIR = os.getenv("DATA_DIR", "data")
