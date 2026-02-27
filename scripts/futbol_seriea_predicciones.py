@@ -1246,8 +1246,16 @@ def main() -> None:
                     continue
                 if market == "ML" and float(odds) > ODDS_MAX_ML:
                     continue
+                
+                # Excepción por Alto Valor (High Value Exception)
+                # Si la prob es menor al mínimo normal, pero el EV es altísimo (>= 0.10) 
+                # y tiene una prob decente (>= 0.40), lo dejamos pasar.
                 if float(p_hat) < p_min:
-                    continue
+                    if float(ev) >= 0.10 and float(p_hat) >= 0.40:
+                        pass # Permitir pick
+                    else:
+                        continue
+
                 # EV por rango de odds
                 if market == "OU":
                     if float(odds) < 1.45:
