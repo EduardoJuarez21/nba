@@ -1,7 +1,10 @@
 import json
 import os
+import shlex
 import subprocess
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -91,12 +94,47 @@ def _set_versioned_paths_nfl(day: str, league: str) -> None:
     os.environ["OUT_PATH_PRED"] = out("predictions", "predictions", "json")
     os.environ["OUT_TSV"] = str(Path("out") / league / f"picks_{safe_day}.tsv")
 
+
+def _ts() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def _log(msg: str) -> None:
+    print(f"[{_ts()}] {msg}")
+
+
 def run_step(label: str, args: list[str], output_path: str | None, skip_if_exists: bool) -> None:
     if skip_if_exists and output_path and Path(output_path).is_file():
-        print(f"[skip] {label}: {output_path} exists")
+        _log(f"[skip] {label}: {output_path} exists")
         return
-    print(f"[run] {label}: {' '.join(args)}")
-    subprocess.run(args, check=True)
+
+    cmd_str = " ".join(shlex.quote(str(a)) for a in args)
+    _log(f"[run] {label}: {cmd_str}")
+
+    started = time.monotonic()
+    env = os.environ.copy()
+    env.setdefault("PYTHONUNBUFFERED", "1")
+    proc = subprocess.Popen(
+        args,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+
+    if proc.stdout is not None:
+        for raw_line in proc.stdout:
+            line = raw_line.rstrip("\r\n")
+            if line:
+                _log(f"[{label}] {line}")
+
+    return_code = proc.wait()
+    elapsed = time.monotonic() - started
+    if return_code != 0:
+        raise subprocess.CalledProcessError(return_code, args)
+    _log(f"[ok] {label} finished in {elapsed:.1f}s")
 
 
 def _fixtures_empty(path: str | None) -> bool:
@@ -128,6 +166,7 @@ def main() -> str:
             _set_versioned_paths_nfl(day, league)
         else:
             _set_versioned_paths(day, league)
+    _log(f"[start] pipeline league={league} day={day or os.getenv('DAY', '')}")
 
     skip_if_exists = os.getenv("SKIP_IF_EXISTS", "false").lower() == "true"
     python = sys.executable or "python"
@@ -187,10 +226,10 @@ def main() -> str:
         run_step(label, cmd, out_path, skip)
         if label == "fixtures":
             if _fixtures_empty(os.getenv("FIXTURES_PATH")):
-                print("[done] no fixtures for the selected day")
+                _log("[done] no fixtures for the selected day")
                 return "no_fixtures"
 
-    print("[done] pipeline finished")
+    _log("[done] pipeline finished")
     return "ok"
 
 

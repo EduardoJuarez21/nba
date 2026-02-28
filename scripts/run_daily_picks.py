@@ -42,6 +42,12 @@ SCRIPTS = {
 DATA_DIR = os.getenv("DATA_DIR", "data")
 OUT_DIR = os.getenv("OUT_DIR", "out")
 
+def _ts() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+def _log(msg: str) -> None:
+    print(f"[{_ts()}] {msg}")
+
 # =========================
 # Helpers
 # =========================
@@ -53,37 +59,53 @@ def run_script(league: str, script_name: str, day: str) -> bool:
     """Runs the prediction script for a league."""
     script_path = os.path.join("scripts", script_name)
     if not os.path.exists(script_path):
-        print(f"❌ Script not found: {script_path}")
+        _log(f"[FAIL] Script not found: {script_path}")
         return False
 
-    print(f"[RUNNING] {league.upper()} predictions for {day}...")
-    
-    # Pass environment variables to the subprocess
+    _log(f"[RUNNING] {league.upper()} predictions for {day}...")
+
     env = os.environ.copy()
     env["LEAGUE"] = league
     env["DAY"] = day
-    # Force TSV output expected path
     env["OUT_TSV"] = f"./out/{league}/picks_{day}.tsv"
+    env.setdefault("PYTHONUNBUFFERED", "1")
 
+    cmd = [sys.executable, script_path]
     try:
-        result = subprocess.run(
-            [sys.executable, script_path],
+        proc = subprocess.Popen(
+            cmd,
             env=env,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             text=True,
-            encoding='utf-8', # Force UTF-8 for subprocess capture
-            check=True
+            encoding="utf-8",
+            errors="replace",
         )
-        # simplistic check: stdout should contain "OK ->" or similar
-        if "OK ->" in result.stdout:
-            print(f"[OK] {league.upper()} finished.")
+        stdout_lines = []
+        if proc.stdout is not None:
+            for raw_line in proc.stdout:
+                line = raw_line.rstrip("\r\n")
+                if not line:
+                    continue
+                stdout_lines.append(line)
+                _log(f"[{league}] {line}")
+
+        return_code = proc.wait()
+        if return_code != 0:
+            raise subprocess.CalledProcessError(return_code, cmd, output="\n".join(stdout_lines))
+
+        full_stdout = "\n".join(stdout_lines)
+        if "OK ->" in full_stdout:
+            _log(f"[OK] {league.upper()} finished.")
             return True
-        else:
-            print(f"[WARN] {league.upper()} ran but output unclear:\n{result.stdout[-200:]}")
-            return True
+
+        _log(f"[WARN] {league.upper()} ran but output unclear.")
+        return True
     except subprocess.CalledProcessError as e:
-        print(f"[FAIL] {league.upper()} failed:\n{e.stderr}")
+        tail = (e.output or "")[-500:]
+        _log(f"[FAIL] {league.upper()} failed. Last output:\n{tail}")
         return False
+
 
 def load_picks(league: str, day: str) -> pd.DataFrame:
     """Loads the TSV picks for a specific league and day."""
@@ -100,13 +122,13 @@ def load_picks(league: str, day: str) -> pd.DataFrame:
         df["league"] = league
         return df
     except Exception as e:
-        print(f"[ERROR] Error reading {path}: {e}")
+        _log(f"[ERROR] Error reading {path}: {e}")
         return pd.DataFrame()
 
 def generate_report(all_picks: pd.DataFrame, day: str):
     """Generates a text report with the best bets."""
     if all_picks.empty:
-        print("⚠️ No picks found for today.")
+        _log("[WARN] No picks found for today.")
         return
 
     # Filter for BET decisions usually
@@ -114,7 +136,7 @@ def generate_report(all_picks: pd.DataFrame, day: str):
     # Assuming 'ev' column exists and is numeric
     
     if "ev" not in all_picks.columns:
-        print("❌ 'ev' column missing in aggregated data.")
+        _log("[ERROR] 'ev' column missing in aggregated data.")
         return
 
     # Ensure numeric
@@ -131,10 +153,10 @@ def generate_report(all_picks: pd.DataFrame, day: str):
     report_path = f"./out/daily_best_bets_{day}.md"
     
     with open(report_path, "w", encoding="utf-8") as f:
-        f.write(f"# 🎯 Daily Best Bets - {day}\n\n")
+        f.write(f"# Daily Best Bets - {day}\n\n")
         f.write(f"Generated at: {datetime.now(timezone.utc).strftime('%H:%M UTC')}\n\n")
         
-        f.write("## 🏆 Top Value Picks (Sorted by EV)\n")
+        f.write("## Top Value Picks (Sorted by EV)\n")
         if value_bets.empty:
             f.write("No high-value bets found today (based on strict filtering).\n")
         else:
@@ -148,19 +170,19 @@ def generate_report(all_picks: pd.DataFrame, day: str):
                 f.write(f"| {row['league'].upper()} | {match} | {pick_str} | {row['market' if 'market' in row else 'pick_market']} | {row['odds']} | **{ev_pct}** | {prob_pct} | `{row['decision']}` |\n")
         
         f.write("\n---\n")
-        f.write("## 📊 Summary by League\n")
+        f.write("## Summary by League\n")
         summary = all_picks.groupby("league")["decision"].value_counts().unstack().fillna(0)
         f.write(summary.to_markdown())
         f.write("\n")
 
-    print(f"\n📄 Report generated: {report_path}")
+    _log(f"Report generated: {report_path}")
 
 # =========================
 # Main
 # =========================
 def main():
     day = os.getenv("DAY", get_today_str())
-    print(f"=== Starting Daily Predictions Run for {day} ===\n")
+    _log(f"=== Starting Daily Predictions Run for {day} ===")
 
     # 1. Run all scripts
     results = {}
@@ -169,25 +191,26 @@ def main():
         if script:
             results[league] = run_script(league, script, day)
         else:
-            print(f"⚠️ No script defined for {league}")
+            _log(f"[WARN] No script defined for {league}")
 
     # 2. Aggregate results
-    print("\n=== Aggregating Results ===")
+    _log("=== Aggregating Results ===")
     all_picks = []
     for league in LEAGUES:
         if results.get(league):
             df = load_picks(league, day)
             if not df.empty:
-                print(f"Found {len(df)} rows for {league}")
+                _log(f"Found {len(df)} rows for {league}")
                 all_picks.append(df)
             else:
-                print(f"No output found for {league}")
+                _log(f"No output found for {league}")
     
     if all_picks:
         final_df = pd.concat(all_picks, ignore_index=True)
         generate_report(final_df, day)
     else:
-        print("[INFO] No picks generated from any league.")
+        _log("[INFO] No picks generated from any league.")
 
 if __name__ == "__main__":
     main()
+
