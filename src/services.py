@@ -20,9 +20,14 @@ _MATCH_PIPELINE_LOCKS: dict[tuple[str, str], threading.Lock] = {}
 _MATCH_PIPELINE_LOCKS_GUARD = threading.Lock()
 
 
-def _run_job(job_id: str, day_value: str | None, league: str) -> None:
+def _run_job(job_id: str, day_value: str | None, league: str, pending_only: bool = False) -> None:
     with _lock:
-        _jobs[job_id] = {"status": "running", "day": day_value or os.getenv("DAY"), "league": league}
+        _jobs[job_id] = {
+            "status": "running",
+            "day": day_value or os.getenv("DAY"),
+            "league": league,
+            "mode": "pending_only" if pending_only else "full",
+        }
     try:
         _apply_league_env(league)
         if day_value:
@@ -35,20 +40,35 @@ def _run_job(job_id: str, day_value: str | None, league: str) -> None:
                     "message": "No hay partidos disponibles",
                     "day": day_value or os.getenv("DAY"),
                     "league": league,
+                    "mode": "pending_only" if pending_only else "full",
                 }
             else:
-                _jobs[job_id] = {"status": "ok", "day": day_value or os.getenv("DAY"), "league": league}
+                _jobs[job_id] = {
+                    "status": "ok",
+                    "day": day_value or os.getenv("DAY"),
+                    "league": league,
+                    "mode": "pending_only" if pending_only else "full",
+                }
         day = day_value or os.getenv("DAY")
         if day:
             tsv_path = _picks_path(league, day)
             if os.path.exists(tsv_path):
                 tsv_text = open(tsv_path, "r", encoding="utf-8").read()
-                rows_saved = _db_put_picks_rows(league, day, tsv_text)
+                if pending_only:
+                    rows_saved = _db_put_picks_rows_pending_only(league, day, tsv_text)
+                else:
+                    rows_saved = _db_put_picks_rows(league, day, tsv_text)
                 if rows_saved:
                     _send_telegram_picks(tsv_text, league, day, max_chars=3500, single_message=True)
     except Exception as exc:
         with _lock:
-            _jobs[job_id] = {"status": "error", "error": str(exc), "day": day_value or os.getenv("DAY"), "league": league}
+            _jobs[job_id] = {
+                "status": "error",
+                "error": str(exc),
+                "day": day_value or os.getenv("DAY"),
+                "league": league,
+                "mode": "pending_only" if pending_only else "full",
+            }
 
 
 def _parse_day(payload: dict | None) -> str | None:
@@ -795,6 +815,144 @@ def _db_put_picks_rows(league: str, day: str, tsv_text: str) -> int:
             
             conn.commit()
     return len(rows)
+
+
+def _db_put_picks_rows_pending_only(league: str, day: str, tsv_text: str) -> int:
+    rows = _parse_picks_rows(tsv_text)
+    if not rows:
+        return 0
+
+    def _match_key(kickoff_utc: object, home: str, away: str) -> str:
+        return f"{_kickoff_str(kickoff_utc)}|{_normalize_team(home)}|{_normalize_team(away)}"
+
+    with _db_conn() as conn:
+        if conn is None:
+            return 0
+        with conn.cursor() as cur:
+            has_extra_json = _db_has_column(conn, "picks_rows", "extra_json")
+            has_status = _db_has_column(conn, "picks_rows", "status")
+            has_api_consensus = _db_has_column(conn, "picks_rows", "api_consensus")
+
+            if not has_api_consensus:
+                _db_ensure_picks_api_consensus_column()
+                has_api_consensus = True
+
+            cur.execute(
+                """
+                select distinct kickoff_utc, home, away
+                from picks_rows
+                where league = %s
+                  and day = %s
+                  and coalesce(result, '') <> ''{status_filter}
+                """.format(status_filter=" and status = 1" if has_status else ""),
+                (league, day),
+            )
+            scored_rows = cur.fetchall() or []
+            scored_match_keys = set()
+            scored_pair_keys = set()
+            for kickoff_utc, home, away in scored_rows:
+                nh = _normalize_team(home or "")
+                na = _normalize_team(away or "")
+                scored_match_keys.add(_match_key(kickoff_utc, home or "", away or ""))
+                scored_pair_keys.add(f"{nh}|{na}")
+
+            pending_rows = []
+            for r in rows:
+                home = r.get("home") or ""
+                away = r.get("away") or ""
+                pair_key = f"{_normalize_team(home)}|{_normalize_team(away)}"
+                full_key = _match_key(r.get("kickoff_utc"), home, away)
+                if full_key in scored_match_keys or pair_key in scored_pair_keys:
+                    continue
+                pending_rows.append(r)
+
+            if has_status:
+                cur.execute(
+                    """
+                    delete from picks_rows
+                    where league = %s
+                      and day = %s
+                      and status = 1
+                      and (result is null or result = '')
+                    """,
+                    (league, day),
+                )
+            else:
+                cur.execute(
+                    """
+                    delete from picks_rows
+                    where league = %s
+                      and day = %s
+                      and (result is null or result = '')
+                    """,
+                    (league, day),
+                )
+
+            if not pending_rows:
+                conn.commit()
+                return 0
+
+            cols = [
+                "league", "day", "match_id", "run_id", "created_at_utc", "kickoff_utc",
+                "home", "away", "market", "pick", "line", "odds", "book", "books_count",
+                "lambda_home", "lambda_away", "p_home", "p_draw", "p_away", "p_hat",
+                "p_implied", "edge", "ev", "hh_games", "aa_games", "decision", "flags",
+                "result", "bet"
+            ]
+
+            values = []
+            for r in pending_rows:
+                extra_value = None
+                if has_extra_json and r.get("extra_json") is not None:
+                    extra_value = Json(r.get("extra_json"))
+
+                row_vals = [
+                    league, day, r["match_id"], r["run_id"], r["created_at_utc"], r["kickoff_utc"],
+                    r["home"], r["away"], r["market"], r["pick"], r["line"], r["odds"], r["book"],
+                    r["books_count"], r["lambda_home"], r["lambda_away"], r["p_home"], r["p_draw"],
+                    r["p_away"], r["p_hat"], r["p_implied"], r["edge"], r["ev"], r["hh_games"],
+                    r["aa_games"], r["decision"], r["flags"], r["result"], r["bet"]
+                ]
+
+                if has_status:
+                    row_vals.append(1)
+                if has_api_consensus:
+                    row_vals.append(r.get("api_consensus"))
+                if has_extra_json:
+                    row_vals.append(extra_value)
+
+                values.append(tuple(row_vals))
+
+            sql_cols = list(cols)
+            if has_status:
+                sql_cols.append("status")
+            if has_api_consensus:
+                sql_cols.append("api_consensus")
+            if has_extra_json:
+                sql_cols.append("extra_json")
+
+            cols_str = ", ".join(sql_cols)
+            phs_str = ", ".join(["%s"] * len(sql_cols))
+            conflict_keys = {"league", "day", "kickoff_utc", "home", "away", "market", "pick", "line"}
+            update_assignments = []
+            for c in sql_cols:
+                if c not in conflict_keys:
+                    update_assignments.append(f"{c} = excluded.{c}")
+            update_assignments.append("created_at = now()")
+            set_clause = ", ".join(update_assignments)
+
+            cur.executemany(
+                f"""
+                insert into picks_rows ({cols_str})
+                values ({phs_str})
+                on conflict (league, day, kickoff_utc, home, away, market, pick, line)
+                do update set {set_clause}
+                """,
+                values
+            )
+
+            conn.commit()
+    return len(pending_rows)
 
 
 def _db_put_picks_rows_match(league: str, day: str, tsv_text: str, match_id: int) -> int:
@@ -1960,16 +2118,21 @@ def queue_job(league: str, payload: dict | None):
         raw_force = payload.get("force")
         force = str(raw_force).strip().lower() in {"1", "true", "yes", "y", "si", "on"}
     check_day = day_value or os.getenv("DAY")
-    if check_day and not force:
-        print("check_day", check_day)
-        if _db_has_picks_rows(league, check_day):
-            return jsonify(
-                {"status": "cached", "cached": True, "day": check_day, "league": league}
-            ), 200
+    pending_only = False
+    if check_day and _db_has_picks_rows(league, check_day):
+        pending_only = not force
     job_id = uuid.uuid4().hex
-    t = threading.Thread(target=_run_job, args=(job_id, day_value, league), daemon=True)
+    t = threading.Thread(target=_run_job, args=(job_id, day_value, league, pending_only), daemon=True)
     t.start()
-    return jsonify({"status": "queued", "job_id": job_id, "day": day_value or os.getenv("DAY"), "league": league}), 202
+    return jsonify(
+        {
+            "status": "queued",
+            "job_id": job_id,
+            "day": day_value or os.getenv("DAY"),
+            "league": league,
+            "mode": "pending_only" if pending_only else "full",
+        }
+    ), 202
 
 
 def _run_pipeline_for_day(league: str, day: str, store_to_db: bool = True) -> str:
