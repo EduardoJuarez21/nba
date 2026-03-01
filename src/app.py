@@ -46,9 +46,10 @@ def _require_api_token():
 
     provided = _extract_token()
     if API_AUTH_LOG_TOKEN:
+        token_match = bool(provided) and hmac.compare_digest(provided, API_AUTH_TOKEN)
         print(
             f"[auth-debug] method={request.method} path={request.path} "
-            f"header={API_AUTH_HEADER} provided_token='{provided}' expected_token='{API_AUTH_TOKEN}'"
+            f"header={API_AUTH_HEADER} provided_present={bool(provided)} token_match={token_match}"
         )
     if not provided or not hmac.compare_digest(provided, API_AUTH_TOKEN):
         return jsonify({"status": "error", "error": "unauthorized"}), 401
