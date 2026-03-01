@@ -64,6 +64,11 @@ def run_eredivisie_picks():
     return queue_job("eredivisie", _payload_from_query())
 
 
+@jobs_bp.get("/mls/picks")
+def run_mls_picks():
+    return queue_job("mls", _payload_from_query())
+
+
 @jobs_bp.get("/segundadivision/picks")
 def run_segundadivision_picks():
     return queue_job("segundadivision", _payload_from_query())
@@ -143,6 +148,11 @@ def get_status_primeiraliga(job_id: str):
 
 @jobs_bp.get("/eredivisie/status/<job_id>")
 def get_status_eredivisie(job_id: str):
+    return get_status(job_id)
+
+
+@jobs_bp.get("/mls/status/<job_id>")
+def get_status_mls(job_id: str):
     return get_status(job_id)
 
 

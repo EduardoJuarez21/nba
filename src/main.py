@@ -23,6 +23,7 @@ LEAGUE_DEFAULTS = {
     "championship": {"competition_code": "ELC", "odds_sport": "soccer_efl_champ"},
     "primeiraliga": {"competition_code": "PPL", "odds_sport": "soccer_portugal_primeira_liga"},
     "eredivisie": {"competition_code": "DED", "odds_sport": "soccer_netherlands_eredivisie"},
+    "mls": {"competition_code": "MLS", "odds_sport": "soccer_usa_mls"},
     "segundadivision": {"competition_code": "SD", "odds_sport": "soccer_spain_segunda_division"},
     "championsleague": {"competition_code": "CL", "odds_sport": "soccer_uefa_champs_league"},
     "euro": {"competition_code": "EC", "odds_sport": "soccer_uefa_euro"},
@@ -197,6 +198,7 @@ def main() -> str:
             "ligue1": str(SCRIPTS_DIR / "futbol_ligue1_predicciones.py"),
             "primeiraliga": str(SCRIPTS_DIR / "futbol_primeiraliga_predicciones.py"),
             "eredivisie": str(SCRIPTS_DIR / "futbol_eredivisie_predicciones.py"),
+            "mls": str(SCRIPTS_DIR / "futbol_mls_predicciones.py"),
             "segundadivision": str(SCRIPTS_DIR / "futbol_segundadivision_predicciones.py"),
             "facup": str(SCRIPTS_DIR / "futbol_predicciones.py"),
         }.get(league, str(SCRIPTS_DIR / "futbol_predicciones.py"))

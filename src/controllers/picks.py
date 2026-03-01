@@ -257,6 +257,25 @@ def get_eredivisie_picks_for_day():
     return jsonify(data)
 
 
+@picks_bp.get("/mls/picks/result")
+def get_mls_picks_for_day():
+    day = _normalize_day(request.args.get("day"))
+    if request.args.get("day") and not day:
+        return jsonify({"status": "error", "error": "Formato invalido. Usa DD-MM (ej. 01-01) o YYYY-MM-DD."}), 400
+    if not day:
+        return get_picks()
+    items = _db_get_picks_rows("mls", day)
+    return jsonify({"status": "ok" if items else "empty", "league": "mls", "day": day, "items": items}), 200
+    path = _picks_path("mls", day)
+    resp, code = _read_picks(path, league="mls", day=day)
+    if code != 200:
+        return resp, code
+    data = resp.get_json()
+    data["day"] = day
+    data["league"] = "mls"
+    return jsonify(data)
+
+
 @picks_bp.get("/segundadivision/picks/result")
 def get_segundadivision_picks_for_day():
     day = _normalize_day(request.args.get("day"))
