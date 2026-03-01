@@ -1,0 +1,16 @@
+services:
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
+    environment:
+      - PORT=8000
+    restart: unless-stopped
+
+  cron-calendario:
+    build: ../cron-calendario
+    env_file:
+      - ../cron-calendario/.env
+    restart: unless-stopped
