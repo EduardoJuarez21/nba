@@ -1414,9 +1414,12 @@ def _fetch_fixtures_soccer(league: str, day: str) -> list:
         raise ValueError(f"Falta {league_env_key} en .env")
 
     base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
-    season = os.getenv("API_FOOTBALL_SEASON")
-    if not season:
-        raise ValueError("Falta API_FOOTBALL_SEASON en .env")
+    season = (
+        os.getenv(f"{league.upper()}_SEASON")
+        or os.getenv("API_FOOTBALL_SEASON")
+        or os.getenv("LIGAMX_SEASON")
+        or str(date.fromisoformat(day).year)
+    )
     timezone_param = os.getenv("API_FOOTBALL_TIMEZONE", "")
 
     headers = {"x-apisports-key": api_key}
@@ -1491,8 +1494,9 @@ def _fetch_calendar_apifootball(league: str, day: str | None, days_ahead: int) -
         base_day = date.today()
 
     season = (
-        os.getenv("API_FOOTBALL_SEASON")
-        or os.getenv(f"{league.upper()}_SEASON")
+        os.getenv(f"{league.upper()}_SEASON")
+        or os.getenv("API_FOOTBALL_SEASON")
+        or os.getenv("LIGAMX_SEASON")
         or str(base_day.year)
     )
     timezone_param = os.getenv("API_FOOTBALL_TIMEZONE", "")
