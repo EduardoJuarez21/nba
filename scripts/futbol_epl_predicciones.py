@@ -64,7 +64,7 @@ EPL_CONFIG = {
     "P_MIN_ML": 0.45,
     "P_MIN_ML_HOME": 0.47,
     "P_MIN_ML_DRAW": 0.40,
-    "P_MIN_ML_AWAY": 0.45,
+    "P_MIN_ML_AWAY": 0.25,  # bajado de 0.45: permite away underdogs con edge real (ej. p_hat~0.26, edge>3%)
     "P_MIN_OU": 0.52,  # mínimo 52%: cualquier pick debe superar el 50% de break-even
     "P_MIN_BTTS": 0.48,
 
@@ -146,6 +146,13 @@ EPL_CONFIG = {
     # Datos Jan-Feb 2026 (14 bets): λ_total > 2.0 → WR=27% (3/11), λ_total ≤ 2.0 → WR=60% (6/10)
     # El modelo Poisson subestima BTTS YES cuando ambos equipos tienen ataque moderado-alto
     "BTTS_NO_MAX_TOTAL_LAMBDA": 2.0,
+
+    # BTTS/UNDER conflict veto
+    # Si BTTS YES p_hat > threshold Y línea ≤ max_line → apostar UNDER contradice la señal de goles.
+    # 2026-02-28: Liverpool-WestHam (7g), Burnley-Brentford (7g), Newcastle-Everton (5g) perdidos
+    # con p_btts_yes ~53-56% y UNDER 3.0-3.25. El Poisson no captura sobredispersión en estos juegos.
+    "BTTS_UNDER_CONFLICT_BTTS_THRESHOLD": 0.53,
+    "BTTS_UNDER_CONFLICT_MAX_LINE": 3.25,
 
     # output
     "ONE_PICK_PER_MATCH": False,
@@ -241,6 +248,8 @@ BIG_SIX_DC_RHO_BOOST = float(EPL_CONFIG.get("BIG_SIX_DC_RHO_BOOST", -0.05))
 UCL_NEXT_DAYS_THRESHOLD = int(EPL_CONFIG.get("UCL_NEXT_DAYS_THRESHOLD", 4))
 UCL_ROTATION_PENALTY = float(EPL_CONFIG.get("UCL_ROTATION_PENALTY", 0.06))
 BTTS_NO_MAX_TOTAL_LAMBDA = float(EPL_CONFIG.get("BTTS_NO_MAX_TOTAL_LAMBDA", 2.0))
+BTTS_UNDER_CONFLICT_BTTS_THRESHOLD = float(EPL_CONFIG.get("BTTS_UNDER_CONFLICT_BTTS_THRESHOLD", 0.53))
+BTTS_UNDER_CONFLICT_MAX_LINE = float(EPL_CONFIG.get("BTTS_UNDER_CONFLICT_MAX_LINE", 3.25))
 
 # =========================
 # Team normalize
@@ -942,6 +951,8 @@ def _passes_common_filters(market: str, c: Dict[str, Any]) -> Tuple[bool, str]:
             return False, "OU_NON_FULL_LINE"
         if float(c["p_hat"]) < P_MIN_OU:
             return False, "P_MIN_OU"
+        if c.get("pick") == "UNDER" and "BTTS_CONFLICT" in c.get("flags", []):
+            return False, "BTTS_UNDER_CONFLICT"
         return True, ""
 
     if market == "BTTS":
@@ -1352,6 +1363,11 @@ def main() -> None:
                         flags.append("ODDS_ONE_SIDED")
                     if was_cal:
                         flags.append("CALIBRATED")
+                    # BTTS/UNDER conflict: si BTTS YES es fuerte y la línea es baja,
+                    # ambos equipos probablemente anoten → apostar UNDER contradice el modelo.
+                    _p_btts_yes = float(probs.get("p_btts_yes", 0.0))
+                    if _p_btts_yes > BTTS_UNDER_CONFLICT_BTTS_THRESHOLD and line <= BTTS_UNDER_CONFLICT_MAX_LINE:
+                        flags.append("BTTS_CONFLICT")
                     candidates.append({
                         "market": "OU",
                         "pick": "UNDER",
@@ -1474,7 +1490,7 @@ def main() -> None:
                     })
 
         def pick_best(market: str, cand_list: List[Dict[str, Any]], ml_quality_ok: bool) -> Tuple[Dict[str, Any], str, int]:
-            required_sides = 3 if market == "ML" else 2 if market == "BTTS" else None
+            required_sides = 3 if market == "ML" else None  # BTTS: no requiere ambos lados — YES puede apostarse con odds incompletos
 
             decision_suffix = None
             if market == "ML" and not ml_quality_ok:

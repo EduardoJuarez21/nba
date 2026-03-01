@@ -126,6 +126,10 @@ SERIEA_CONFIG = {
     "WRITE_NO_BET": True,
     # matching odds
     "MATCH_TIME_TOL_MIN": 180,
+
+    # BTTS/UNDER conflict: vetar UNDER cuando el modelo predice BTTS_YES alto en líneas bajas
+    "BTTS_UNDER_CONFLICT_BTTS_THRESHOLD": 0.53,
+    "BTTS_UNDER_CONFLICT_MAX_LINE": 3.25,
 }
 
 MAX_GOALS = int(SERIEA_CONFIG["MAX_GOALS"])
@@ -164,6 +168,9 @@ BETS_ONLY = bool(SERIEA_CONFIG["BETS_ONLY"])
 WRITE_NO_BET = bool(SERIEA_CONFIG["WRITE_NO_BET"])
 
 MATCH_TIME_TOL_MIN = int(SERIEA_CONFIG["MATCH_TIME_TOL_MIN"])
+
+BTTS_UNDER_CONFLICT_BTTS_THRESHOLD = float(SERIEA_CONFIG.get("BTTS_UNDER_CONFLICT_BTTS_THRESHOLD", 0.53))
+BTTS_UNDER_CONFLICT_MAX_LINE = float(SERIEA_CONFIG.get("BTTS_UNDER_CONFLICT_MAX_LINE", 3.25))
 
 REST_SHORT_DAYS = float(SERIEA_CONFIG["REST_SHORT_DAYS"])
 REST_PENALTY_PER_DAY = float(SERIEA_CONFIG["REST_PENALTY_PER_DAY"])
@@ -1037,6 +1044,10 @@ def main() -> None:
                     p_under_model = anchor_prob(p_under_raw, p_imp_under, games_eff, ANCHOR_K)
                     p_under, _ = maybe_calibrate_prob("OU", p_under_model, calibrators)
                     ev = ev_decimal(p_under, odds_under, p_push)
+                    under_flags: List[str] = []
+                    _p_btts_yes = float(probs.get("p_btts_yes", 0.0))
+                    if _p_btts_yes > BTTS_UNDER_CONFLICT_BTTS_THRESHOLD and line <= BTTS_UNDER_CONFLICT_MAX_LINE:
+                        under_flags.append("BTTS_CONFLICT")
                     candidates.append(
                         {
                             "market": "OU",
@@ -1052,6 +1063,7 @@ def main() -> None:
                             "edge_raw": p_under_raw - p_imp_under_win,
                             "ev": ev,
                             "p_push": p_push,
+                            "flags": under_flags,
                         }
                     )
 
@@ -1285,6 +1297,9 @@ def main() -> None:
                         continue
                     if float(ev) > EV_MAX:
                         continue
+
+                if c.get("pick") == "UNDER" and "BTTS_CONFLICT" in c.get("flags", []):
+                    continue
 
                 bettable.append(c)
 

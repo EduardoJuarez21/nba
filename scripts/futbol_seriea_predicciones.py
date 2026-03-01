@@ -127,6 +127,10 @@ SERIEA_CONFIG = {
     "WRITE_NO_BET": True,
     # matching odds
     "MATCH_TIME_TOL_MIN": 180,
+
+    # BTTS/UNDER conflict: vetar UNDER cuando el modelo predice BTTS_YES alto en líneas bajas
+    "BTTS_UNDER_CONFLICT_BTTS_THRESHOLD": 0.53,
+    "BTTS_UNDER_CONFLICT_MAX_LINE": 3.25,
 }
 
 MAX_GOALS = int(SERIEA_CONFIG["MAX_GOALS"])
@@ -165,6 +169,9 @@ BETS_ONLY = bool(SERIEA_CONFIG["BETS_ONLY"])
 WRITE_NO_BET = bool(SERIEA_CONFIG["WRITE_NO_BET"])
 
 MATCH_TIME_TOL_MIN = int(SERIEA_CONFIG["MATCH_TIME_TOL_MIN"])
+
+BTTS_UNDER_CONFLICT_BTTS_THRESHOLD = float(SERIEA_CONFIG.get("BTTS_UNDER_CONFLICT_BTTS_THRESHOLD", 0.53))
+BTTS_UNDER_CONFLICT_MAX_LINE = float(SERIEA_CONFIG.get("BTTS_UNDER_CONFLICT_MAX_LINE", 3.25))
 
 REST_SHORT_DAYS = float(SERIEA_CONFIG["REST_SHORT_DAYS"])
 REST_PENALTY_PER_DAY = float(SERIEA_CONFIG["REST_PENALTY_PER_DAY"])
@@ -1038,6 +1045,10 @@ def main() -> None:
                     p_under_model = anchor_prob(p_under_raw, p_imp_under, games_eff, ANCHOR_K)
                     p_under, _ = maybe_calibrate_prob("OU", p_under_model, calibrators)
                     ev = ev_decimal(p_under, odds_under, p_push)
+                    under_flags: List[str] = []
+                    _p_btts_yes = float(probs.get("p_btts_yes", 0.0))
+                    if _p_btts_yes > BTTS_UNDER_CONFLICT_BTTS_THRESHOLD and line <= BTTS_UNDER_CONFLICT_MAX_LINE:
+                        under_flags.append("BTTS_CONFLICT")
                     candidates.append(
                         {
                             "market": "OU",
@@ -1053,6 +1064,7 @@ def main() -> None:
                             "edge_raw": p_under_raw - p_imp_under_win,
                             "ev": ev,
                             "p_push": p_push,
+                            "flags": under_flags,
                         }
                     )
 
@@ -1248,10 +1260,11 @@ def main() -> None:
                     continue
                 
                 # Excepción por Alto Valor (High Value Exception)
-                # Si la prob es menor al mínimo normal, pero el EV es altísimo (>= 0.10) 
-                # y tiene una prob decente (>= 0.40), lo dejamos pasar.
+                # p_hat debe ser >= 0.50 mínimo absoluto — nunca apostamos algo con < 50% probabilidad.
+                # Antes era >= 0.40, lo que permitía UNDER 2.0 con p_hat=45% (pérdida sistemática).
+                # Con >= 0.50: inutiliza HVE para OU (P_MIN_OU=0.50), limita BTTS a picks >= 50%.
                 if float(p_hat) < p_min:
-                    if float(ev) >= 0.10 and float(p_hat) >= 0.40:
+                    if float(ev) >= 0.10 and float(p_hat) >= 0.50:
                         pass # Permitir pick
                     else:
                         continue
@@ -1292,6 +1305,9 @@ def main() -> None:
                         continue
                     if float(ev) > EV_MAX:
                         continue
+
+                if c.get("pick") == "UNDER" and "BTTS_CONFLICT" in c.get("flags", []):
+                    continue
 
                 bettable.append(c)
 

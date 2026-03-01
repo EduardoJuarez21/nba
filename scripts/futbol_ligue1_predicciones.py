@@ -121,6 +121,10 @@ LIGUE1_CONFIG = {
 
     # matching odds
     "MATCH_TIME_TOL_MIN": 180,
+
+    # BTTS/UNDER conflict: vetar UNDER cuando el modelo predice BTTS_YES alto en líneas bajas
+    "BTTS_UNDER_CONFLICT_BTTS_THRESHOLD": 0.53,
+    "BTTS_UNDER_CONFLICT_MAX_LINE": 3.25,
 }
 
 # -------------------------
@@ -179,6 +183,8 @@ BETS_ONLY = bool(LIGUE1_CONFIG["BETS_ONLY"])
 WRITE_NO_BET = bool(LIGUE1_CONFIG["WRITE_NO_BET"])
 
 MATCH_TIME_TOL_MIN = int(LIGUE1_CONFIG["MATCH_TIME_TOL_MIN"])
+BTTS_UNDER_CONFLICT_BTTS_THRESHOLD = float(LIGUE1_CONFIG.get("BTTS_UNDER_CONFLICT_BTTS_THRESHOLD", 0.53))
+BTTS_UNDER_CONFLICT_MAX_LINE = float(LIGUE1_CONFIG.get("BTTS_UNDER_CONFLICT_MAX_LINE", 3.25))
 
 # =========================
 # Team normalize
@@ -1049,6 +1055,11 @@ def main() -> None:
                     edge_raw = p_under_raw - p_imp
                     edge = p_under - p_imp
 
+                    under_flags: List[str] = []
+                    _p_btts_yes = float(probs.get("p_btts_yes", 0.0))
+                    if _p_btts_yes > BTTS_UNDER_CONFLICT_BTTS_THRESHOLD and line <= BTTS_UNDER_CONFLICT_MAX_LINE:
+                        under_flags.append("BTTS_CONFLICT")
+
                     candidates.append({
                         "market": "OU",
                         "pick": "UNDER",
@@ -1063,6 +1074,7 @@ def main() -> None:
                         "edge_raw": edge_raw,
                         "ev": ev,
                         "p_push": p_push_w,
+                        "flags": under_flags,
                     })
 
         if odds_ev and (odds_ev.get("best") or {}).get("totals_by_line") and not ou_odds_complete_any:
@@ -1244,6 +1256,9 @@ def main() -> None:
                         continue
                     if float(ev) > EV_MAX:
                         continue
+
+                if c.get("pick") == "UNDER" and "BTTS_CONFLICT" in c.get("flags", []):
+                    continue
 
                 bettable.append(c)
 

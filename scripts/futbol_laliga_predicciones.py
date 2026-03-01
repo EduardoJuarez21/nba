@@ -55,7 +55,7 @@ LALIGA_CONFIG = {
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.42,
     "EV_MIN_ML": 0.04,
-    "P_MIN_OU": 0.46,
+    "P_MIN_OU": 0.52,  # subido de 0.46: elimina picks OU sub-50% (ej. Barcelona UNDER 3.5 con p_hat=0.499)
     "EV_MIN_OU": 0.04,
     "P_MIN_BTTS": 0.55,
     "EV_MIN_BTTS": 0.04,
@@ -103,6 +103,10 @@ LALIGA_CONFIG = {
 
     # matching odds
     "MATCH_TIME_TOL_MIN": 180,
+
+    # BTTS/UNDER conflict: vetar UNDER cuando el modelo predice BTTS_YES alto en líneas bajas
+    "BTTS_UNDER_CONFLICT_BTTS_THRESHOLD": 0.53,
+    "BTTS_UNDER_CONFLICT_MAX_LINE": 3.25,
 }
 
 # modelo
@@ -139,6 +143,8 @@ WRITE_NO_BET = bool(LALIGA_CONFIG["WRITE_NO_BET"])
 
 # matching odds
 MATCH_TIME_TOL_MIN = int(LALIGA_CONFIG["MATCH_TIME_TOL_MIN"])
+BTTS_UNDER_CONFLICT_BTTS_THRESHOLD = float(LALIGA_CONFIG.get("BTTS_UNDER_CONFLICT_BTTS_THRESHOLD", 0.53))
+BTTS_UNDER_CONFLICT_MAX_LINE = float(LALIGA_CONFIG.get("BTTS_UNDER_CONFLICT_MAX_LINE", 3.25))
 REST_SHORT_DAYS = float(LALIGA_CONFIG["REST_SHORT_DAYS"])
 REST_PENALTY_PER_DAY = float(LALIGA_CONFIG["REST_PENALTY_PER_DAY"])
 REST_PENALTY_MAX = float(LALIGA_CONFIG["REST_PENALTY_MAX"])
@@ -993,6 +999,11 @@ def main() -> None:
                     edge_raw = p_under_raw - p_imp
                     edge = p_under - p_imp
 
+                    under_flags: List[str] = []
+                    _p_btts_yes = float(probs.get("p_btts_yes", 0.0))
+                    if _p_btts_yes > BTTS_UNDER_CONFLICT_BTTS_THRESHOLD and line <= BTTS_UNDER_CONFLICT_MAX_LINE:
+                        under_flags.append("BTTS_CONFLICT")
+
                     candidates.append({
                         "market": "OU",
                         "pick": "UNDER",
@@ -1007,6 +1018,7 @@ def main() -> None:
                         "edge_raw": edge_raw,
                         "ev": ev,
                         "p_push": p_push,
+                        "flags": under_flags,
                     })
 
             if ou_any_complete is False and totals:
@@ -1143,6 +1155,9 @@ def main() -> None:
                         continue
                     if ev > EV_MAX:
                         continue
+
+                if c.get("pick") == "UNDER" and "BTTS_CONFLICT" in c.get("flags", []):
+                    continue
 
                 bettable.append(c)
 

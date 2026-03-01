@@ -1617,7 +1617,7 @@ def main() -> None:
                 if odds >= 3.0:
                     edge_vf = c.get("edge_vigfree")
                     edge_raw = c.get("edge_raw")
-                    edge_check = edge_vf if edge_vf is not None else edge_check
+                    edge_check = edge_vf if edge_vf is not None else edge_raw
                     if edge_check is not None and float(edge_check) > EDGE_MAX:
                         continue
                     if float(ev) > EV_MAX:
@@ -1840,8 +1840,8 @@ def main() -> None:
             if bet_level == 0 and str(decision or "").startswith("BET"):
                 decision = "NO_BET_KELLY"
 
-            p_implied = best_pick.get("p_implied")
-            edge = best_pick.get("edge")
+            p_implied = best_pick.get("p_implied_vigfree") if best_pick.get("p_implied_vigfree") is not None else best_pick.get("p_implied_raw")
+            edge = best_pick.get("edge_vigfree") if best_pick.get("edge_vigfree") is not None else best_pick.get("edge_raw")
             edge_raw = best_pick.get("edge_raw")
 
             tsv_lines.append("\t".join([
