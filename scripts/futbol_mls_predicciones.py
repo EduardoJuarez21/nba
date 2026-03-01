@@ -49,8 +49,9 @@ PRINT_PICKS_LOG = os.getenv("PRINT_PICKS_LOG", "false").lower() == "true"
 MLS_CONFIG = {
     "MAX_GOALS": 10,
 
-    # Shrinkage (menos sobreconfianza con muestra corta)
-    "SHRINK_K": 8.0,
+    # Shrinkage: 6.0 da más peso a data existente en early season
+    # Con 2 juegos: w=2/8=25% modelo (antes 2/10=20%)
+    "SHRINK_K": 6.0,
     "XG_WEIGHT": 0.40,
     "XG_MIN_GAMES": 5,
     "H2H_WEIGHT": 0.20,
@@ -75,13 +76,13 @@ MLS_CONFIG = {
     # betting rules
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.42,
-    "EV_MIN_ML": 0.03,
+    "EV_MIN_ML": 0.02,
     "P_MIN_OU": 0.46,
-    "EV_MIN_OU": 0.03,
+    "EV_MIN_OU": 0.02,
 
     # BTTS separado
     "P_MIN_BTTS": 0.48,
-    "EV_MIN_BTTS": 0.03,
+    "EV_MIN_BTTS": 0.02,
 
     # guardrails
     "ODDS_MAX_ML": 4.50,
@@ -97,15 +98,16 @@ MLS_CONFIG = {
     "MIN_GAMES_SPLIT": 2,
 
     # anclaje a mercado (evita falsos value con sample corto)
-    # 15.0: más independencia del modelo vs mercado (antes era 25.0)
-    # Con 15 y 5 juegos: peso modelo = 5/(5+15) = 25% (antes solo 17%)
+    # 8.0: más independencia del modelo vs mercado para early-season MLS
+    # Con anchor_prob floor=1 y ANCHOR_K=8: games_eff=0 → w=1/9=11.1%
+    # games_eff=2 → w=2/10=20%, games_eff=5 → w=5/13=38.5%
     "ANCHOR_TO_MARKET": True,
-    "ANCHOR_K": 15.0,
+    "ANCHOR_K": 8.0,
 
     # Forma reciente como señal adicional cuando el split home/away es escaso
     # Se activa cuando hh_games o aa_games < FORM_MIN_GAMES
     "FORM_WEIGHT": 0.20,      # peso máximo de la forma reciente sobre las lambdas base
-    "FORM_MIN_GAMES": 5,      # umbral: si el split tiene < N juegos, activamos la forma
+    "FORM_MIN_GAMES": 3,      # umbral: si el split tiene < N juegos, activamos la forma
 
     # Normaliza (suave) lambdas al promedio total de goles de liga del contexto
     "TOTAL_NORM_TO_LEAGUE_AVG": False,
@@ -495,7 +497,9 @@ def anchor_prob(p_hat: float, p_market: float, games_eff: int, k: float) -> floa
     p_market = _clamp(float(p_market), 0.0, 1.0)
     if not ANCHOR_TO_MARKET:
         return p_hat
-    gs = max(0, int(games_eff or 0))
+    # Floor: always give the model a minimum voice (1 virtual game)
+    # so that early-season picks are not 100% market-anchored.
+    gs = max(1, int(games_eff or 0))
     kk = max(0.0, float(k))
     if kk <= 0:
         return p_hat
@@ -1051,14 +1055,14 @@ def main() -> None:
         away_form_gf_pg = safe_div(float(away_form_ctx.get("gf") or 0), max(1, away_form_n))
         away_form_ga_pg = safe_div(float(away_form_ctx.get("ga") or 0), max(1, away_form_n))
 
-        if hh_games < FORM_MIN_GAMES and home_form_n >= 3:
+        if hh_games < FORM_MIN_GAMES and home_form_n >= 1:
             # Peso del blend: crece a medida que el split tiene MENOS juegos
             w_form_h = _clamp(FORM_WEIGHT * (1.0 - hh_games / FORM_MIN_GAMES), 0.0, FORM_WEIGHT)
             # Lambda de forma: attack desde gf_pg vs promedio de liga, defense desde ga_pg
             lam_home_from_form = lh_gpg * safe_div(home_form_gf_pg, lh_gpg) * safe_div(away_form_ga_pg, la_gpg)
             lam_home_goals = (1.0 - w_form_h) * lam_home_goals + w_form_h * _clamp(lam_home_from_form, 0.3, 5.0)
 
-        if aa_games < FORM_MIN_GAMES and away_form_n >= 3:
+        if aa_games < FORM_MIN_GAMES and away_form_n >= 1:
             w_form_a = _clamp(FORM_WEIGHT * (1.0 - aa_games / FORM_MIN_GAMES), 0.0, FORM_WEIGHT)
             lam_away_from_form = la_gpg * safe_div(away_form_gf_pg, la_gpg) * safe_div(home_form_ga_pg, lh_gpg)
             lam_away_goals = (1.0 - w_form_a) * lam_away_goals + w_form_a * _clamp(lam_away_from_form, 0.3, 5.0)
