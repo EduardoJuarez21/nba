@@ -36,11 +36,6 @@ def run_ligamx_picks():
     return queue_job("ligamx", _payload_from_query())
 
 
-@jobs_bp.get("/ligamxfemenil/picks")
-def run_ligamxfemenil_picks():
-    return queue_job("ligamxfemenil", _payload_from_query())
-
-
 @jobs_bp.get("/seriea/picks")
 def run_seriea_picks():
     return queue_job("seriea", _payload_from_query())
@@ -67,11 +62,6 @@ def run_primeiraliga_picks():
 @jobs_bp.get("/eredivisie/picks")
 def run_eredivisie_picks():
     return queue_job("eredivisie", _payload_from_query())
-
-
-@jobs_bp.get("/brasileirao/picks")
-def run_brasileirao_picks():
-    return queue_job("brasileirao", _payload_from_query())
 
 
 @jobs_bp.get("/segundadivision/picks")
@@ -128,11 +118,6 @@ def get_status_ligamx(job_id: str):
     return get_status(job_id)
 
 
-@jobs_bp.get("/ligamxfemenil/status/<job_id>")
-def get_status_ligamxfemenil(job_id: str):
-    return get_status(job_id)
-
-
 @jobs_bp.get("/seriea/status/<job_id>")
 def get_status_seriea(job_id: str):
     return get_status(job_id)
@@ -158,11 +143,6 @@ def get_status_primeiraliga(job_id: str):
 
 @jobs_bp.get("/eredivisie/status/<job_id>")
 def get_status_eredivisie(job_id: str):
-    return get_status(job_id)
-
-
-@jobs_bp.get("/brasileirao/status/<job_id>")
-def get_status_brasileirao(job_id: str):
     return get_status(job_id)
 
 
