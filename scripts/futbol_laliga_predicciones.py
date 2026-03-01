@@ -55,7 +55,7 @@ LALIGA_CONFIG = {
     "ODDS_MIN": 1.30,
     "P_MIN_ML": 0.42,
     "EV_MIN_ML": 0.04,
-    "P_MIN_OU": 0.52,  # subido de 0.46: elimina picks OU sub-50% (ej. Barcelona UNDER 3.5 con p_hat=0.499)
+    "P_MIN_OU": 0.46,
     "EV_MIN_OU": 0.04,
     "P_MIN_BTTS": 0.55,
     "EV_MIN_BTTS": 0.04,

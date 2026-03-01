@@ -307,6 +307,46 @@ ALIASES_BY_LEAGUE = {
         "cruz azul femenil": "cruz azul",
         "leon femenil": "leon",
     },
+    "mls": {
+        "atlanta united": "atlanta united",
+        "charlotte": "charlotte",
+        "chicago fire": "chicago fire",
+        "fc cincinnati": "cincinnati",
+        "columbus crew": "columbus",
+        "dc united": "dc united",
+        "d c united": "dc united",
+        "cf montreal": "montreal",
+        "club de foot montreal": "montreal",
+        "nashville": "nashville",
+        "new england revolution": "new england",
+        "new york city": "nycfc",
+        "new york city fc": "nycfc",
+        "new york red bulls": "ny red bulls",
+        "orlando city": "orlando",
+        "philadelphia union": "philadelphia",
+        "toronto": "toronto",
+        "inter miami": "inter miami",
+        "cf monterrey": "monterrey",
+        "austin": "austin",
+        "colorado rapids": "colorado",
+        "fc dallas": "dallas",
+        "houston dynamo": "houston",
+        "la galaxy": "la galaxy",
+        "los angeles galaxy": "la galaxy",
+        "lafc": "lafc",
+        "los angeles fc": "lafc",
+        "minnesota united": "minnesota",
+        "portland timbers": "portland",
+        "real salt lake": "real salt lake",
+        "san jose earthquakes": "san jose",
+        "seattle sounders": "seattle",
+        "sporting kansas city": "sporting kc",
+        "st louis city": "st louis",
+        "st louis city sc": "st louis",
+        "vancouver whitecaps": "vancouver",
+        "san diego": "san diego",
+        "san diego fc": "san diego",
+    },
     "ligamx": {
         "tigres uanl": "tigres",
         "uanl tigres": "tigres",
@@ -566,7 +606,7 @@ def main() -> None:
     league_id = os.getenv(league_env_key)
     if not league_id and league == "ligamx":
         league_id = os.getenv("API_FOOTBALL_LEAGUE_ID") or os.getenv("LIGAMX_LEAGUE_ID")
-    season = os.getenv("API_FOOTBALL_SEASON") or os.getenv("LIGAMX_SEASON") or str(date.fromisoformat(day).year)
+    season = os.getenv(f"{league.upper()}_SEASON") or os.getenv("API_FOOTBALL_SEASON") or os.getenv("LIGAMX_SEASON") or str(date.fromisoformat(day).year)
     if not league_id:
         raise SystemExit(f"Falta {league_env_key} en .env")
 

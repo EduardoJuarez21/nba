@@ -299,7 +299,7 @@ def main() -> None:
     days_ahead = int(os.getenv("DAYS_AHEAD", "0"))
     lookback_days = int(os.getenv("LOOKBACK_DAYS", "90"))
     form_n = int(os.getenv("FORM_N", "5"))
-    season = os.getenv("API_FOOTBALL_SEASON") or os.getenv("LIGAMX_SEASON") or str(date.fromisoformat(day).year)
+    season = os.getenv(f"{league.upper()}_SEASON") or os.getenv("API_FOOTBALL_SEASON") or os.getenv("LIGAMX_SEASON") or str(date.fromisoformat(day).year)
     base = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
     headers = {"x-apisports-key": api_key}
 

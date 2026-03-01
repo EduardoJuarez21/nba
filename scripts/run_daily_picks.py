@@ -21,6 +21,7 @@ LEAGUES = [
     "segundadivision",
     "ligamxfemenil",
     "ligamx",
+    "mls",
     "nba",
 ]
 
@@ -36,6 +37,7 @@ SCRIPTS = {
     "segundadivision": "futbol_segundadivision_predicciones.py",
     "ligamxfemenil": "futbol_ligamxfemenil_predicciones.py",
     "ligamx": "futbol_ligamx_predicciones.py",
+    "mls": "futbol_mls_predicciones.py",
     "nba": "predicciones_nba.py",
 }
 

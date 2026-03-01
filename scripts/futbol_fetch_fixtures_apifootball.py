@@ -102,7 +102,7 @@ def main() -> None:
 
     day = os.getenv("DAY", date.today().isoformat())
     days_ahead = int(os.getenv("DAYS_AHEAD", "0"))
-    season = os.getenv("API_FOOTBALL_SEASON") or os.getenv("LIGAMX_SEASON") or str(date.fromisoformat(day).year)
+    season = os.getenv(f"{league.upper()}_SEASON") or os.getenv("API_FOOTBALL_SEASON") or os.getenv("LIGAMX_SEASON") or str(date.fromisoformat(day).year)
     timezone_param = os.getenv("API_FOOTBALL_TIMEZONE", "")
 
     default_path = f"./{DATA_DIR}/fuente/{league}/fixtures/fixtures_{day}.json"
