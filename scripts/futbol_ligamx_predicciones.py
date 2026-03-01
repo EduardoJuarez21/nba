@@ -97,10 +97,11 @@ LIGAMX_CONFIG = {
     "MIN_GAMES_SPLIT": 2,
 
     # anclaje a mercado (evita falsos value con sample corto)
-    # 15.0: más independencia del modelo vs mercado (antes era 25.0)
-    # Con 15 y 5 juegos: peso modelo = 5/(5+15) = 25% (antes solo 17%)
+    # 8.0: calibrado para Liga MX (17 jornadas, ~8-9 juegos home/away max)
+    # Con 8 y 4 juegos (jornada 8): peso modelo = 4/(4+8) = 33%
+    # Con 8 y 8 juegos (final): peso modelo = 8/(8+8) = 50% (paridad con mercado)
     "ANCHOR_TO_MARKET": True,
-    "ANCHOR_K": 15.0,
+    "ANCHOR_K": 8.0,
 
     # Forma reciente como señal adicional cuando el split home/away es escaso
     # Se activa cuando hh_games o aa_games < FORM_MIN_GAMES
