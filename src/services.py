@@ -166,6 +166,11 @@ PICKS_ODDS_MIN = _float_env("PICKS_ODDS_MIN", "1.30")
 PICKS_EV_MIN = _float_env("PICKS_EV_MIN", "0.0")
 
 
+def _normalize_bet_decision(decision: object) -> str:
+    raw = str(decision or "").strip().upper()
+    return "BET" if raw.startswith("BET") else "NO_BET"
+
+
 def _db_url() -> str | None:
     return os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL")
 
@@ -420,7 +425,8 @@ def _parse_picks_rows(tsv_text: str):
         if not extra_json:
             extra_json = None
 
-        decision = (row.get("decision") or "").strip().upper()
+        raw_decision = (row.get("decision") or "").strip().upper()
+        decision = _normalize_bet_decision(raw_decision)
         flags_raw = row.get("flags") or ""
         flag_list = [f.strip().upper() for f in flags_raw.split(",") if f.strip()]
         is_primary = "PRIMARY" in flag_list
@@ -448,7 +454,7 @@ def _parse_picks_rows(tsv_text: str):
                 bet_flag = 1 if is_primary else 2
             else:
                 bet_flag = 3
-        if decision.startswith("LEAN"):
+        if raw_decision.startswith("LEAN"):
             bet_flag = 2
         rows.append(
             {
@@ -585,13 +591,13 @@ def _send_telegram_picks(
         pick = (row.get("pick") or "").upper()
         odds = row.get("odds") or ""
         line_val = row.get("line") or ""
-        decision = (row.get("decision") or "").upper()
+        decision = _normalize_bet_decision(row.get("decision"))
 
         # FILTER: Only send BETs to Telegram
-        if not decision.startswith("BET"):
+        if decision != "BET":
             continue
 
-        bet_label = "\U0001F7E2" if decision.startswith("BET") else "\u274c"
+        bet_label = "\U0001F7E2"
 
         entry = matches.setdefault(match, {"kickoff": kickoff, "lines": []})
         entry["lines"].append(
@@ -1191,7 +1197,7 @@ def _db_get_picks_rows_raw(league: str, day: str) -> list:
                 "p_hat": p_hat,
                 "ev": ev,
                 "edge": edge,
-                "decision": decision or "",
+                "decision": _normalize_bet_decision(decision),
                 "flags": flags or "",
                 "book": book or "",
                 "books_count": books_count,
@@ -1280,7 +1286,7 @@ def _db_get_picks_rows(league: str, day: str) -> list:
                 "ev": "" if ev is None else str(ev),
                 "value": "" if edge is None else str(edge),
                 "edge": "" if edge is None else str(edge),
-                "decision": decision or "",
+                "decision": _normalize_bet_decision(decision),
                 "flags": flags or "",
                 "book": book or "",
                 "books_count": books_count,
@@ -1406,7 +1412,7 @@ def _db_get_all_picks_rows(day: str) -> list:
                 "p_hat": "" if p_hat is None else str(p_hat),
                 "ev": "" if ev is None else str(ev),
                 "edge": "" if edge is None else str(edge),
-                "decision": decision or "",
+                "decision": _normalize_bet_decision(decision),
                 "flags": flags or "",
                 "book": book or "",
                 "books_count": books_count,
@@ -1481,7 +1487,7 @@ def _db_get_soccer_picks_rows(day: str) -> list:
                 "p_hat": "" if p_hat is None else str(p_hat),
                 "ev": "" if ev is None else str(ev),
                 "edge": "" if edge is None else str(edge),
-                "decision": decision or "",
+                "decision": _normalize_bet_decision(decision),
                 "flags": flags or "",
                 "book": book or "",
                 "books_count": books_count,
