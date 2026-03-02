@@ -7,6 +7,7 @@ DATA_DIR = os.getenv("DATA_DIR", "data")
 
 from src.services import (
     _db_get_all_picks_rows,
+    _db_get_all_picks_rows_by_month,
     _db_get_soccer_picks_rows,
     _db_get_picks_rows,
     _db_update_pick_result,
@@ -43,6 +44,18 @@ def get_all_picks():
         return jsonify({"status": "error", "error": "Falta day"}), 400
     items = _db_get_all_picks_rows(day)
     return jsonify({"status": "ok" if items else "empty", "day": day, "items": items}), 200
+
+
+@picks_bp.get("/picks/all/month")
+def get_all_picks_by_month():
+    month = request.args.get("month", "").strip()
+    if not month:
+        return jsonify({"status": "error", "error": "Falta month. Usa YYYY-MM (ej. 2025-01)."}), 400
+    import re
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        return jsonify({"status": "error", "error": "Formato invalido. Usa YYYY-MM (ej. 2025-01)."}), 400
+    items = _db_get_all_picks_rows_by_month(month)
+    return jsonify({"status": "ok" if items else "empty", "month": month, "items": items}), 200
 
 
 @picks_bp.get("/picks/soccer")

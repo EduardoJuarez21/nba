@@ -1437,6 +1437,81 @@ def _db_get_all_picks_rows(day: str) -> list:
     return items
 
 
+def _db_get_all_picks_rows_by_month(month: str) -> list:
+    """Return all picks for a given month. month must be YYYY-MM."""
+    with _db_conn() as conn:
+        if conn is None:
+            return []
+        with conn.cursor() as cur:
+            has_status = _db_has_column(conn, "picks_rows", "status")
+            _sql = """
+                    select league, day, kickoff_utc, home, away, match_id, market, pick, line, odds,
+                           p_hat, ev, edge, decision, flags, book, books_count,
+                           lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+                           hh_games, aa_games, run_id, api_consensus, bet_level,
+                           result, bet, home_score, away_score
+                    from picks_rows
+                    where to_char(day::date, 'YYYY-MM') = %s{status_filter}
+                    order by day desc, kickoff_utc desc, league asc, market asc
+                    """.format(status_filter=" and status = 1" if has_status else "")
+            cur.execute(_sql, (month,))
+            rows = cur.fetchall()
+    items = []
+    for (
+        league, day, kickoff_utc, home, away, match_id, market, pick, line, odds,
+        p_hat, ev, edge, decision, flags, book, books_count,
+        lambda_home, lambda_away, p_home, p_draw, p_away, p_implied,
+        hh_games, aa_games, run_id, api_consensus, bet_level,
+        result, bet, home_score, away_score,
+    ) in rows:
+        if hasattr(kickoff_utc, "astimezone"):
+            ko = kickoff_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        else:
+            ko = str(kickoff_utc)
+        score = ""
+        if home_score is not None and away_score is not None:
+            score = f"{home_score}-{away_score}"
+        items.append(
+            {
+                "league": league,
+                "day": day,
+                "kickoff_utc": ko,
+                "match": f"{home} vs {away}",
+                "home": home,
+                "away": away,
+                "match_id": match_id,
+                "pick_market": market,
+                "pick": pick,
+                "line": "" if line is None else str(line),
+                "odds": "" if odds is None else str(odds),
+                "p_hat": "" if p_hat is None else str(p_hat),
+                "ev": "" if ev is None else str(ev),
+                "edge": "" if edge is None else str(edge),
+                "decision": _normalize_bet_decision(decision),
+                "flags": flags or "",
+                "book": book or "",
+                "books_count": books_count,
+                "lambda_home": lambda_home,
+                "lambda_away": lambda_away,
+                "p_home": p_home,
+                "p_draw": p_draw,
+                "p_away": p_away,
+                "p_implied": p_implied,
+                "hh_games": hh_games,
+                "aa_games": aa_games,
+                "run_id": run_id or "",
+                "api_consensus": api_consensus,
+                "bet_level": bet_level,
+                "result": result or "",
+                "bet": 0 if bet in (None, "") else int(bet),
+                "score_home": "" if home_score is None else str(home_score),
+                "score_away": "" if away_score is None else str(away_score),
+                "score": score,
+            }
+        )
+    return items
+
+
 def _db_get_soccer_picks_rows(day: str) -> list:
     with _db_conn() as conn:
         if conn is None:
