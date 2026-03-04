@@ -48,6 +48,8 @@ EV_MIN_TOTAL = float(os.getenv("EV_MIN_TOTAL", "0.06"))
 EV_MIN_SPREAD = float(os.getenv("EV_MIN_SPREAD", "0.02"))
 
 EDGE_MIN = float(os.getenv("EDGE_MIN", "0.00"))
+# NBA ML requiere edge mínimo del 5% — edges menores contra Pinnacle son ruido
+EDGE_MIN_ML = float(os.getenv("EDGE_MIN_ML", "0.05"))
 EDGE_MIN_SPREAD = float(os.getenv("EDGE_MIN_SPREAD", "0.02"))
 EDGE_MIN_TOTAL_OVER = float(os.getenv("EDGE_MIN_TOTAL_OVER", "0.03"))
 # Subido de 0.00 a 0.02: consistencia con OVER — sin edge mínimo se paga solo el vig
@@ -58,7 +60,7 @@ EDGE_MIN_TOTAL_UNDER = float(os.getenv("EDGE_MIN_TOTAL_UNDER", "0.02"))
 # no encontrando valor real. Pinnacle es el book más sharp del mercado y
 # sus líneas son la referencia de mercado. Un edge tan alto suele indicar
 # que el modelo sobreestima la prob de un equipo por info que ya está en el precio.
-EDGE_ML_SUSPICION = float(os.getenv("NBA_EDGE_ML_SUSPICION", "0.12"))
+EDGE_ML_SUSPICION = float(os.getenv("NBA_EDGE_ML_SUSPICION", "0.08"))
 # Edge > 0.25 en TOTAL contra Pinnacle => el modelo probablemente no está capturando
 # info de lesiones/lineup. Un 25% de edge en totales es señal de fallo del modelo.
 EDGE_TOTAL_SUSPICION = float(os.getenv("NBA_EDGE_TOTAL_SUSPICION", "0.25"))
@@ -68,7 +70,7 @@ P_MIN_TOTAL_HIGH = float(os.getenv("P_MIN_TOTAL_HIGH", "0.72"))
 TOTAL_HIGH_SIGMA_MULT = float(os.getenv("TOTAL_HIGH_SIGMA_MULT", "1.15"))
 TOTAL_HIGH_AUTO_LEAN = bool(int(os.getenv("TOTAL_HIGH_AUTO_LEAN", "0")))
 
-BIG_SPREAD_ABS = float(os.getenv("BIG_SPREAD_ABS", "12.0"))
+BIG_SPREAD_ABS = float(os.getenv("BIG_SPREAD_ABS", "10.0"))
 
 STAKE_CAP_TOTAL = float(os.getenv("STAKE_CAP_TOTAL", "0.15"))
 STAKE_CAP_SPREAD = float(os.getenv("STAKE_CAP_SPREAD", "0.10"))
@@ -92,7 +94,7 @@ DEG_INJ_STAKE_CAP = float(os.getenv("DEG_INJ_STAKE_CAP", "0.05"))
 # ===== calibration params =====
 # margen esperado ~ Normal(mu=exp_margin, sigma=MARGIN_SIGMA)
 # total esperado  ~ Normal(mu=exp_total,  sigma=TOTAL_SIGMA)
-MARGIN_SIGMA = float(os.getenv("NBA_MARGIN_SIGMA", "12.5"))
+MARGIN_SIGMA = float(os.getenv("NBA_MARGIN_SIGMA", "13.5"))
 TOTAL_SIGMA = float(os.getenv("NBA_TOTAL_SIGMA", "16.0"))
 PACE_BASELINE = float(os.getenv("NBA_PACE_BASELINE", "100.0"))
 SIGMA_MIN_MARGIN = float(os.getenv("NBA_SIGMA_MIN_MARGIN", "10.0"))
@@ -686,6 +688,8 @@ def _market_thresholds(market: str, line: float | None) -> Tuple[float, float]:
 
 
 def _edge_min_for_market(market: str) -> float:
+    if market == "ML":
+        return max(EDGE_MIN, EDGE_MIN_ML)
     if market == "SPREAD":
         return max(EDGE_MIN, EDGE_MIN_SPREAD)
     return EDGE_MIN
@@ -787,6 +791,11 @@ def _candidate_status(c: Dict[str, Any], flags: List[str]) -> str:
 
         if isinstance(line, (int, float)) and abs(line) >= BIG_SPREAD_ABS:
             return "NO_BET"
+
+        # Propagación: si el ML del mismo partido fue flaggeado como divergente,
+        # el SPREAD hereda el mismo sesgo en exp_margin => demotamos a LEAN.
+        if "ML_MARKET_DIVERGENCE" in flags:
+            return "LEAN"
 
     # === NUEVO: TOTALES también rechazan SEV4PLUS ===
     if market == "TOTAL":
