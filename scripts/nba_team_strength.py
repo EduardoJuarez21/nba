@@ -139,11 +139,15 @@ def main() -> None:
             team_ids.add(int(aid))
             team_names[int(aid)] = fx.get("away") or ""
 
-    stats = leaguedashteamstats.LeagueDashTeamStats(
-        season=SEASON,
-        per_mode_detailed="PerGame",
-        measure_type_detailed_defense="Base",
-    ).get_dict()
+    try:
+        stats = leaguedashteamstats.LeagueDashTeamStats(
+            season=SEASON,
+            per_mode_detailed="PerGame",
+            measure_type_detailed_defense="Base",
+        ).get_dict()
+    except Exception as e:
+        print(f"[team_strength] [warn] nba stats no disponible: {e}")
+        stats = None
     result = (stats.get("resultSets") or [])[0] if stats else {}
     headers = result.get("headers") or []
     rows = result.get("rowSet") or []
