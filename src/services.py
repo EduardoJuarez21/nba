@@ -1781,6 +1781,7 @@ def _fetch_fixtures_soccer(league: str, day: str) -> list:
 
 def _to_utc_iso(dt_str: str) -> str:
     dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).astimezone(timezone.utc)
+    dt = dt + timedelta(hours=-6)
     return dt.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
@@ -2393,57 +2394,86 @@ def _filter_tsv_for_match(tsv_text: str, home: str, away: str, kickoff_utc: obje
 
 
 def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
-    print(f"[picks/match] start league={league} match_id={match_id}")
+    started_at = datetime.now(timezone.utc)
+    _log_event("picks/match", f"start league={league} match_id={match_id}")
+
+    def _finish(payload: dict, code: int) -> tuple[dict, int]:
+        elapsed_ms = int((datetime.now(timezone.utc) - started_at).total_seconds() * 1000)
+        _log_event(
+            "picks/match",
+            f"end status={payload.get('status')} http={code} elapsed_ms={elapsed_ms}",
+        )
+        return payload, code
+
     fixture = _db_get_fixture_by_match_id(league, match_id)
-    print(f"[picks/match] fixture_found={bool(fixture)}")
+    _log_event("picks/match", f"fixture_found={bool(fixture)}")
     if not fixture:
-        return {"status": "not_found", "error": "match_id no existe"}, 404
+        return _finish({"status": "not_found", "error": "match_id no existe"}, 404)
+
+    _log_event(
+        "picks/match",
+        (
+            f"fixture match_id={fixture.get('match_id')} "
+            f"home={fixture.get('home')} away={fixture.get('away')} "
+            f"kickoff_utc={_kickoff_str(fixture.get('kickoff_utc'))}"
+        ),
+    )
+
     kickoff_utc = fixture.get("kickoff_utc")
     day = _date_from_kickoff(kickoff_utc)
-    print(f"[picks/match] resolved day={day} kickoff_utc={_kickoff_str(kickoff_utc)}")
+    _log_event("picks/match", f"resolved day={day} kickoff_utc={_kickoff_str(kickoff_utc)}")
     if not day:
-        return {"status": "error", "error": "No se pudo resolver el day del kickoff"}, 400
+        return _finish({"status": "error", "error": "No se pudo resolver el day del kickoff"}, 400)
 
     has_day_rows = _db_has_picks_rows(league, day)
     has_match_rows = _db_has_picks_rows(league, day, fixture.get("match_id"))
-    print(
-        f"[picks/match] db precheck has_day_rows={has_day_rows} "
-        f"has_match_rows={has_match_rows}"
+    _log_event(
+        "picks/match",
+        f"db precheck has_day_rows={has_day_rows} "
+        f"has_match_rows={has_match_rows}",
     )
     needs_pipeline = not has_day_rows or not has_match_rows
     if needs_pipeline:
-        print(f"[picks/match] pipeline required for league={league} day={day}")
+        _log_event("picks/match", f"pipeline required for league={league} day={day}")
         pipeline_lock = _get_match_pipeline_lock(league, day)
+        _log_event("picks/match", "waiting pipeline lock")
         with pipeline_lock:
+            _log_event("picks/match", "pipeline lock acquired")
             has_day_rows = _db_has_picks_rows(league, day)
             has_match_rows = _db_has_picks_rows(league, day, fixture.get("match_id"))
             needs_pipeline = not has_day_rows or not has_match_rows
-            print(
-                f"[picks/match] db recheck has_day_rows={has_day_rows} "
-                f"has_match_rows={has_match_rows} needs_pipeline={needs_pipeline}"
+            _log_event(
+                "picks/match",
+                f"db recheck has_day_rows={has_day_rows} "
+                f"has_match_rows={has_match_rows} needs_pipeline={needs_pipeline}",
             )
             if needs_pipeline:
                 try:
                     result = _run_pipeline_for_day(league, day, store_to_db=False)
-                    print(f"[picks/match] pipeline result={result}")
+                    _log_event("picks/match", f"pipeline result={result}")
                 except Exception as exc:
-                    print(f"[picks/match] pipeline failed: {exc}")
-                    return {"status": "error", "error": f"pipeline_failed: {exc}"}, 500
+                    _log_event("picks/match", f"pipeline failed: {exc}")
+                    return _finish({"status": "error", "error": f"pipeline_failed: {exc}"}, 500)
                 if result == "no_fixtures":
-                    return {"status": "empty", "error": "No hay fixtures para ese dia"}, 200
+                    return _finish({"status": "empty", "error": "No hay fixtures para ese dia"}, 200)
                 tsv_path = _picks_path(league, day)
-                print(f"[picks/match] tsv_path={tsv_path} exists={os.path.exists(tsv_path)}")
+                tsv_exists = os.path.exists(tsv_path)
+                _log_event("picks/match", f"post-pipeline tsv_path={tsv_path} exists={tsv_exists}")
                 if os.path.exists(tsv_path):
                     tsv_text = open(tsv_path, "r", encoding="utf-8").read()
+                    _log_event(
+                        "picks/match",
+                        f"post-pipeline read tsv_chars={len(tsv_text)} lines={len(tsv_text.splitlines())}",
+                    )
                     rows_saved = _db_put_picks_rows_match(league, day, tsv_text, match_id)
-                    print(f"[picks/match] rows_saved_for_match={rows_saved}")
+                    _log_event("picks/match", f"rows_saved_for_match={rows_saved}")
 
     if not _db_has_picks_rows(league, day, fixture.get("match_id")):
-        print("[picks/match] no picks rows for match after pipeline")
-        return {"status": "empty", "error": "No hay picks para ese partido"}, 200
+        _log_event("picks/match", "no picks rows for match after pipeline")
+        return _finish({"status": "empty", "error": "No hay picks para ese partido"}, 200)
 
     items = _db_get_picks_rows(league, day)
-    print(f"[picks/match] total day items={len(items)}")
+    _log_event("picks/match", f"total day items={len(items)}")
     matched = _filter_match_picks(
         items,
         fixture.get("home", ""),
@@ -2451,20 +2481,29 @@ def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
         kickoff_utc,
         fixture.get("match_id"),
     )
-    print(f"[picks/match] matched items={len(matched)}")
+    _log_event("picks/match", f"matched items={len(matched)}")
 
     tsv_path = _picks_path(league, day)
     if os.path.exists(tsv_path):
         tsv_text = open(tsv_path, "r", encoding="utf-8").read()
+        _log_event(
+            "picks/match",
+            f"telegram source tsv_path={tsv_path} chars={len(tsv_text)} lines={len(tsv_text.splitlines())}",
+        )
         tsv_match = _filter_tsv_for_match(tsv_text, fixture.get("home", ""), fixture.get("away", ""), kickoff_utc)
         if tsv_match:
+            _log_event(
+                "picks/match",
+                f"telegram filtered_rows={max(len(tsv_match.splitlines()) - 1, 0)}",
+            )
             sent = _send_telegram_picks(tsv_match, league, day, max_chars=3500, single_message=True)
-            print(f"[picks/match] telegram sent_messages={sent}")
+            _log_event("picks/match", f"telegram sent_messages={sent}")
         else:
-            print("[picks/match] no TSV rows for that match; telegram skipped")
+            _log_event("picks/match", "no TSV rows for that match; telegram skipped")
     else:
-        print(f"[picks/match] tsv missing at path={tsv_path}; telegram skipped")
-    return (
+        _log_event("picks/match", f"tsv missing at path={tsv_path}; telegram skipped")
+
+    return _finish(
         {
             "status": "ok" if matched else "empty",
             "league": league,
