@@ -20,6 +20,19 @@ _MATCH_PIPELINE_LOCKS: dict[tuple[str, str], threading.Lock] = {}
 _MATCH_PIPELINE_LOCKS_GUARD = threading.Lock()
 
 
+def _log_event(scope: str, message: str) -> None:
+    print(f"[{scope}] {message}")
+
+
+def _mask_value(value: str, visible_tail: int = 4) -> str:
+    raw = str(value or "")
+    if not raw:
+        return ""
+    if len(raw) <= visible_tail:
+        return "*" * len(raw)
+    return f"{'*' * (len(raw) - visible_tail)}{raw[-visible_tail:]}"
+
+
 def _run_job(job_id: str, day_value: str | None, league: str, pending_only: bool = False) -> None:
     with _lock:
         _jobs[job_id] = {
@@ -503,15 +516,36 @@ def _telegram_config() -> tuple[str, str] | None:
 def _send_telegram_message(text: str) -> bool:
     config = _telegram_config()
     if not config:
+        _log_event(
+            "telegram/sendMessage",
+            "skipped: missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID",
+        )
         return False
     token, chat_id = config
+    masked_chat = _mask_value(chat_id, visible_tail=4)
+    _log_event(
+        "telegram/sendMessage",
+        f"attempt chat_id={masked_chat} text_chars={len(text or '')}",
+    )
     try:
         url = f"https://api.telegram.org/bot{token}/sendMessage"
         payload = {"chat_id": chat_id, "text": text}
         resp = requests.post(url, json=payload, timeout=10)
         resp.raise_for_status()
+        _log_event(
+            "telegram/sendMessage",
+            f"success status_code={resp.status_code}",
+        )
         return True
-    except Exception:
+    except Exception as exc:
+        status_code = getattr(locals().get("resp"), "status_code", "n/a")
+        body_preview = ""
+        if "resp" in locals():
+            body_preview = (resp.text or "").strip().replace("\n", " ")[:200]
+        _log_event(
+            "telegram/sendMessage",
+            f"failed status_code={status_code} error={exc} body={body_preview!r}",
+        )
         return False
 
 
@@ -570,16 +604,30 @@ def _send_telegram_picks(
     max_chars: int = 3500,
     single_message: bool = False,
 ) -> int:
+    _log_event(
+        "telegram/picks",
+        (
+            f"start league={league} day={day} single_message={single_message} "
+            f"max_chars={max_chars} tsv_chars={len(tsv_text or '')}"
+        ),
+    )
     lines = [ln.rstrip("\n") for ln in tsv_text.splitlines() if ln.strip()]
     if len(lines) < 2:
+        _log_event("telegram/picks", f"skip: insufficient_lines={len(lines)}")
         return 0
     headers = lines[0].split("\t")
     rows = []
     for line in lines[1:]:
         parts = line.split("\t")
         rows.append({headers[i]: parts[i] if i < len(parts) else "" for i in range(len(headers))})
+    _log_event(
+        "telegram/picks",
+        f"parsed rows={len(rows)} headers={len(headers)}",
+    )
 
     matches: dict[str, dict] = {}
+    skipped_non_bet = 0
+    accepted_bet_rows = 0
     for row in rows:
         kickoff = row.get("kickoff_utc") or ""
         match = row.get("match", "")
@@ -595,9 +643,11 @@ def _send_telegram_picks(
 
         # FILTER: Only send BETs to Telegram
         if decision != "BET":
+            skipped_non_bet += 1
             continue
 
         bet_label = "\U0001F7E2"
+        accepted_bet_rows += 1
 
         entry = matches.setdefault(match, {"kickoff": kickoff, "lines": []})
         entry["lines"].append(
@@ -606,8 +656,16 @@ def _send_telegram_picks(
     
     # Filter matches with no bets
     matches = {m: data for m, data in matches.items() if data["lines"]}
+    _log_event(
+        "telegram/picks",
+        (
+            f"filter decision_bet_rows={accepted_bet_rows} "
+            f"skipped_non_bet={skipped_non_bet} matches_with_bets={len(matches)}"
+        ),
+    )
 
     if not matches:
+        _log_event("telegram/picks", "skip: no matches with BET rows")
         return 0
     league_labels = {
         "ligamx": "Liga MX",
@@ -664,18 +722,40 @@ def _send_telegram_picks(
 
     if body_lines and body_lines[-1] == "":
         body_lines.pop()
+    _log_event(
+        "telegram/picks",
+        f"message_body lines={len(body_lines)} matches={len(matches)}",
+    )
 
     if single_message:
         text = "\n".join(body_lines)
+        original_len = len(text)
+        truncated = False
         if len(text) > max_chars:
             text = text[: max_chars - 20].rstrip() + "\n...(truncado)"
-        return 1 if _send_telegram_message(text) else 0
+            truncated = True
+        sent_ok = _send_telegram_message(text)
+        _log_event(
+            "telegram/picks",
+            (
+                f"single_message sent={sent_ok} text_chars={len(text)} "
+                f"original_chars={original_len} truncated={truncated}"
+            ),
+        )
+        return 1 if sent_ok else 0
 
     chunks = _telegram_chunk_lines(body_lines, max_chars=max_chars)
+    _log_event("telegram/picks", f"chunked total_chunks={len(chunks)}")
     sent = 0
     for i, chunk in enumerate(chunks):
-        if _send_telegram_message(chunk):
+        chunk_sent = _send_telegram_message(chunk)
+        _log_event(
+            "telegram/picks",
+            f"chunk index={i + 1}/{len(chunks)} chars={len(chunk)} sent={chunk_sent}",
+        )
+        if chunk_sent:
             sent += 1
+    _log_event("telegram/picks", f"done sent_chunks={sent}/{len(chunks)}")
     return sent
 
 
@@ -2217,15 +2297,28 @@ def queue_job(league: str, payload: dict | None):
 
 
 def _run_pipeline_for_day(league: str, day: str, store_to_db: bool = True) -> str:
+    _log_event(
+        "pipeline/day",
+        f"start league={league} day={day} store_to_db={store_to_db}",
+    )
     _apply_league_env(league)
     os.environ["DAY"] = day
     result = main.main()
+    _log_event("pipeline/day", f"main_result={result}")
     if result == "no_fixtures":
+        _log_event("pipeline/day", "end no_fixtures")
         return result
     tsv_path = _picks_path(league, day)
-    if store_to_db and os.path.exists(tsv_path):
+    tsv_exists = os.path.exists(tsv_path)
+    _log_event("pipeline/day", f"tsv_path={tsv_path} exists={tsv_exists}")
+    if store_to_db and tsv_exists:
         tsv_text = open(tsv_path, "r", encoding="utf-8").read()
-        _db_put_picks_rows(league, day, tsv_text)
+        rows_saved = _db_put_picks_rows(league, day, tsv_text)
+        _log_event(
+            "pipeline/day",
+            f"stored_to_db rows_saved={rows_saved} tsv_chars={len(tsv_text)}",
+        )
+    _log_event("pipeline/day", "end ok")
     return "ok"
 
 
