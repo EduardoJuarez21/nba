@@ -12,7 +12,14 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 from nba_utils import versioned_path
-from src.services import _db_put_picks, _db_put_picks_rows
+try:
+    from src.services import _db_put_picks, _db_put_picks_rows
+except Exception:
+    def _db_put_picks(*_args, **_kwargs):
+        return None
+
+    def _db_put_picks_rows(*_args, **_kwargs):
+        return 0
 
 LEAGUE = os.getenv("LEAGUE", "nba")
 DAY = os.getenv("DAY", "").strip()
