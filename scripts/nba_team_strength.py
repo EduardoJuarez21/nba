@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 
 from nba_api.stats.endpoints import leaguedashteamstats, teamdashboardbygeneralsplits
 
-from nba_utils import resolve_nba_season, versioned_path
+from nba_utils import nba_stats_headers, resolve_nba_season, versioned_path
 
 LEAGUE = os.getenv("LEAGUE", "nba")
 DAY = os.getenv("DAY", "").strip()
@@ -18,6 +18,7 @@ SEASON = resolve_nba_season(DAY)
 FIXTURES_PATH = os.getenv("FIXTURES_PATH", versioned_path(LEAGUE, "fixtures", "fixtures", DAY))
 DEFAULT_PATH = versioned_path(LEAGUE, "team_strength", "team_strength", DAY)
 OUT_PATH = os.getenv("OUT_PATH_TEAM_STRENGTH", DEFAULT_PATH)
+NBA_STATS_HEADERS = nba_stats_headers()
 
 
 def _read_fixtures(path: str) -> List[Dict[str, Any]]:
@@ -42,7 +43,10 @@ def _fetch_team_stats(
     if last_n_games is not None:
         params["last_n_games"] = str(last_n_games)
     try:
-        stats = leaguedashteamstats.LeagueDashTeamStats(**params).get_dict()
+        stats = leaguedashteamstats.LeagueDashTeamStats(
+            headers=NBA_STATS_HEADERS,
+            **params,
+        ).get_dict()
     except Exception:
         return {}
 
@@ -84,6 +88,7 @@ def _fetch_team_splits(
         params["last_n_games"] = str(last_n_games)
     try:
         stats = teamdashboardbygeneralsplits.TeamDashboardByGeneralSplits(
+            headers=NBA_STATS_HEADERS,
             **params,
             timeout=timeout_s,
         ).get_dict()
@@ -141,6 +146,7 @@ def main() -> None:
 
     try:
         stats = leaguedashteamstats.LeagueDashTeamStats(
+            headers=NBA_STATS_HEADERS,
             season=SEASON,
             per_mode_detailed="PerGame",
             measure_type_detailed_defense="Base",

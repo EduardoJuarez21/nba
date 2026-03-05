@@ -7,7 +7,7 @@ from typing import Any, Dict, List
 import requests
 from nba_api.stats.endpoints import scoreboardv3
 
-from nba_utils import versioned_path
+from nba_utils import nba_stats_headers, versioned_path
 
 LEAGUE = os.getenv("LEAGUE", "nba")
 DAY = os.getenv("DAY", "").strip()
@@ -26,6 +26,7 @@ NBA_FIXTURES_ESPN_FALLBACK = os.getenv("NBA_FIXTURES_ESPN_FALLBACK", "1").strip(
     "on",
 }
 ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+NBA_STATS_HEADERS = nba_stats_headers()
 
 
 def _team_name(team: Dict[str, Any]) -> str:
@@ -72,6 +73,7 @@ def _fetch_stats_scoreboard() -> Dict[str, Any]:
         try:
             return scoreboardv3.ScoreboardV3(
                 game_date=DAY,
+                headers=NBA_STATS_HEADERS,
                 timeout=NBA_STATS_TIMEOUT,
             ).get_dict()
         except Exception as exc:
