@@ -2498,6 +2498,37 @@ def picks_for_match_id(league: str, match_id: int) -> tuple[dict, int]:
             )
             sent = _send_telegram_picks(tsv_match, league, day, max_chars=3500, single_message=True)
             _log_event("picks/match", f"telegram sent_messages={sent}")
+            if sent == 0:
+                league_labels = {
+                    "ligamx": "Liga MX",
+                    "epl": "EPL",
+                    "laliga": "La Liga",
+                    "seriea": "Serie A",
+                    "bundesliga": "Bundesliga",
+                    "ligue1": "Ligue 1",
+                    "primeiraliga": "Primeira Liga",
+                    "eredivisie": "Eredivisie",
+                    "mls": "MLS",
+                    "segundadivision": "Segunda Division",
+                    "facup": "FA Cup",
+                    "nfl": "NFL",
+                    "nba": "NBA",
+                }
+                league_key = league.lower().strip()
+                league_title = league_labels.get(league_key, league.upper())
+                match_icon = "⚽"
+                if league_key == "nfl":
+                    match_icon = "🏈"
+                elif league_key == "nba":
+                    match_icon = "🏀"
+                match_label = f"{fixture.get('home', '')} vs {fixture.get('away', '')}".strip()
+                fallback_text = (
+                    f"📅 {league_title} — {_format_day_es(day)}\n"
+                    f"{match_icon} {match_label}\n"
+                    "Sin picks BET para este partido."
+                )
+                fallback_sent = _send_telegram_message(fallback_text)
+                _log_event("picks/match", f"telegram fallback_no_bet sent={fallback_sent}")
         else:
             _log_event("picks/match", "no TSV rows for that match; telegram skipped")
     else:
